@@ -1,0 +1,88 @@
+<%- include('partials/head', { editor: true }) %>
+<% const f = form || {}; const isNew = !node;
+   const selType = types.find((t) => t.id === f.type_id);
+   const online = selType ? !!selType.is_online : false;
+   const inheritedAddress = inherit && inherit.address.value
+     ? [inherit.address.value.street, [inherit.address.value.postal_code, inherit.address.value.city].filter(Boolean).join(' '), inherit.address.value.country].filter(Boolean).join(', ')
+     : null;
+   const inheritedTz = inherit ? inherit.timezone.value : instanceTimezone;
+%>
+<p class="crumb"><a href="/admin/locations">‹ Alle Orte</a><% if (node && node.ancestors.length) { %> · <% node.ancestors.forEach((a, i) => { %><a href="/admin/locations/<%= a.id %>"><%= a.name %></a><%= i < node.ancestors.length - 1 ? ' · ' : '' %><% }) %><% } %></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neuer Ort' : node.name %></h1>
+  <% if (!isNew) { %><span><span class="pill gallery"><%= node.type_label %></span><% if (!node.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %><% if (errors.is_active) { %><br><%= errors.is_active %><% } %></p><% } %>
+
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/locations' : '/admin/locations/' + node.id %>">
+    <h2>Ort</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, wide: true }) %>
+      <%- include('partials/field', { name: 'type_id', label: 'Art', type: 'select', value: f.type_id, error: errors.type_id, required: true,
+           options: types.map((t) => ({ value: t.id, label: t.label + (t.requires_parent ? ' (braucht übergeordneten Ort)' : '') })),
+           hint: 'Online-Orte haben einen Link statt einer Adresse.' }) %>
+      <%- include('partials/field', { name: 'parent_id', label: 'Liegt in', type: 'select', value: f.parent_id, error: errors.parent_id,
+           options: parentOptions, placeholder: '– oberste Ebene –', hint: 'Der übergeordnete Ort, z. B. das Gebäude eines Raums.' }) %>
+    </div>
+
+    <% if (!online) { %>
+    <h2>Adresse</h2>
+    <p class="muted small"><% if (inheritedAddress) { %>Leer lassen übernimmt die Adresse von <b><%= parentName %></b>: <%= inheritedAddress %><% } else { %>Unterorte übernehmen diese Adresse, solange sie keine eigene haben.<% } %></p>
+    <div class="grid">
+      <%- include('partials/field', { name: 'street', label: 'Straße und Hausnummer', value: f.street, error: errors.street, wide: true }) %>
+      <%- include('partials/field', { name: 'postal_code', label: 'PLZ', value: f.postal_code, error: errors.postal_code }) %>
+      <%- include('partials/field', { name: 'city', label: 'Ort', value: f.city, error: errors.city }) %>
+      <%- include('partials/field', { name: 'country', label: 'Land', value: f.country, error: errors.country, placeholder: 'z. B. Österreich' }) %>
+    </div>
+    <% } else { %>
+    <h2>Online</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'online_url', label: 'Link', value: f.online_url, error: errors.online_url, wide: true, placeholder: 'https://…',
+           hint: 'Nicht öffentlich. Wird später nur an angemeldete Personen verschickt.' }) %>
+    </div>
+    <% } %>
+
+    <h2>Weitere Angaben</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'timezone', label: 'Zeitzone', value: f.timezone, error: errors.timezone, placeholder: inheritedTz,
+           hint: 'Leer lassen übernimmt ' + inheritedTz + (inherit ? ' von ' + parentName : ' (Einstellung der Instanz)') + '.' }) %>
+      <%- include('partials/field', { name: 'capacity', label: 'Plätze (Richtwert)', type: 'number', min: 1, value: f.capacity, error: errors.capacity,
+           hint: 'z. B. wie viele Personen in den Raum passen.' }) %>
+      <%- include('partials/field', { name: 'directions', label: 'Anfahrt und Hinweise', type: 'richtext', rows: 3, value: f.directions, error: errors.directions, wide: true,
+           hint: inherit && inherit.directions.value ? 'Leer lassen übernimmt die Hinweise von ' + (inherit.directions.from ? inherit.directions.from.name : parentName) + '.' : 'Öffentlich, z. B. Parken oder Eingang.' }) %>
+    </div>
+
+    <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>
+
+    <% if (!isNew) { %>
+    <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: auswählbar und in der API sichtbar</label>
+    <% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Ort anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Unterorte</h2>
+    <% if (node.children.length) { %>
+    <ul class="plain">
+      <% node.children.forEach((c) => { %><li><a href="/admin/locations/<%= c.id %>"><%= c.name %></a> <span class="muted small"><%= c.type_label %></span><% if (!c.is_active) { %> <span class="muted small">(deaktiviert)</span><% } %></li><% }) %>
+    </ul>
+    <% } else { %><p class="muted small">Keine.</p><% } %>
+    <% if (node.is_active && !node.is_online) { %><p><a class="btn ghost sm" href="/admin/locations/new?parent=<%= node.id %>">+ Unterort</a></p><% } %>
+    <dl class="meta">
+      <dt>Pfad</dt><dd><%= node.path.join(' · ') %></dd>
+      <dt>Angelegt</dt><dd><%= formatDateTime(node.created_at) %><br><span class="muted"><%= node.created_by_name || '–' %></span></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(node.updated_at) %><br><span class="muted"><%= node.updated_by_name || '–' %></span></dd>
+    </dl>
+    <% if (!node.children.length) { %>
+    <form method="post" action="/admin/locations/<%= node.id %>/delete" onsubmit="return confirm('Diesen Ort endgültig löschen?')">
+      <button class="btn ghost danger sm">Ort löschen</button>
+    </form>
+    <p class="small muted">Nur möglich, solange der Ort nirgends verwendet wird.</p>
+    <% } %>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

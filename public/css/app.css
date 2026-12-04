@@ -94,6 +94,12 @@ figcaption{font-size:.85rem;color:var(--muted);margin-top:.3rem}
 .field .check input{width:auto;margin:0}
 tr.inactive td{color:var(--muted)}
 code{font:.85rem ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:.05rem .35rem}
+/* Baum (Orte) */
+.tree .indent{display:inline-block;width:calc(var(--depth) * 1.4rem)}
+.tree .branch{color:var(--muted);margin-right:.3rem}
+ul.plain{list-style:none;padding:0;margin:.4rem 0}
+ul.plain li{padding:.15rem 0}
+
 /* Module */
 .modlist{display:grid;gap:.8rem}
 .modcard{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:0}

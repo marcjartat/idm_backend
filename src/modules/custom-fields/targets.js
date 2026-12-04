@@ -11,7 +11,7 @@ const modules = require('../../lib/modules');
 //     fk:       'event_id'            Spalte mit dem Fremdschlüssel auf die Entität
 //     children: { label: 'Termine' }  optional: Einträge, die Werte erben und abweichen dürfen
 //   }
-// und eine Funktion extend(ext) mit dem Erweiterungsvertrag aus events/extensions.js
+// und eine Funktion extend(ext) mit dem Erweiterungsvertrag aus src/lib/extensions.js
 // (form, read, save, publishErrors, output, formView, publicView, isEnabled).
 //
 // Die Wertetabelle legt das Zielmodul in seiner eigenen Migration an.

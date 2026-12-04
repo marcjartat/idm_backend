@@ -1,0 +1,33 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !type; %>
+<p class="crumb"><a href="/admin/locations/types">‹ Alle Ortsarten</a></p>
+<div class="pagehead"><h1><%= isNew ? 'Neue Ortsart' : type.label %></h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/locations/types' : '/admin/locations/types/' + type.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'label', label: 'Bezeichnung', value: f.label, error: errors.label, required: true, placeholder: 'z. B. Trakt' }) %>
+      <% if (isNew) { %>
+      <%- include('partials/field', { name: 'type_key', label: 'Schlüssel (API)', value: f.type_key, error: errors.type_key, hint: 'Leer lassen: wird aus der Bezeichnung erzeugt. Steht danach fest.' }) %>
+      <% } else { %>
+      <div class="field"><span class="lbl">Schlüssel (API)</span><code><%= type.type_key %></code></div>
+      <% } %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst.' }) %>
+    </div>
+    <label class="check"><input type="checkbox" name="requires_parent" value="1"<%= f.requires_parent === '1' ? ' checked' : '' %>> Braucht einen übergeordneten Ort (z. B. Raum, Stockwerk)</label>
+    <label class="check"><input type="checkbox" name="is_online" value="1"<%= f.is_online === '1' ? ' checked' : '' %>> Online: Link statt Adresse</label>
+    <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: für neue Orte wählbar</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Ortsart anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Verwendung</h2>
+    <p><b><%= type.location_count %></b> Ort(e) dieser Art.</p>
+    <% if (!type.location_count) { %>
+    <form method="post" action="/admin/locations/types/<%= type.id %>/delete" onsubmit="return confirm('Diese Ortsart löschen?')"><button class="btn ghost danger sm">Ortsart löschen</button></form>
+    <% } else { %><p class="small muted">Löschen ist nur ohne Orte möglich. Deaktivieren Sie die Art stattdessen.</p><% } %>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Orte</h1>
+  <a class="btn" href="/admin/locations/new">+ Neuer Ort</a>
+</div>
+<%- include('locations/admin/_tabs', { active: 'locations' }) %>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Unterorte übernehmen Adresse, Zeitzone und Anfahrt vom übergeordneten Ort, solange sie keine eigenen haben.
+  <% if (inactiveCount) { %>
+  <% if (showInactive) { %><a href="/admin/locations">Deaktivierte ausblenden</a><% } else { %><a href="/admin/locations?inactive=1"><%= inactiveCount %> deaktivierte anzeigen</a><% } %>
+  <% } %></p>
+
+<% if (!locations.length) { %>
+<p class="panel muted">Noch keine Orte angelegt.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table tree">
+  <thead><tr><th>Ort</th><th>Art</th><th>Adresse</th><th>Zeitzone</th><th>Plätze</th><th></th></tr></thead>
+  <tbody>
+  <% locations.forEach((n) => { const a = n.effective.address; const tz = n.effective.timezone; %>
+  <tr<%= n.is_active ? '' : ' class="inactive"' %>>
+    <td><span class="indent" style="--depth: <%= n.depth %>"></span><% if (n.depth) { %><span class="branch">└</span><% } %>
+      <a href="/admin/locations/<%= n.id %>"><b><%= n.name %></b></a>
+      <% if (!n.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td><span class="pill gallery"><%= n.type_label %></span></td>
+    <td class="small">
+      <% if (n.is_online) { %><span class="muted">online</span>
+      <% } else if (a.value) { %><span class="<%= a.source === 'inherited' ? 'muted' : '' %>"><%= [a.value.street, [a.value.postal_code, a.value.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') %></span><% if (a.source === 'inherited') { %> <span class="src src-file">geerbt</span><% } %>
+      <% } else { %><span class="muted">–</span><% } %></td>
+    <td class="small"><span class="<%= tz.source === 'own' ? '' : 'muted' %>"><%= tz.value %></span></td>
+    <td class="small"><%= n.capacity || '' %></td>
+    <td class="small"><% if (n.is_active && !n.is_online) { %><a href="/admin/locations/new?parent=<%= n.id %>">+ Unterort</a><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

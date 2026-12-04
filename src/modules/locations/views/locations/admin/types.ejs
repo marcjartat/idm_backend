@@ -1,0 +1,26 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Ortsarten</h1>
+  <a class="btn" href="/admin/locations/types/new">+ Neue Ortsart</a>
+</div>
+<%- include('locations/admin/_tabs', { active: 'types' }) %>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Die Ebenen, aus denen Orte bestehen. Jede Art darf unter jeder anderen liegen; Arten mit „braucht übergeordneten Ort“ nicht auf oberster Ebene.</p>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Reihenfolge</th><th>Bezeichnung</th><th>Schlüssel</th><th>Übergeordneter Ort</th><th>Online</th><th>Orte</th></tr></thead>
+  <tbody>
+  <% types.forEach((t) => { %>
+  <tr<%= t.is_active ? '' : ' class="inactive"' %>>
+    <td><%= t.sort_order %></td>
+    <td><a href="/admin/locations/types/<%= t.id %>"><b><%= t.label %></b></a><% if (!t.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td><code><%= t.type_key %></code></td>
+    <td><%= t.requires_parent ? 'nötig' : 'optional' %></td>
+    <td><%= t.is_online ? 'ja' : '' %></td>
+    <td><%= t.location_count %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<%- include('partials/foot') %>

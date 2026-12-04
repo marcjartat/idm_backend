@@ -29,6 +29,13 @@ function slugify(value) {
     .replace(/-+$/g, '');
 }
 
+/** Technischer Schlüssel aus einer Bezeichnung, z. B. „Gäste-Anzahl“ → gaeste_anzahl. */
+function toKey(value) {
+  return slugify(value).replace(/-/g, '_').replace(/^[0-9_]+/, '').slice(0, 64).replace(/_+$/, '');
+}
+
+const KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
+
 /**
  * Prüft Höchstlängen (in Zeichen) und gibt Fehlermeldungen je Feld zurück.
  * values: { feld: wert }, limits: { feld: maxLänge }
@@ -44,4 +51,4 @@ function lengthErrors(values, limits) {
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-module.exports = { text, int, slugify, lengthErrors, SLUG_RE };
+module.exports = { text, int, slugify, toKey, lengthErrors, SLUG_RE, KEY_RE };

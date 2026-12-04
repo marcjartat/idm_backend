@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const repo = require('./fields.repository');
-const { text, int } = require('../../lib/input');
+const { text, int, toKey, KEY_RE } = require('../../lib/input');
 const { richText, toPlainText } = require('../../lib/richtext');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
@@ -11,18 +11,8 @@ const TYPES = {
   boolean: 'Ja/Nein',
   select: 'Auswahl',
 };
-const KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const PREFIX = 'xf_'; // Formularfelder der Inhaltsfelder: xf_<field_key>
 
-function keyFrom(label) {
-  return String(label || '')
-    .toLowerCase()
-    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^[_0-9]+|_+$/g, '')
-    .slice(0, 64);
-}
 
 /* ---------- Felddefinitionen ---------- */
 
@@ -38,7 +28,7 @@ function readDefinitionInput(target, body, existing) {
     v.field_key = existing.field_key;
     v.type = existing.type;
   } else {
-    v.field_key = text(body.field_key) || keyFrom(v.label);
+    v.field_key = text(body.field_key) || toKey(v.label);
     if (!KEY_RE.test(v.field_key || ''))
       errors.field_key = 'Kleinbuchstaben, Ziffern und Unterstriche, beginnend mit einem Buchstaben.';
     v.type = text(body.type);
@@ -259,6 +249,6 @@ function makeExtension(target, isEnabled) {
 }
 
 module.exports = {
-  TYPES, PREFIX, keyFrom, readDefinitionInput, definitionToForm, getDefinitionOr404,
+  TYPES, PREFIX, readDefinitionInput, definitionToForm, getDefinitionOr404,
   createDefinition, updateDefinition, deleteDefinition, makeExtension,
 };

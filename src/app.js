@@ -7,6 +7,7 @@ const registry = require('./lib/modules');
 const modules = [
   require('./modules/users'),
   require('./modules/files'),
+  require('./modules/locations'),
   require('./modules/events'),
   require('./modules/custom-fields'), // optional, nach den Modulen, die es als Ziel nutzen
   require('./modules/system'),

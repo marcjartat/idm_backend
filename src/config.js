@@ -15,6 +15,8 @@ module.exports = {
     // Nur für eine lokale Datenbank ohne TLS (MySQL 8 caching_sha2_password), nie in Produktion
     allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
   },
+  // Zeitzone der Instanz: Vorgabe für Orte und Termine, Anzeige im Admin
+  timezone: process.env.TIMEZONE || 'Europe/Vienna',
   uploadDir: path.resolve(root, process.env.UPLOAD_DIR || 'storage/uploads'),
   maxUploadBytes: (Number(process.env.MAX_UPLOAD_MB) || 10) * 1024 * 1024,
 };
