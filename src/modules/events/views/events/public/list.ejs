@@ -6,7 +6,7 @@
   <% events.forEach((e) => { %>
   <a class="card" href="/veranstaltungen/<%= e.slug %>">
     <% if (e.cover) { %><img src="<%= e.cover.url %>" alt="<%= e.cover.alt_text.value || '' %>"><% } else { %><span class="noimg"></span><% } %>
-    <span class="cbody"><b><%= e.title %></b><% if (e.summary) { %><span class="muted small"><%= e.summary %></span><% } %></span>
+    <span class="cbody"><b><%= e.title %></b><% if (e.summary) { %><span class="muted small"><%= toPlainText(e.summary) %></span><% } %></span>
   </a>
   <% }) %>
 </div>

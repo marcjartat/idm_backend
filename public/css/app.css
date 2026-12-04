@@ -75,6 +75,15 @@ main.wrap{padding-top:1.5rem;padding-bottom:3rem}
 figcaption{font-size:.85rem;color:var(--muted);margin-top:.3rem}
 .copy{opacity:.8;font-style:italic}
 .lead{font-size:1.1rem}
-.prose{white-space:pre-line}
+.prose ul,.prose ol,.lead ul,.lead ol{padding-left:1.4rem;margin:.4rem 0}
+.prose>div,.prose>p{margin:0 0 .6rem}
+.card .cbody ul,.card .cbody ol{padding-left:1.2rem;margin:.2rem 0}
+/* Editor (Wysi) */
+.field .wysi-wrapper{border-radius:6px;border-color:var(--line);background:var(--paper);font:inherit}
+.field .wysi-editor{font:inherit;line-height:1.5}
+.field .wysi-editor p{margin:0 0 .5rem}
+.field .wysi-editor ul,.field .wysi-editor ol{padding-left:1.4rem;margin:.3rem 0}
+.field .wysi-wrapper:focus-within{outline:2px solid var(--accent);outline-offset:-1px}
+.field.err .wysi-wrapper{border-color:var(--bad)}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem}
 .gallery figure{margin:0}.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;display:block}

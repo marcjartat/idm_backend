@@ -14,7 +14,7 @@ const app = express();
 app.set('view engine', 'ejs');
 app.set('views', [path.join(__dirname, 'views'), ...modules.map((m) => m.viewsDir).filter(Boolean)]);
 app.disable('x-powered-by');
-Object.assign(app.locals, format);
+Object.assign(app.locals, format, { toPlainText: require('./lib/richtext').toPlainText });
 
 app.use('/static', express.static(path.join(__dirname, '..', 'public')));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));

@@ -4,7 +4,9 @@
 %>
 <label class="field<%= locals.error ? ' err' : '' %><%= locals.wide ? ' wide' : '' %>">
   <span class="lbl"><%= label %><%= locals.required ? ' *' : '' %><% if (locals.badge) { %> <span class="src src-<%= locals.badge.cls %>"><%= locals.badge.text %></span><% } %></span>
-  <% if (t === 'textarea') { %>
+  <% if (t === 'richtext') { %>
+  <textarea class="rte<%= locals.rows && locals.rows < 4 ? ' short' : '' %>" name="<%= name %>" rows="<%= locals.rows || 6 %>"><%= v %></textarea>
+  <% } else if (t === 'textarea') { %>
   <textarea name="<%= name %>" rows="<%= locals.rows || 4 %>" placeholder="<%= locals.placeholder || '' %>"><%= v %></textarea>
   <% } else { %>
   <input type="<%= t %>" name="<%= name %>" value="<%= v %>" placeholder="<%= locals.placeholder || '' %>"<% if (t === 'number') { %> min="<%= locals.min == null ? 0 : locals.min %>" step="1"<% } %>>

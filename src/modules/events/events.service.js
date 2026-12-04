@@ -4,6 +4,7 @@ const files = require('../files');
 const repo = require('./events.repository');
 const images = require('./images.repository');
 const { text, int, slugify, SLUG_RE } = require('../../lib/input');
+const { richText, toPlainText } = require('../../lib/richtext');
 const { MIN_PER_DAY } = require('../../lib/format');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
@@ -26,8 +27,9 @@ function readEventInput(body) {
   if (v.slug && (!SLUG_RE.test(v.slug) || v.slug.length > 200))
     errors.slug = 'Nur Kleinbuchstaben, Ziffern und einzelne Bindestriche.';
 
-  v.summary = text(body.summary);
-  v.description = text(body.description);
+  // Mehrzeilige Texte kommen aus dem Editor als HTML und werden bereinigt gespeichert
+  v.summary = richText(body.summary);
+  v.description = richText(body.description);
 
   const num = (field, opts, target, factor = 1) => {
     const r = int(body[field], opts);
@@ -232,8 +234,9 @@ function toApi(e, imgs) {
     id: e.id,
     slug: e.slug,
     title: e.title,
-    summary: e.summary,
-    description: e.description,
+    summary: e.summary, // HTML (bereinigt)
+    summary_text: toPlainText(e.summary),
+    description: e.description, // HTML (bereinigt)
     status: e.status,
     defaults: {
       duration_minutes: e.default_duration_minutes,

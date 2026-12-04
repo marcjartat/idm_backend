@@ -1,4 +1,4 @@
-<%- include('partials/head') %>
+<%- include('partials/head', { editor: true }) %>
 <% const f = form || {}; const isNew = !event; %>
 <p class="crumb"><a href="/admin/events">‹ Alle Veranstaltungen</a></p>
 <div class="pagehead">
@@ -15,8 +15,8 @@
       <%- include('partials/field', { name: 'title', label: 'Titel', value: f.title, error: errors.title, required: true, wide: true }) %>
       <%- include('partials/field', { name: 'slug', label: 'Adresse (Slug)', value: f.slug, error: errors.slug, wide: true,
            hint: isNew ? 'Leer lassen: wird aus dem Titel erzeugt.' : 'Ändern bricht bestehende Links.' }) %>
-      <%- include('partials/field', { name: 'summary', label: 'Kurzbeschreibung', type: 'textarea', rows: 2, value: f.summary, wide: true, hint: 'Für Listen und Vorschauen.' }) %>
-      <%- include('partials/field', { name: 'description', label: 'Beschreibung', type: 'textarea', rows: 7, value: f.description, wide: true }) %>
+      <%- include('partials/field', { name: 'summary', label: 'Kurzbeschreibung', type: 'richtext', rows: 2, value: f.summary, wide: true, hint: 'Für Listen und Vorschauen.' }) %>
+      <%- include('partials/field', { name: 'description', label: 'Beschreibung', type: 'richtext', value: f.description, wide: true }) %>
     </div>
 
     <h2>Vorgaben für Termine</h2>

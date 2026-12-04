@@ -9,8 +9,9 @@
   </figure>
   <% } %>
   <h1><%= event.title %></h1>
-  <% if (event.summary) { %><p class="lead"><%= event.summary %></p><% } %>
-  <% if (event.description) { %><div class="prose"><%= event.description %></div><% } %>
+  <%# summary und description sind beim Speichern bereinigtes HTML %>
+  <% if (event.summary) { %><div class="lead prose"><%- event.summary %></div><% } %>
+  <% if (event.description) { %><div class="prose"><%- event.description %></div><% } %>
   <p class="small muted">Vorgaben für Termine: <%= defaultsText(event) %>. Termine folgen mit dem nächsten Baustein.</p>
 
   <% if (gallery.length) { %>
