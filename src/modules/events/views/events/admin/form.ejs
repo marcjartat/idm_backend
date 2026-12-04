@@ -6,7 +6,7 @@
   <% if (!isNew) { %><span class="pill st-<%= event.status %>"><%= statusLabel(event.status) %></span><% } %>
 </div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
-<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.status) { %><br><%= errors.status %><% } %><% if (errors.upload) { %><br><%= errors.upload %><% } %><% if (errors.role || errors.sort_order) { %><br><%= errors.role || errors.sort_order %><% } %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.status) { %><br><%= errors.status %><% } %><% if (errors.upload) { %><br><%= errors.upload %><% } %><% if (errors.role || errors.sort_order) { %><br><%= errors.role || errors.sort_order %><% } %><% if (errors.image) { %><br><%= errors.image %><% } %><% if (errors.meta) { %><br><%= errors.meta %><% } %></p><% } %>
 
 <div class="layout">
   <form class="panel" method="post" action="<%= isNew ? '/admin/events' : '/admin/events/' + event.id %>">
@@ -15,8 +15,8 @@
       <%- include('partials/field', { name: 'title', label: 'Titel', value: f.title, error: errors.title, required: true, wide: true }) %>
       <%- include('partials/field', { name: 'slug', label: 'Adresse (Slug)', value: f.slug, error: errors.slug, wide: true,
            hint: isNew ? 'Leer lassen: wird aus dem Titel erzeugt.' : 'Ändern bricht bestehende Links.' }) %>
-      <%- include('partials/field', { name: 'summary', label: 'Kurzbeschreibung', type: 'richtext', rows: 2, value: f.summary, wide: true, hint: 'Für Listen und Vorschauen.' }) %>
-      <%- include('partials/field', { name: 'description', label: 'Beschreibung', type: 'richtext', value: f.description, wide: true }) %>
+      <%- include('partials/field', { name: 'summary', label: 'Kurzbeschreibung', type: 'richtext', rows: 2, value: f.summary, error: errors.summary, wide: true, hint: 'Für Listen und Vorschauen.' }) %>
+      <%- include('partials/field', { name: 'description', label: 'Beschreibung', type: 'richtext', value: f.description, error: errors.description, wide: true }) %>
     </div>
 
     <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>

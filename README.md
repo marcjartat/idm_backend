@@ -1,16 +1,21 @@
 # Veranstaltungs-Backend (Prototyp)
 
-Generisches Backend für Veranstaltungen mit Anmeldung. Dieser erste Prototyp enthält nur **Veranstaltungen** mit Bildern. Termine, Buchungen und weitere Module folgen.
+Generisches Backend für Veranstaltungen mit Anmeldung. Dieser Prototyp enthält **Veranstaltungen** mit Bildern und das optionale Modul **Inhaltsfelder**. Termine, Buchungen und weitere Module folgen.
 
 Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8.
+
+> **Node 22 einplanen:** Sicherheitskorrekturen für `sanitize-html` (XSS-Umgehungen) und `image-size` (Endlosschleife bei präparierten Bildern) gibt es nur für Node 22. Bis dahin prüft der Upload die Dateisignatur selbst und ruft `image-size` nur für JPG, PNG, WebP und GIF auf; die erlaubten HTML-Tags sind eng begrenzt.
 
 ## Starten
 
 ```powershell
+Copy-Item .env.example .env
 npm install
 npm run db:up
 npm start
 ```
+
+`.env` enthält die Zugangsdaten für die lokale Datenbank aus `docker-compose.yml`. Ohne sie schlägt die Verbindung fehl.
 
 `npm run db:up` startet MySQL in Docker (`docker-compose.yml`). `npm start` spielt beim Start fehlende Migrationen ein und läuft dann auf http://localhost:3000.
 
@@ -46,6 +51,10 @@ Unter **Module** (`/admin/modules`) lassen sich optionale Module zur Laufzeit ei
 
 Ausgeschaltet heißt: Routen antworten mit 404 (`modules.gate(name, router)`), Menüpunkte mit `module` verschwinden, Erweiterungen mit `isEnabled()` fallen aus Formular, Prüfung, Ausgabe und API. Daten bleiben erhalten; auch Speichern bei ausgeschaltetem Modul lässt sie unberührt. Der Zustand wird beim Start geladen und im Speicher gehalten. Laufen später mehrere Prozesse, muss er zusätzlich neu geladen werden.
 
+## Migrationen
+
+SQL-Dateien in `src/db/migrations` laufen beim Start in Namensreihenfolge, jeweils einmal (`schema_migrations`); eine Sperre verhindert, dass zwei Prozesse gleichzeitig migrieren. MySQL schreibt Schemaänderungen sofort fest, auch innerhalb einer Transaktion: Scheitert eine Datei mittendrin, bleiben ihre ersten Schritte bestehen. Deshalb pro Datei möglichst nur eine Schemaänderung, oder Schritte, die sich gefahrlos wiederholen lassen. Bereits angewendete Dateien werden nicht mehr geändert, außer um Fehler für neue Installationen zu beheben.
+
 ## Regeln im Datenmodell
 
 - Werte mit `default_` an der Veranstaltung werden beim Anlegen eines Termins **kopiert** und dort überschrieben.
@@ -53,6 +62,6 @@ Ausgeschaltet heißt: Routen antworten mit 404 (`modules.gate(name, router)`), M
 - Bildangaben (Titel, Alternativtext, Bildunterschrift) werden von der Datei **live geerbt**, solange `event_images` keinen eigenen Wert hat. Das Copyright gibt es nur an der Datei.
 - Mehrzeilige Texte (Kurzbeschreibung, Beschreibung) kommen aus einem einfachen Editor ([Wysi](https://wysi.js.org/), ohne Abhängigkeiten, als Kopie in `public/vendor/wysi`, da nicht auf npm) und werden als bereinigtes HTML gespeichert. Erlaubt sind nur Absätze, Zeilenumbrüche, fett, kursiv, Links und Listen (`src/lib/richtext.js`). Die API liefert zusätzlich `summary_text` als reinen Text.
 - Höchstens ein Titelbild je Veranstaltung. Veröffentlichen geht nur, wenn jedes Bild einen Alternativtext hat.
-- **Inhaltsfelder** (Modul `custom-fields`) werden einmal pro Instanz und Entität unter „Inhaltsfelder“ festgelegt und erscheinen im Formular jedes Eintrags. Typen: Text mit Formatierung, kurzer Text, Zahl, Ja/Nein, Auswahl. Schlüssel und Typ stehen nach dem Anlegen fest. Pflichtfelder blockieren das Veröffentlichen; interne Felder erscheinen nicht in Ausgabe und API (`fields: [{ key, label, type, value, … }]`). Felder mit Werten werden deaktiviert statt gelöscht.
-- Die Definitionen aller Entitäten liegen in `field_definitions` (Spalte `entity_type`), die Werte je Entität in einer eigenen Tabelle (z. B. `event_field_values`), damit Fremdschlüssel und Löschen per CASCADE funktionieren. Eine Entität macht mit, indem ihr Modul `fieldTarget` angibt (Typ, Bezeichnung, Wertetabelle, Fremdschlüsselspalte, optional `children` für erbende Einträge) und `extend()` anbietet; die Wertetabelle legt sie in ihrer eigenen Migration an. Siehe `src/modules/custom-fields/targets.js`.
+- **Inhaltsfelder** (Modul `custom-fields`) werden einmal pro Instanz und Entität unter „Inhaltsfelder“ festgelegt und erscheinen im Formular jedes Eintrags. Typen: Text mit Formatierung, kurzer Text, Zahl, Ja/Nein, Auswahl. Schlüssel und Typ stehen nach dem Anlegen fest. Ja/Nein-Felder speichern nur „Ja“; kein Eintrag bedeutet „Nein“ und erscheint nicht in der Ausgabe. Felder, die nicht im abgeschickten Formular stehen, bleiben beim Speichern unverändert. Pflichtfelder blockieren das Veröffentlichen; interne Felder erscheinen nicht in Ausgabe und API (`fields: [{ key, label, type, value, … }]`). Felder mit Werten werden deaktiviert statt gelöscht.
+- Die Definitionen aller Entitäten liegen in `field_definitions` (Spalte `entity_type`), die Werte je Entität in einer eigenen Tabelle (z. B. `event_field_values`), damit Fremdschlüssel und Löschen per CASCADE funktionieren. Eine Entität macht mit, indem ihr Modul `fieldTarget` angibt (Typ, Bezeichnung, Wertetabelle, Fremdschlüsselspalte, optional `children` für erbende Einträge) und `extend()` anbietet; die Wertetabelle legt sie in ihrer eigenen Migration an. (Ausnahme: `event_field_values` stammt aus der Zeit vor der Verallgemeinerung und liegt in Migration 004.) Siehe `src/modules/custom-fields/targets.js`.
 - Inhaltsfelder vererben sich **live** an erbende Einträge, bei Veranstaltungen an Termine (folgen mit dem Termin-Baustein): Ohne „Termine können abweichen“ (`child_override`) gilt immer der Wert der Veranstaltung, mit Haken darf ein Termin einen eigenen Wert haben. Termine sind damit kein eigenes Ziel, sondern bekommen eine Tabelle für Überschreibungen.

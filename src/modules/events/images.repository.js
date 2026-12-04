@@ -27,6 +27,16 @@ async function eventUsesFile(eventId, fileId) {
   return rows.length > 0;
 }
 
+/** Titel veröffentlichter Veranstaltungen, die den Alternativtext der Datei erben (kein eigener Wert). */
+async function publishedEventsInheritingAlt(fileId) {
+  const [rows] = await db.query(
+    `SELECT DISTINCT e.title FROM event_images ei JOIN events e ON e.id = ei.event_id
+      WHERE ei.file_id = ? AND ei.alt_text IS NULL AND e.status = 'published' ORDER BY e.title`,
+    [fileId]
+  );
+  return rows.map((r) => r.title);
+}
+
 async function nextSortOrder(conn, eventId) {
   const [rows] = await conn.query('SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM event_images WHERE event_id = ?', [eventId]);
   return Number(rows[0].n);
@@ -60,5 +70,5 @@ async function remove(id) {
 }
 
 module.exports = {
-  listForEvent, listCovers, findForEvent, eventUsesFile, nextSortOrder, demoteCover, insert, update, remove,
+  listForEvent, listCovers, findForEvent, eventUsesFile, publishedEventsInheritingAlt, nextSortOrder, demoteCover, insert, update, remove,
 };

@@ -29,6 +29,19 @@ function slugify(value) {
     .replace(/-+$/g, '');
 }
 
+/**
+ * Prüft Höchstlängen (in Zeichen) und gibt Fehlermeldungen je Feld zurück.
+ * values: { feld: wert }, limits: { feld: maxLänge }
+ */
+function lengthErrors(values, limits) {
+  const errors = {};
+  for (const [field, max] of Object.entries(limits)) {
+    const v = values[field];
+    if (v != null && String(v).length > max) errors[field] = `Höchstens ${max} Zeichen.`;
+  }
+  return errors;
+}
+
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-module.exports = { text, int, slugify, SLUG_RE };
+module.exports = { text, int, slugify, lengthErrors, SLUG_RE };

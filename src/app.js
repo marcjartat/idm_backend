@@ -36,11 +36,17 @@ app.use((req, res) => {
   res.status(404).render('error', { title: 'Nicht gefunden', message: 'Diese Seite gibt es nicht.' });
 });
 
-// eslint-disable-next-line no-unused-vars
+// Nur eigene Fehlermeldungen (HttpError, ValidationError) gehen an die Nutzer:innen. Fremde Fehler,
+// z. B. von sendFile, können interne Angaben wie Dateipfade enthalten.
+const { HttpError, ValidationError } = require('./lib/errors');
+const GENERIC = { 400: 'Die Anfrage ist ungültig.', 404: 'Diese Seite gibt es nicht.', 413: 'Die Anfrage ist zu groß.' };
+
 app.use((err, req, res, next) => {
-  const status = err.status || 500;
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 500;
   if (status >= 500) console.error(err);
-  const message = status >= 500 ? 'Es ist ein Fehler aufgetreten.' : err.message;
+  const own = (err instanceof HttpError || err instanceof ValidationError) && status < 500;
+  const message = own ? err.message : GENERIC[status] || 'Es ist ein Fehler aufgetreten.';
   if (req.path.startsWith('/api/')) return res.status(status).json({ error: message });
   res.status(status).render('error', { title: 'Fehler', message });
 });

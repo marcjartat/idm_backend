@@ -4,6 +4,10 @@ const config = require('../../config');
 const repo = require('./events.repository');
 const service = require('./events.service');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
+const { richText } = require('../../lib/richtext');
+
+/** Eingaben nach einem Fehler zurück ins Formular; Editor-HTML nur bereinigt. */
+const echo = (body) => ({ ...body, summary: richText(body.summary) || '', description: richText(body.description) || '' });
 
 const NOTICES = {
   created: 'Veranstaltung angelegt.',
@@ -15,7 +19,8 @@ const NOTICES = {
   filesaved: 'Angaben an der Datei gespeichert. Sie gelten überall, wo die Datei verwendet wird.',
 };
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadBytes, files: 1 } });
+// defParamCharset: Dateinamen mit Umlauten kommen sonst als Latin-1 an („Ãbersicht.jpg“)
+const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: config.maxUploadBytes, files: 1 } });
 /** Upload-Fehler (z. B. zu groß) als Eingabefehler weiterreichen statt als 500. */
 const uploadImage = (req, res, next) =>
   upload.single('image')(req, res, (err) => {
@@ -85,7 +90,7 @@ admin.post('/', asyncHandler(async (req, res) => {
     res.redirect(`/admin/events/${id}?notice=created`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    await renderNew(res, { errors: err.errors, form: req.body, status: 422 });
+    await renderNew(res, { errors: err.errors, form: echo(req.body), status: 422 });
   }
 }));
 
@@ -95,7 +100,7 @@ admin.post('/:id', asyncHandler(async (req, res) => {
   try {
     await service.update(req.params.id, req.body, req.user);
   } catch (err) {
-    if (err instanceof ValidationError) return renderEdit(req, res, { errors: err.errors, form: req.body, status: 422 });
+    if (err instanceof ValidationError) return renderEdit(req, res, { errors: err.errors, form: echo(req.body), status: 422 });
     throw err;
   }
   res.redirect(`/admin/events/${req.params.id}?notice=saved`);

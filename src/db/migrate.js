@@ -20,9 +20,22 @@ async function connect(retries = 30) {
   }
 }
 
-/** Spielt alle noch nicht angewendeten .sql-Dateien in Namensreihenfolge ein. */
+/**
+ * Spielt alle noch nicht angewendeten .sql-Dateien in Namensreihenfolge ein.
+ *
+ * MySQL schreibt Schemaänderungen (CREATE, ALTER, RENAME …) sofort fest, auch in einer Transaktion.
+ * Scheitert eine Datei mittendrin, bleiben ihre ersten Schritte bestehen und sie ist nicht als
+ * erledigt eingetragen. Deshalb: pro Datei möglichst nur eine Schemaänderung, oder Schritte,
+ * die sich gefahrlos wiederholen lassen.
+ */
 async function migrate() {
   const conn = await connect();
+  // Nur ein Prozess migriert; ein zweiter wartet, bis der erste fertig ist
+  const [[lock]] = await conn.query("SELECT GET_LOCK('schema_migrations', 120) AS ok");
+  if (lock.ok !== 1) {
+    await conn.end();
+    throw new Error('Migrationen sind gesperrt (läuft ein anderer Prozess?)');
+  }
   try {
     await conn.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name VARCHAR(255) PRIMARY KEY,
@@ -38,6 +51,7 @@ async function migrate() {
       await conn.query('INSERT INTO schema_migrations (name) VALUES (?)', [file]);
     }
   } finally {
+    await conn.query("SELECT RELEASE_LOCK('schema_migrations')").catch(() => {});
     await conn.end();
   }
 }

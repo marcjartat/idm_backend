@@ -134,7 +134,8 @@ function parseValue(def, raw, current) {
       return { value: String(Number(s.replace(',', '.'))) };
     }
     case 'boolean':
-      return { value: raw === '1' ? '1' : '0' };
+      // Nur „Ja“ wird gespeichert; kein Eintrag bedeutet „Nein“
+      return { value: raw === '1' ? '1' : null };
     case 'select': {
       const s = text(raw);
       // Ein nicht mehr angebotener Wert darf bleiben, wenn er schon gespeichert war
@@ -147,6 +148,14 @@ function parseValue(def, raw, current) {
 }
 
 /** Gespeicherter Wert → Wert für die API (typisiert). */
+/**
+ * Formularwert eines Felds. Ja/Nein-Felder schicken ein verstecktes „0“ vor der Checkbox mit,
+ * damit „nicht angehakt“ von „nicht im Formular“ unterscheidbar ist; angehakt kommen beide Werte.
+ */
+function formValue(raw) {
+  return Array.isArray(raw) ? raw[raw.length - 1] : raw;
+}
+
 function apiValue(def, value) {
   if (def.type === 'number') return Number(value);
   if (def.type === 'boolean') return value === '1';
@@ -187,7 +196,7 @@ function makeExtension(target, isEnabled) {
       const items = (await defs()).map((d) => {
         const name = PREFIX + d.field_key;
         let value;
-        if (body) value = d.type === 'boolean' ? (body[name] === '1' ? '1' : '0') : body[name];
+        if (body) value = formValue(body[name]);
         else value = values[d.id];
         return { def: d, name, value: value == null ? '' : value };
       });
@@ -201,7 +210,10 @@ function makeExtension(target, isEnabled) {
       const errors = {};
       for (const d of await defs()) {
         const name = PREFIX + d.field_key;
-        const r = parseValue(d, body[name], current[d.id]);
+        // Nicht im Formular (z. B. Formular stammt aus der Zeit vor dem Einschalten des Felds):
+        // gespeicherten Wert nicht anfassen
+        if (!Object.prototype.hasOwnProperty.call(body, name)) continue;
+        const r = parseValue(d, formValue(body[name]), current[d.id]);
         if (r.error) errors[name] = r.error;
         else values[d.id] = r.value;
         // Bei veröffentlichten Einträgen dürfen Pflichtfelder nicht geleert werden

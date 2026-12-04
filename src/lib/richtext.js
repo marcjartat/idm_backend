@@ -23,9 +23,12 @@ function richText(value) {
 /** Reiner Text, z. B. für Vorschauen oder Meta-Beschreibungen. */
 function toPlainText(html) {
   if (!html) return '';
-  return sanitizeHtml(html.replace(/<(br|\/div|\/p|\/li)>/gi, ' '), { allowedTags: [], allowedAttributes: {} })
+  // Zeilenumbrüche und Blockenden als Leerzeichen; sanitize-html schreibt <br />
+  return sanitizeHtml(html.replace(/<br\s*\/?>|<\/(div|p|li)>/gi, ' '), { allowedTags: [], allowedAttributes: {} })
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    // &amp; zuletzt, sonst würde aus dem Text „&lt;“ ein „<“
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
 }

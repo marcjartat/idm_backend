@@ -6,6 +6,8 @@
 <% if (t === 'checkbox') { %>
 <div class="field<%= locals.error ? ' err' : '' %><%= locals.wide ? ' wide' : '' %>">
   <span class="lbl"><%= label %><% badges.forEach((b) => { %> <span class="src src-<%= b.cls %>"><%= b.text %></span><% }) %></span>
+  <%# verstecktes „0“: „nicht angehakt“ kommt so auch beim Server an %>
+  <input type="hidden" name="<%= name %>" value="0">
   <label class="check"><input type="checkbox" name="<%= name %>" value="1"<%= v === '1' ? ' checked' : '' %>> <%= locals.checkLabel || 'Ja' %></label>
   <% if (locals.hint) { %><small class="hint"><%= locals.hint %></small><% } %>
   <% if (locals.error) { %><small class="errmsg"><%= locals.error %></small><% } %>

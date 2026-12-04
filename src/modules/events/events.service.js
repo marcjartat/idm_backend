@@ -31,6 +31,8 @@ function readEventInput(body) {
   // Mehrzeilige Texte kommen aus dem Editor als HTML und werden bereinigt gespeichert
   v.summary = richText(body.summary);
   v.description = richText(body.description);
+  // Spaltengrößen: summary TEXT (64 KB), description MEDIUMTEXT (16 MB, über dem Formularlimit)
+  if (v.summary && Buffer.byteLength(v.summary) > 65535) errors.summary = 'Die Kurzbeschreibung ist zu lang.';
 
   const num = (field, opts, target, factor = 1) => {
     const r = int(body[field], opts);
@@ -181,12 +183,16 @@ function readRole(value) {
   return role;
 }
 
+const ALT_REQUIRED = 'Die Veranstaltung ist veröffentlicht. Bitte einen Alternativtext angeben, sonst müsste sie zurück auf Entwurf.';
+
 async function addImage(eventId, upload, body, user) {
-  await getOr404(eventId);
+  const event = await getOr404(eventId);
   if (!upload) throw new ValidationError({ upload: 'Bitte eine Bilddatei auswählen.' });
   const role = readRole(body.role);
+  const meta = files.readMeta(body);
+  if (event.status === 'published' && !meta.alt_text) throw new ValidationError({ image: ALT_REQUIRED });
   // Angaben beim Hochladen gehören zur Datei und gelten damit überall
-  const fileId = await files.createImage(upload, user.id, body);
+  const fileId = await files.createImage(upload, user.id, meta);
   try {
     await withTransaction(async (conn) => {
       if (role === 'cover') await images.demoteCover(conn, eventId);
@@ -209,9 +215,13 @@ async function addImage(eventId, upload, body, user) {
 }
 
 async function updateImage(eventId, imageId, body, user) {
+  const event = await getOr404(eventId);
   const img = await images.findForEvent(eventId, imageId);
   if (!img) throw new HttpError(404, 'Bild nicht gefunden');
   const role = readRole(body.role);
+  // leer = Wert der Datei übernehmen
+  const own = files.readMeta(body, ['title', 'alt_text', 'caption']);
+  if (event.status === 'published' && !own.alt_text && !img.file_alt_text) throw new ValidationError({ image: ALT_REQUIRED });
   const sort = int(body.sort_order, { min: 0, max: 100000 });
   if (sort.error) throw new ValidationError({ sort_order: sort.error });
   await withTransaction(async (conn) => {
@@ -219,10 +229,9 @@ async function updateImage(eventId, imageId, body, user) {
     await images.update(conn, imageId, {
       role,
       sort_order: sort.value == null ? img.sort_order : sort.value,
-      // leer = Wert der Datei übernehmen
-      title: text(body.title),
-      alt_text: text(body.alt_text),
-      caption: text(body.caption),
+      title: own.title,
+      alt_text: own.alt_text,
+      caption: own.caption,
     });
     await repo.touch(eventId, user.id, conn);
   });
@@ -239,7 +248,16 @@ async function removeImage(eventId, imageId, user) {
 /** Ändert die Angaben an der Datei. Nur für Dateien, die diese Veranstaltung verwendet. */
 async function updateFileMeta(eventId, fileId, body, user) {
   if (!(await images.eventUsesFile(eventId, fileId))) throw new HttpError(404, 'Datei nicht gefunden');
-  await files.updateMeta(fileId, body);
+  const meta = files.readMeta(body);
+  if (!meta.alt_text) {
+    // Veröffentlichte Veranstaltungen, die den Alternativtext dieser Datei erben, würden ihn verlieren
+    const affected = await images.publishedEventsInheritingAlt(fileId);
+    if (affected.length)
+      throw new ValidationError({
+        image: `Der Alternativtext der Datei wird von veröffentlichten Veranstaltungen verwendet: ${affected.join(', ')}. Bitte dort einen eigenen Alternativtext setzen oder hier einen angeben.`,
+      });
+  }
+  await files.updateMeta(fileId, meta);
   await repo.touch(eventId, user.id);
 }
 
