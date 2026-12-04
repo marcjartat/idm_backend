@@ -1,0 +1,10 @@
+<%# Öffentliche Ausgabe der Inhaltsfelder. ext: [{ key, label, type, value, display }] %>
+<% if (ext.length) { %>
+<dl class="facts">
+  <% ext.forEach((f) => { %>
+  <dt><%= f.label %></dt>
+  <%# richtext ist beim Speichern bereinigtes HTML %>
+  <% if (f.type === 'richtext') { %><dd class="prose"><%- f.value %></dd><% } else { %><dd><%= f.display %></dd><% } %>
+  <% }) %>
+</dl>
+<% } %>

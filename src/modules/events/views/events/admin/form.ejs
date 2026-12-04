@@ -19,6 +19,8 @@
       <%- include('partials/field', { name: 'description', label: 'Beschreibung', type: 'richtext', value: f.description, wide: true }) %>
     </div>
 
+    <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>
+
     <h2>Vorgaben für Termine</h2>
     <p class="muted small">Werden beim Anlegen eines Termins übernommen und lassen sich dort überschreiben. Spätere Änderungen hier wirken nicht auf bestehende Termine.</p>
     <div class="grid">

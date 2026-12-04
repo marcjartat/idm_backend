@@ -1,0 +1,23 @@
+<%# Abschnitt im Formular einer Veranstaltung. ext: [{ def, name, value }] %>
+<h2>Weitere Angaben</h2>
+<% if (!ext.length) { %>
+<p class="muted small">Es sind keine Inhaltsfelder angelegt. <a href="/admin/fields">Inhaltsfelder verwalten</a></p>
+<% } else { %>
+<p class="muted small">Felder für alle Veranstaltungen, festgelegt unter <a href="/admin/fields">Inhaltsfelder</a>. * = Pflicht vor dem Veröffentlichen.</p>
+<div class="grid">
+  <% ext.forEach((x) => {
+       const d = x.def;
+       const badges = [];
+       if (!d.is_public) badges.push({ cls: 'none', text: 'intern' });
+       if (d.occurrence_override) badges.push({ cls: 'file', text: 'Termine können abweichen' });
+       const type = { richtext: 'richtext', text: 'text', number: 'text', boolean: 'checkbox', select: 'select' }[d.type];
+       const value = d.type === 'number' ? String(x.value).replace('.', ',') : x.value;
+  %>
+  <%- include('partials/field', {
+        name: x.name, label: d.label, type, value, badges, wide: d.type === 'richtext' || d.type === 'text',
+        required: !!d.is_required, hint: d.help_text, options: d.options || [], rows: 3,
+        placeholder: d.type === 'number' ? 'z. B. 12 oder 7,5' : '',
+        error: errors[x.name] }) %>
+  <% }) %>
+</div>
+<% } %>

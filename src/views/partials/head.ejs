@@ -16,9 +16,8 @@
   <div class="wrap top-in">
     <a class="brand" href="/admin/events">Veranstaltungen</a>
     <nav>
-      <a href="/admin/events">Verwaltung</a>
-      <a href="/veranstaltungen">Öffentliche Ansicht</a>
-      <a href="/api/events">API</a>
+      <% nav.forEach((n) => { %><a href="<%= n.href %>"><%= n.label %></a>
+      <% }) %>
     </nav>
     <span class="who">Angemeldet als <%= locals.currentUser ? currentUser.name : '–' %> (Demo, ohne Anmeldung)</span>
   </div>

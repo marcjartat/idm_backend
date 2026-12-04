@@ -3,6 +3,7 @@ const { withTransaction } = require('../../db/pool');
 const files = require('../files');
 const repo = require('./events.repository');
 const images = require('./images.repository');
+const extensions = require('./extensions');
 const { text, int, slugify, SLUG_RE } = require('../../lib/input');
 const { richText, toPlainText } = require('../../lib/richtext');
 const { MIN_PER_DAY } = require('../../lib/format');
@@ -81,36 +82,51 @@ async function getOr404(id) {
   return e;
 }
 
+/** Kernfelder und Felder der Erweiterungen lesen; alle Fehler gemeinsam melden. */
+async function readAll(body, event) {
+  const core = readEventInput(body);
+  const ext = await extensions.read(body, { event });
+  return { values: core.values, extValues: ext.values, errors: { ...core.errors, ...ext.errors } };
+}
+
 async function create(body, user) {
-  const { values, errors } = readEventInput(body);
+  const { values, extValues, errors } = await readAll(body, null);
   if (values.slug && !errors.slug && (await repo.slugExists(values.slug)))
     errors.slug = 'Diese Adresse ist schon vergeben.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (!values.slug) values.slug = await uniqueSlug(slugify(values.title));
   const id = crypto.randomUUID();
-  await repo.insert(id, values, user.id);
+  await withTransaction(async (conn) => {
+    await repo.insert(id, values, user.id, conn);
+    await extensions.save(conn, id, extValues);
+  });
   return id;
 }
 
 async function update(id, body, user) {
   const event = await getOr404(id);
-  const { values, errors } = readEventInput(body);
+  const { values, extValues, errors } = await readAll(body, event);
   if (values.slug && values.slug !== event.slug && !errors.slug && (await repo.slugExists(values.slug, id)))
     errors.slug = 'Diese Adresse ist schon vergeben.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (!values.slug) values.slug = event.slug; // Adresse nicht stillschweigend ändern
-  await repo.update(id, values, user.id);
+  await withTransaction(async (conn) => {
+    await repo.update(id, values, user.id, conn);
+    await extensions.save(conn, id, extValues);
+    await repo.touch(id, user.id, conn); // auch wenn sich nur Erweiterungsfelder geändert haben
+  });
 }
 
 async function changeStatus(id, status, user) {
   await getOr404(id);
   if (!STATUSES.includes(status)) throw new ValidationError({ status: 'Unbekannter Status.' });
   if (status === 'published') {
+    const reasons = [];
     const missing = (await listImages(id)).filter((img) => !img.alt_text.value).length;
     if (missing)
-      throw new ValidationError({
-        status: `${missing === 1 ? 'Ein Bild hat' : `${missing} Bilder haben`} keinen Alternativtext. Bitte ergänzen Sie ihn an der Datei oder in der Veranstaltung, bevor Sie veröffentlichen.`,
-      });
+      reasons.push(`${missing === 1 ? 'Ein Bild hat' : `${missing} Bilder haben`} keinen Alternativtext. Bitte ergänzen Sie ihn an der Datei oder in der Veranstaltung.`);
+    reasons.push(...(await extensions.publishErrors(id)));
+    if (reasons.length) throw new ValidationError({ status: `Noch nicht veröffentlichbar: ${reasons.join(' ')}` });
   }
   await repo.setStatus(id, status, user.id);
 }
@@ -229,7 +245,8 @@ async function updateFileMeta(eventId, fileId, body, user) {
 
 /* ---------- Ausgabe ---------- */
 
-function toApi(e, imgs) {
+/** ext: Ausgabe der Erweiterungen für diese Veranstaltung, z. B. { fields: [...] } */
+function toApi(e, imgs, ext = {}) {
   return {
     id: e.id,
     slug: e.slug,
@@ -256,12 +273,14 @@ function toApi(e, imgs) {
       caption: i.caption,
       copyright: i.copyright,
     })),
+    ...ext,
     updated_at: e.updated_at,
   };
 }
 
 module.exports = {
   STATUSES,
+  extensions,
   readEventInput,
   toForm,
   getOr404,

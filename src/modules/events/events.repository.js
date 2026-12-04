@@ -44,15 +44,15 @@ async function slugExists(slug, exceptId = null) {
   return rows.length > 0;
 }
 
-async function insert(id, values, userId) {
+async function insert(id, values, userId, conn = db) {
   const cols = ['id', ...FIELDS, 'created_by_user_id', 'updated_by_user_id'];
   const params = [id, ...FIELDS.map((f) => values[f]), userId, userId];
-  await db.query(`INSERT INTO events (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, params);
+  await conn.query(`INSERT INTO events (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, params);
 }
 
-async function update(id, values, userId) {
+async function update(id, values, userId, conn = db) {
   const sets = FIELDS.map((f) => `${f} = ?`).join(', ');
-  await db.query(`UPDATE events SET ${sets}, updated_by_user_id = ? WHERE id = ?`, [
+  await conn.query(`UPDATE events SET ${sets}, updated_by_user_id = ? WHERE id = ?`, [
     ...FIELDS.map((f) => values[f]), userId, id,
   ]);
 }

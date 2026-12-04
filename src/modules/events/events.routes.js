@@ -36,7 +36,16 @@ async function renderEdit(req, res, { errors = {}, form = null, status = 200 } =
     form: form || service.toForm(event),
     errors,
     images: await service.listImages(event.id),
+    sections: await service.extensions.formSections(event, form),
     notice: NOTICES[req.query.notice] || null,
+  });
+}
+
+/** Formular für eine neue Veranstaltung, optional mit Fehlern. */
+async function renderNew(res, { errors = {}, form = null, status = 200 } = {}) {
+  res.status(status).render('events/admin/form', {
+    title: 'Neue Veranstaltung', event: null, form: form || {}, errors, images: [], notice: null,
+    sections: await service.extensions.formSections(null, form),
   });
 }
 
@@ -68,9 +77,7 @@ admin.get('/', asyncHandler(async (req, res) => {
   });
 }));
 
-admin.get('/new', (req, res) => {
-  res.render('events/admin/form', { title: 'Neue Veranstaltung', event: null, form: {}, errors: {}, images: [], notice: null });
-});
+admin.get('/new', asyncHandler((req, res) => renderNew(res)));
 
 admin.post('/', asyncHandler(async (req, res) => {
   try {
@@ -78,9 +85,7 @@ admin.post('/', asyncHandler(async (req, res) => {
     res.redirect(`/admin/events/${id}?notice=created`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    res.status(422).render('events/admin/form', {
-      title: 'Neue Veranstaltung', event: null, form: req.body, errors: err.errors, images: [], notice: null,
-    });
+    await renderNew(res, { errors: err.errors, form: req.body, status: 422 });
   }
 }));
 
@@ -128,7 +133,11 @@ pub.get('/', asyncHandler(async (req, res) => {
 pub.get('/:slug', asyncHandler(async (req, res, next) => {
   const event = await repo.findPublishedBySlug(req.params.slug);
   if (!event) return next();
-  res.render('events/public/show', { title: event.title, event, images: await service.listImages(event.id) });
+  const ext = (await service.extensions.output([event.id], { publicOnly: true }))[event.id];
+  res.render('events/public/show', {
+    title: event.title, event, images: await service.listImages(event.id),
+    sections: service.extensions.publicSections(ext),
+  });
 }));
 
 /* ---------- JSON-API (nur veröffentlichte Veranstaltungen) ---------- */
@@ -137,15 +146,17 @@ const api = express.Router();
 
 api.get('/', asyncHandler(async (req, res) => {
   const events = await repo.listPublished();
+  const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: true });
   const out = [];
-  for (const e of events) out.push(service.toApi(e, await service.listImages(e.id)));
+  for (const e of events) out.push(service.toApi(e, await service.listImages(e.id), ext[e.id]));
   res.json({ data: out });
 }));
 
 api.get('/:slug', asyncHandler(async (req, res) => {
   const event = await repo.findPublishedBySlug(req.params.slug);
   if (!event) return res.status(404).json({ error: 'not_found' });
-  res.json({ data: service.toApi(event, await service.listImages(event.id)) });
+  const ext = (await service.extensions.output([event.id], { publicOnly: true }))[event.id];
+  res.json({ data: service.toApi(event, await service.listImages(event.id), ext) });
 }));
 
 module.exports = { admin, pub, api };

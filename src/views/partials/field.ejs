@@ -1,16 +1,36 @@
 <%
   const t = locals.type || 'text';
   const v = locals.value == null ? '' : locals.value;
+  const badges = locals.badges || (locals.badge ? [locals.badge] : []);
 %>
+<% if (t === 'checkbox') { %>
+<div class="field<%= locals.error ? ' err' : '' %><%= locals.wide ? ' wide' : '' %>">
+  <span class="lbl"><%= label %><% badges.forEach((b) => { %> <span class="src src-<%= b.cls %>"><%= b.text %></span><% }) %></span>
+  <label class="check"><input type="checkbox" name="<%= name %>" value="1"<%= v === '1' ? ' checked' : '' %>> <%= locals.checkLabel || 'Ja' %></label>
+  <% if (locals.hint) { %><small class="hint"><%= locals.hint %></small><% } %>
+  <% if (locals.error) { %><small class="errmsg"><%= locals.error %></small><% } %>
+</div>
+<% } else { %>
 <label class="field<%= locals.error ? ' err' : '' %><%= locals.wide ? ' wide' : '' %>">
-  <span class="lbl"><%= label %><%= locals.required ? ' *' : '' %><% if (locals.badge) { %> <span class="src src-<%= locals.badge.cls %>"><%= locals.badge.text %></span><% } %></span>
+  <span class="lbl"><%= label %><%= locals.required ? ' *' : '' %><% badges.forEach((b) => { %> <span class="src src-<%= b.cls %>"><%= b.text %></span><% }) %></span>
   <% if (t === 'richtext') { %>
   <textarea class="rte<%= locals.rows && locals.rows < 4 ? ' short' : '' %>" name="<%= name %>" rows="<%= locals.rows || 6 %>"><%= v %></textarea>
   <% } else if (t === 'textarea') { %>
   <textarea name="<%= name %>" rows="<%= locals.rows || 4 %>" placeholder="<%= locals.placeholder || '' %>"><%= v %></textarea>
+  <% } else if (t === 'select') { const opts = locals.options || []; %>
+  <select name="<%= name %>">
+    <option value=""><%= locals.placeholder || '– bitte wählen –' %></option>
+    <% opts.forEach((o) => { const ov = typeof o === 'string' ? o : o.value; const ol = typeof o === 'string' ? o : o.label; %>
+    <option value="<%= ov %>"<%= String(v) === String(ov) ? ' selected' : '' %>><%= ol %></option>
+    <% }) %>
+    <% if (v !== '' && !opts.some((o) => String(typeof o === 'string' ? o : o.value) === String(v))) { %>
+    <option value="<%= v %>" selected><%= v %> (nicht mehr in der Liste)</option>
+    <% } %>
+  </select>
   <% } else { %>
-  <input type="<%= t %>" name="<%= name %>" value="<%= v %>" placeholder="<%= locals.placeholder || '' %>"<% if (t === 'number') { %> min="<%= locals.min == null ? 0 : locals.min %>" step="1"<% } %>>
+  <input type="<%= t %>" name="<%= name %>" value="<%= v %>" placeholder="<%= locals.placeholder || '' %>"<% if (t === 'number') { %> min="<%= locals.min == null ? 0 : locals.min %>" step="<%= locals.step || 1 %>"<% } %>>
   <% } %>
   <% if (locals.hint) { %><small class="hint"><%= locals.hint %></small><% } %>
   <% if (locals.error) { %><small class="errmsg"><%= locals.error %></small><% } %>
 </label>
+<% } %>
