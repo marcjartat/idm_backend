@@ -85,7 +85,7 @@ async function getOr404(id) {
 /** Kernfelder und Felder der Erweiterungen lesen; alle Fehler gemeinsam melden. */
 async function readAll(body, event) {
   const core = readEventInput(body);
-  const ext = await extensions.read(body, { event });
+  const ext = await extensions.read(body, { event, entity: event });
   return { values: core.values, extValues: ext.values, errors: { ...core.errors, ...ext.errors } };
 }
 

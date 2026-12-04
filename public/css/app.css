@@ -94,5 +94,10 @@ figcaption{font-size:.85rem;color:var(--muted);margin-top:.3rem}
 .field .check input{width:auto;margin:0}
 tr.inactive td{color:var(--muted)}
 code{font:.85rem ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:.05rem .35rem}
+/* Module */
+.modlist{display:grid;gap:.8rem}
+.modcard{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:0}
+.modcard h3{display:flex;gap:.5rem;align-items:center}.modcard p{margin:.2rem 0}
+.modcard.off h3{color:var(--muted)}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem}
 .gallery figure{margin:0}.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;display:block}

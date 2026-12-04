@@ -5,12 +5,15 @@
 //   name                          eindeutiger Name, zugleich Schlüssel in der API-Ausgabe
 //   form(event, body)             → Daten für den Formularabschnitt (body nur nach Eingabefehlern)
 //   formView                      EJS-Partial für den Abschnitt, bekommt { ext: Daten, errors }
-//   read(body, { event })         → { values, errors }  Formular lesen und prüfen
+//   read(body, { event, entity }) → { values, errors }  Formular lesen und prüfen (entity = event, null beim Anlegen)
 //   save(conn, eventId, values)   gelesene Werte in der Transaktion der Veranstaltung speichern
 //   publishErrors(eventId)        → string[]  Gründe, warum nicht veröffentlicht werden darf
 //   output(eventIds, { publicOnly }) → { [eventId]: Daten }  für öffentliche Ansicht und API
+//   isEnabled()                   → false blendet die Erweiterung aus (ausgeschaltetes Modul)
 //   publicView                    EJS-Partial für die öffentliche Detailseite, bekommt { ext: Daten }
 const list = [];
+// Nur Erweiterungen aktiver Module (isEnabled fehlt = immer aktiv)
+const active = () => list.filter((ext) => !ext.isEnabled || ext.isEnabled());
 
 function extend(ext) {
   if (!ext || !ext.name) throw new Error('Erweiterung braucht einen Namen');
@@ -20,7 +23,7 @@ function extend(ext) {
 
 async function formSections(event, body = null) {
   const out = [];
-  for (const ext of list) {
+  for (const ext of active()) {
     if (!ext.formView) continue;
     out.push({ name: ext.name, view: ext.formView, data: ext.form ? await ext.form(event, body) : {} });
   }
@@ -31,7 +34,7 @@ async function formSections(event, body = null) {
 async function read(body, ctx) {
   const values = {};
   const errors = {};
-  for (const ext of list) {
+  for (const ext of active()) {
     if (!ext.read) continue;
     const r = await ext.read(body, ctx);
     values[ext.name] = r.values;
@@ -41,19 +44,19 @@ async function read(body, ctx) {
 }
 
 async function save(conn, eventId, values) {
-  for (const ext of list) if (ext.save) await ext.save(conn, eventId, values[ext.name]);
+  for (const ext of active()) if (ext.save) await ext.save(conn, eventId, values[ext.name]);
 }
 
 async function publishErrors(eventId) {
   const out = [];
-  for (const ext of list) if (ext.publishErrors) out.push(...(await ext.publishErrors(eventId)));
+  for (const ext of active()) if (ext.publishErrors) out.push(...(await ext.publishErrors(eventId)));
   return out;
 }
 
 /** { [eventId]: { [Erweiterung]: Daten } } */
 async function output(eventIds, opts) {
   const out = Object.fromEntries(eventIds.map((id) => [id, {}]));
-  for (const ext of list) {
+  for (const ext of active()) {
     if (!ext.output) continue;
     const data = await ext.output(eventIds, opts);
     for (const id of eventIds) if (data[id] !== undefined) out[id][ext.name] = data[id];
@@ -63,7 +66,7 @@ async function output(eventIds, opts) {
 
 /** Abschnitte für die öffentliche Detailseite aus der Ausgabe einer Veranstaltung. */
 function publicSections(data = {}) {
-  return list
+  return active()
     .filter((ext) => ext.publicView && data[ext.name] !== undefined)
     .map((ext) => ({ name: ext.name, view: ext.publicView, data: data[ext.name] }));
 }

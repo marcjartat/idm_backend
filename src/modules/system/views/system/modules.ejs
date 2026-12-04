@@ -1,0 +1,41 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Module</h1></div>
+<p class="muted">Optionale Module lassen sich hier ein- und ausschalten. Beim Ausschalten verschwinden Menüpunkte, Formularabschnitte und Ausgaben des Moduls. Gespeicherte Daten bleiben erhalten und sind nach dem Einschalten wieder da.</p>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+
+<h2>Optionale Module</h2>
+<% if (!optional.length) { %>
+<p class="panel muted">Es sind keine optionalen Module installiert.</p>
+<% } else { %>
+<div class="modlist">
+  <% optional.forEach((m) => { %>
+  <div class="panel modcard<%= m.enabled ? '' : ' off' %>">
+    <div>
+      <h3><%= m.label %> <span class="pill <%= m.enabled ? 'st-published' : 'st-archived' %>"><%= m.enabled ? 'Ein' : 'Aus' %></span></h3>
+      <p class="muted small"><%= m.description %></p>
+      <% if (m.requires.length) { %><p class="small">Braucht: <%= m.requires.map((r) => labels[r] || r).join(', ') %></p><% } %>
+      <p class="small muted"><code><%= m.name %></code></p>
+    </div>
+    <form method="post" action="/admin/modules/<%= m.name %>">
+      <input type="hidden" name="enabled" value="<%= m.enabled ? '0' : '1' %>">
+      <button class="btn <%= m.enabled ? 'ghost' : 'ok' %>"><%= m.enabled ? 'Ausschalten' : 'Einschalten' %></button>
+    </form>
+  </div>
+  <% }) %>
+</div>
+<% } %>
+
+<h2>Kern</h2>
+<p class="muted small">Gehören zu jeder Instanz und sind immer aktiv.</p>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Modul</th><th>Beschreibung</th></tr></thead>
+  <tbody>
+  <% core.forEach((m) => { %>
+  <tr><td><b><%= m.label %></b><br><code><%= m.name %></code></td><td class="muted"><%= m.description %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<%- include('partials/foot') %>

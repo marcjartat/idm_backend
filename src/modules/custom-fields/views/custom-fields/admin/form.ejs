@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const f = form || {}; const isNew = !field; %>
-<p class="crumb"><a href="/admin/fields">‹ Alle Inhaltsfelder</a></p>
+<p class="crumb"><a href="/admin/fields/<%= target.type %>">‹ Inhaltsfelder · <%= target.label %></a></p>
 <div class="pagehead">
   <h1><%= isNew ? 'Neues Feld' : field.label %></h1>
   <% if (!isNew && !field.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
@@ -9,7 +9,7 @@
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
 
 <div class="layout">
-  <form class="panel" method="post" action="<%= isNew ? '/admin/fields' : '/admin/fields/' + field.id %>">
+  <form class="panel" method="post" action="/admin/fields/<%= target.type %><%= isNew ? '' : '/' + field.id %>">
     <h2>Feld</h2>
     <div class="grid">
       <%- include('partials/field', { name: 'label', label: 'Bezeichnung', value: f.label, error: errors.label, required: true, wide: true, hint: 'So heißt das Feld im Formular und auf der öffentlichen Seite.' }) %>
@@ -26,15 +26,17 @@
       <%- include('partials/field', { name: 'options', label: 'Auswahlwerte', type: 'textarea', rows: 4, value: f.options, error: errors.options, wide: true,
            hint: isNew ? 'Nur beim Typ „Auswahl“: ein Wert pro Zeile.' : 'Ein Wert pro Zeile. Entfernte Werte bleiben bei Veranstaltungen erhalten, die sie schon haben.' }) %>
       <% } %>
-      <%- include('partials/field', { name: 'help_text', label: 'Hilfetext', value: f.help_text, error: errors.help_text, wide: true, hint: 'Erscheint unter dem Feld im Formular der Veranstaltung.' }) %>
+      <%- include('partials/field', { name: 'help_text', label: 'Hilfetext', value: f.help_text, error: errors.help_text, wide: true, hint: 'Erscheint unter dem Feld im Formular.' }) %>
       <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst.' }) %>
     </div>
 
     <h2>Verhalten</h2>
     <label class="check"><input type="checkbox" name="is_public" value="1"<%= f.is_public === '1' ? ' checked' : '' %>> Öffentlich: auf der Detailseite und in der API ausgeben</label>
-    <label class="check"><input type="checkbox" name="is_required" value="1"<%= f.is_required === '1' ? ' checked' : '' %>> Pflicht: ohne Wert kann eine Veranstaltung nicht veröffentlicht werden</label>
-    <label class="check"><input type="checkbox" name="occurrence_override" value="1"<%= f.occurrence_override === '1' ? ' checked' : '' %>> Termine können abweichen: ein Termin darf einen eigenen Wert haben</label>
-    <p class="muted small">Ohne Haken gilt bei jedem Termin immer der Wert der Veranstaltung. Mit Haken ebenso, solange der Termin keinen eigenen Wert hat. Änderungen an der Veranstaltung wirken sofort auf alle Termine. (Termine folgen mit dem nächsten Baustein.)</p>
+    <label class="check"><input type="checkbox" name="is_required" value="1"<%= f.is_required === '1' ? ' checked' : '' %>> Pflicht: ohne Wert kann ein Eintrag nicht veröffentlicht werden</label>
+    <% if (target.children) { const c = target.children.label; %>
+    <label class="check"><input type="checkbox" name="child_override" value="1"<%= f.child_override === '1' ? ' checked' : '' %>> <%= c %> können abweichen: einen eigenen Wert haben</label>
+    <p class="muted small">Ohne Haken gilt bei <%= c %> immer der Wert von hier. Mit Haken ebenso, solange kein eigener Wert gesetzt ist. Änderungen wirken sofort auf alle <%= c %>.</p>
+    <% } %>
     <% if (!isNew) { %>
     <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: erscheint im Formular und in der Ausgabe</label>
     <p class="muted small">Deaktivierte Felder werden ausgeblendet. Vorhandene Werte bleiben erhalten und sind nach dem Aktivieren wieder da.</p>
@@ -46,13 +48,13 @@
   <% if (!isNew) { %>
   <aside class="panel side">
     <h2>Verwendung</h2>
-    <p>Ausgefüllt bei <b><%= field.value_count %></b> Veranstaltung<%= field.value_count === 1 ? '' : 'en' %>.</p>
+    <p>Ausgefüllt bei <b><%= field.value_count %></b> <%= field.value_count === 1 ? (target.singular || 'Eintrag') : target.label %>.</p>
     <% if (field.value_count === 0) { %>
-    <form method="post" action="/admin/fields/<%= field.id %>/delete" onsubmit="return confirm('Dieses Feld endgültig löschen?')">
+    <form method="post" action="/admin/fields/<%= target.type %>/<%= field.id %>/delete" onsubmit="return confirm('Dieses Feld endgültig löschen?')">
       <button class="btn ghost danger sm">Feld löschen</button>
     </form>
     <% } else { %>
-    <p class="small muted">Löschen ist nur möglich, solange keine Veranstaltung einen Wert hat. Deaktivieren Sie das Feld stattdessen.</p>
+    <p class="small muted">Löschen ist nur möglich, solange kein Eintrag einen Wert hat. Deaktivieren Sie das Feld stattdessen.</p>
     <% } %>
   </aside>
   <% } %>

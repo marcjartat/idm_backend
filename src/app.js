@@ -1,14 +1,17 @@
 const path = require('path');
 const express = require('express');
 const format = require('./lib/format');
+const registry = require('./lib/modules');
 
 // Module in Abhängigkeitsreihenfolge. Ein neues Modul wird hier eingetragen.
 const modules = [
   require('./modules/users'),
   require('./modules/files'),
   require('./modules/events'),
-  require('./modules/event-fields'), // optional
+  require('./modules/custom-fields'), // optional, nach den Modulen, die es als Ziel nutzen
+  require('./modules/system'),
 ];
+for (const m of modules) registry.define(m);
 
 const app = express();
 
@@ -16,8 +19,10 @@ app.set('view engine', 'ejs');
 app.set('views', [path.join(__dirname, 'views'), ...modules.map((m) => m.viewsDir).filter(Boolean)]);
 app.disable('x-powered-by');
 Object.assign(app.locals, format, { toPlainText: require('./lib/richtext').toPlainText });
-// Menüpunkte tragen die Module selbst ein: { href, label, order }
+// Menüpunkte tragen die Module selbst ein: { href, label, order, module? }.
+// Mit module verschwindet der Punkt, wenn das Modul ausgeschaltet ist.
 app.locals.nav = [];
+app.locals.isModuleEnabled = registry.isEnabled;
 
 app.use('/static', express.static(path.join(__dirname, '..', 'public')));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));

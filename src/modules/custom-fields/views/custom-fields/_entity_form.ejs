@@ -1,15 +1,16 @@
-<%# Abschnitt im Formular einer Veranstaltung. ext: [{ def, name, value }] %>
+<%# Abschnitt im Formular eines Eintrags. ext: { target: { type, label, children }, items: [{ def, name, value }] } %>
+<% const tgt = ext.target; %>
 <h2>Weitere Angaben</h2>
-<% if (!ext.length) { %>
-<p class="muted small">Es sind keine Inhaltsfelder angelegt. <a href="/admin/fields">Inhaltsfelder verwalten</a></p>
+<% if (!ext.items.length) { %>
+<p class="muted small">Es sind keine Inhaltsfelder angelegt. <a href="/admin/fields/<%= tgt.type %>">Inhaltsfelder verwalten</a></p>
 <% } else { %>
-<p class="muted small">Felder für alle Veranstaltungen, festgelegt unter <a href="/admin/fields">Inhaltsfelder</a>. * = Pflicht vor dem Veröffentlichen.</p>
+<p class="muted small">Felder für alle <%= tgt.label %>, festgelegt unter <a href="/admin/fields/<%= tgt.type %>">Inhaltsfelder</a>. * = Pflicht vor dem Veröffentlichen.</p>
 <div class="grid">
-  <% ext.forEach((x) => {
+  <% ext.items.forEach((x) => {
        const d = x.def;
        const badges = [];
        if (!d.is_public) badges.push({ cls: 'none', text: 'intern' });
-       if (d.occurrence_override) badges.push({ cls: 'file', text: 'Termine können abweichen' });
+       if (tgt.children && d.child_override) badges.push({ cls: 'file', text: tgt.children.label + ' können abweichen' });
        const type = { richtext: 'richtext', text: 'text', number: 'text', boolean: 'checkbox', select: 'select' }[d.type];
        const value = d.type === 'number' ? String(x.value).replace('.', ',') : x.value;
   %>

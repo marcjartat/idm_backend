@@ -32,12 +32,19 @@ src/
     users/       Benutzer:innen (vorerst nur Demo-Benutzer)
     files/       gemeinsame Dateiablage für alle Module
     events/      Veranstaltungen und ihre Bilder
-    event-fields/ Inhaltsfelder für Veranstaltungen (optional)
+    custom-fields/ Inhaltsfelder für Veranstaltungen und andere Entitäten (optional)
+    system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
 Jedes Modul exportiert `register(app)` und optional `viewsDir`. Neue Module werden in `src/app.js` eingetragen. Module, die auf `files` verweisen, melden das mit `files.registerReference(tabelle, spalte)`; so löscht das Dateimodul nur Dateien, die niemand mehr verwendet.
 
 Optionale Module erweitern Veranstaltungen über `events.extend(…)` (siehe `src/modules/events/extensions.js`): eigener Formularabschnitt, Prüfung und Speichern in derselben Transaktion, Gründe gegen das Veröffentlichen, Ausgabe auf der Detailseite und in der API. Menüpunkte tragen Module selbst in `app.locals.nav` ein. Wird ein optionales Modul aus `src/app.js` entfernt, läuft der Rest unverändert.
+
+### Module ein- und ausschalten
+
+Unter **Module** (`/admin/modules`) lassen sich optionale Module zur Laufzeit ein- und ausschalten; der Zustand steht in der Tabelle `modules` und gilt auch nach einem Neustart. Ein Modul beschreibt sich mit `label`, `description`, `optional: true`, optional `defaultEnabled` und `requires` (Module, die aktiv sein müssen). Kernmodule sind immer aktiv.
+
+Ausgeschaltet heißt: Routen antworten mit 404 (`modules.gate(name, router)`), Menüpunkte mit `module` verschwinden, Erweiterungen mit `isEnabled()` fallen aus Formular, Prüfung, Ausgabe und API. Daten bleiben erhalten; auch Speichern bei ausgeschaltetem Modul lässt sie unberührt. Der Zustand wird beim Start geladen und im Speicher gehalten. Laufen später mehrere Prozesse, muss er zusätzlich neu geladen werden.
 
 ## Regeln im Datenmodell
 
@@ -46,5 +53,6 @@ Optionale Module erweitern Veranstaltungen über `events.extend(…)` (siehe `sr
 - Bildangaben (Titel, Alternativtext, Bildunterschrift) werden von der Datei **live geerbt**, solange `event_images` keinen eigenen Wert hat. Das Copyright gibt es nur an der Datei.
 - Mehrzeilige Texte (Kurzbeschreibung, Beschreibung) kommen aus einem einfachen Editor ([Wysi](https://wysi.js.org/), ohne Abhängigkeiten, als Kopie in `public/vendor/wysi`, da nicht auf npm) und werden als bereinigtes HTML gespeichert. Erlaubt sind nur Absätze, Zeilenumbrüche, fett, kursiv, Links und Listen (`src/lib/richtext.js`). Die API liefert zusätzlich `summary_text` als reinen Text.
 - Höchstens ein Titelbild je Veranstaltung. Veröffentlichen geht nur, wenn jedes Bild einen Alternativtext hat.
-- **Inhaltsfelder** (`event_field_definitions`, `event_field_values`) werden einmal pro Instanz unter „Inhaltsfelder“ festgelegt und erscheinen im Formular jeder Veranstaltung. Typen: Text mit Formatierung, kurzer Text, Zahl, Ja/Nein, Auswahl. Schlüssel und Typ stehen nach dem Anlegen fest. Pflichtfelder blockieren das Veröffentlichen; interne Felder erscheinen nicht in Ausgabe und API (`fields: [{ key, label, type, value, … }]`). Felder mit Werten werden deaktiviert statt gelöscht.
-- Inhaltsfelder vererben sich **live** an Termine (folgen mit dem Termin-Baustein): Ohne „Termine können abweichen“ gilt immer der Wert der Veranstaltung, mit Haken darf ein Termin einen eigenen Wert haben.
+- **Inhaltsfelder** (Modul `custom-fields`) werden einmal pro Instanz und Entität unter „Inhaltsfelder“ festgelegt und erscheinen im Formular jedes Eintrags. Typen: Text mit Formatierung, kurzer Text, Zahl, Ja/Nein, Auswahl. Schlüssel und Typ stehen nach dem Anlegen fest. Pflichtfelder blockieren das Veröffentlichen; interne Felder erscheinen nicht in Ausgabe und API (`fields: [{ key, label, type, value, … }]`). Felder mit Werten werden deaktiviert statt gelöscht.
+- Die Definitionen aller Entitäten liegen in `field_definitions` (Spalte `entity_type`), die Werte je Entität in einer eigenen Tabelle (z. B. `event_field_values`), damit Fremdschlüssel und Löschen per CASCADE funktionieren. Eine Entität macht mit, indem ihr Modul `fieldTarget` angibt (Typ, Bezeichnung, Wertetabelle, Fremdschlüsselspalte, optional `children` für erbende Einträge) und `extend()` anbietet; die Wertetabelle legt sie in ihrer eigenen Migration an. Siehe `src/modules/custom-fields/targets.js`.
+- Inhaltsfelder vererben sich **live** an erbende Einträge, bei Veranstaltungen an Termine (folgen mit dem Termin-Baustein): Ohne „Termine können abweichen“ (`child_override`) gilt immer der Wert der Veranstaltung, mit Haken darf ein Termin einen eigenen Wert haben. Termine sind damit kein eigenes Ziel, sondern bekommen eine Tabelle für Überschreibungen.

@@ -95,6 +95,8 @@ router.get('/files/:id', asyncHandler(async (req, res) => {
 
 module.exports = {
   name: 'files',
+  label: 'Dateien',
+  description: 'Gemeinsame Ablage für Bilder und Dokumente aller Module.',
   register(app) {
     app.use(router);
   },

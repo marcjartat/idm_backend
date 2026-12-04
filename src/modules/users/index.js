@@ -17,6 +17,8 @@ const currentUser = asyncHandler(async (req, res, next) => {
 
 module.exports = {
   name: 'users',
+  label: 'Benutzer:innen',
+  description: 'Wer etwas angelegt oder geändert hat. Vorerst nur der Demo-Benutzer.',
   register(app) {
     app.use(currentUser);
   },
