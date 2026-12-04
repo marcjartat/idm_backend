@@ -1,0 +1,60 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !event; %>
+<p class="crumb"><a href="/admin/events">‹ Alle Veranstaltungen</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neue Veranstaltung' : event.title %></h1>
+  <% if (!isNew) { %><span class="pill st-<%= event.status %>"><%= statusLabel(event.status) %></span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.status) { %><br><%= errors.status %><% } %><% if (errors.upload) { %><br><%= errors.upload %><% } %><% if (errors.role || errors.sort_order) { %><br><%= errors.role || errors.sort_order %><% } %></p><% } %>
+
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/events' : '/admin/events/' + event.id %>">
+    <h2>Grunddaten</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'title', label: 'Titel', value: f.title, error: errors.title, required: true, wide: true }) %>
+      <%- include('partials/field', { name: 'slug', label: 'Adresse (Slug)', value: f.slug, error: errors.slug, wide: true,
+           hint: isNew ? 'Leer lassen: wird aus dem Titel erzeugt.' : 'Ändern bricht bestehende Links.' }) %>
+      <%- include('partials/field', { name: 'summary', label: 'Kurzbeschreibung', type: 'textarea', rows: 2, value: f.summary, wide: true, hint: 'Für Listen und Vorschauen.' }) %>
+      <%- include('partials/field', { name: 'description', label: 'Beschreibung', type: 'textarea', rows: 7, value: f.description, wide: true }) %>
+    </div>
+
+    <h2>Vorgaben für Termine</h2>
+    <p class="muted small">Werden beim Anlegen eines Termins übernommen und lassen sich dort überschreiben. Spätere Änderungen hier wirken nicht auf bestehende Termine.</p>
+    <div class="grid">
+      <%- include('partials/field', { name: 'default_duration_minutes', label: 'Dauer (Minuten)', type: 'number', min: 1, value: f.default_duration_minutes, error: errors.default_duration_minutes, hint: '1 Tag = 1440, 3 Tage = 4320' }) %>
+      <%- include('partials/field', { name: 'default_capacity', label: 'Kontingent (Plätze)', type: 'number', min: 1, value: f.default_capacity, error: errors.default_capacity, hint: 'Leer = unbegrenzt' }) %>
+      <%- include('partials/field', { name: 'default_registration_opens_before_days', label: 'Anmeldung öffnet (Tage vor Beginn)', type: 'number', value: f.default_registration_opens_before_days, error: errors.default_registration_opens_before_days, hint: 'Leer = sofort' }) %>
+      <%- include('partials/field', { name: 'default_registration_closes_before_days', label: 'Anmeldefrist (Tage vor Beginn)', type: 'number', value: f.default_registration_closes_before_days, error: errors.default_registration_closes_before_days, hint: 'Leer = bis Beginn' }) %>
+      <label class="check wide"><input type="checkbox" name="default_waitlist_enabled" value="1"<%= f.default_waitlist_enabled === '1' ? ' checked' : '' %>> Warteliste anbieten, wenn ein Termin ausgebucht ist</label>
+    </div>
+
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Veranstaltung anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Status</h2>
+    <p><span class="pill st-<%= event.status %>"><%= statusLabel(event.status) %></span></p>
+    <div class="stack">
+      <% if (event.status !== 'published') { %>
+      <form method="post" action="/admin/events/<%= event.id %>/status"><input type="hidden" name="status" value="published"><button class="btn ok">Veröffentlichen</button></form>
+      <% } %>
+      <% if (event.status !== 'draft') { %>
+      <form method="post" action="/admin/events/<%= event.id %>/status"><input type="hidden" name="status" value="draft"><button class="btn ghost">Zurück auf Entwurf</button></form>
+      <% } %>
+      <% if (event.status !== 'archived') { %>
+      <form method="post" action="/admin/events/<%= event.id %>/status"><input type="hidden" name="status" value="archived"><button class="btn ghost">Archivieren</button></form>
+      <% } %>
+    </div>
+    <% if (event.status === 'published') { %><p class="small"><a href="/veranstaltungen/<%= event.slug %>" target="_blank" rel="noopener">Öffentlich ansehen ↗</a></p><% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(event.created_at) %><br><span class="muted"><%= event.created_by_name || '–' %></span></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(event.updated_at) %><br><span class="muted"><%= event.updated_by_name || '–' %></span></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+
+<% if (!isNew) { %><%- include('_images') %><% } %>
+<%- include('partials/foot') %>

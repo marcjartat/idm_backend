@@ -1,0 +1,17 @@
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: events
+      MYSQL_USER: app
+      MYSQL_PASSWORD: app_local_dev
+      MYSQL_ROOT_PASSWORD: root_local_dev
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - dbdata:/var/lib/mysql
+
+volumes:
+  dbdata:

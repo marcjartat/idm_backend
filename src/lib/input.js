@@ -1,0 +1,34 @@
+/** Getrimmter Text oder null, wenn leer. */
+function text(value) {
+  if (value == null) return null;
+  const s = String(value).trim();
+  return s === '' ? null : s;
+}
+
+/**
+ * Ganzzahl aus einem Formularfeld. Leer ergibt null.
+ * Gibt { value, error } zurück.
+ */
+function int(value, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  const s = text(value);
+  if (s === null) return { value: null, error: null };
+  if (!/^\d+$/.test(s)) return { value: null, error: 'Bitte eine ganze Zahl eingeben.' };
+  const n = Number(s);
+  if (n < min || n > max) return { value: null, error: `Erlaubt sind Werte von ${min} bis ${max}.` };
+  return { value: n, error: null };
+}
+
+function slugify(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 180)
+    .replace(/-+$/g, '');
+}
+
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+module.exports = { text, int, slugify, SLUG_RE };

@@ -1,0 +1,14 @@
+<%
+  const t = locals.type || 'text';
+  const v = locals.value == null ? '' : locals.value;
+%>
+<label class="field<%= locals.error ? ' err' : '' %><%= locals.wide ? ' wide' : '' %>">
+  <span class="lbl"><%= label %><%= locals.required ? ' *' : '' %><% if (locals.badge) { %> <span class="src src-<%= locals.badge.cls %>"><%= locals.badge.text %></span><% } %></span>
+  <% if (t === 'textarea') { %>
+  <textarea name="<%= name %>" rows="<%= locals.rows || 4 %>" placeholder="<%= locals.placeholder || '' %>"><%= v %></textarea>
+  <% } else { %>
+  <input type="<%= t %>" name="<%= name %>" value="<%= v %>" placeholder="<%= locals.placeholder || '' %>"<% if (t === 'number') { %> min="<%= locals.min == null ? 0 : locals.min %>" step="1"<% } %>>
+  <% } %>
+  <% if (locals.hint) { %><small class="hint"><%= locals.hint %></small><% } %>
+  <% if (locals.error) { %><small class="errmsg"><%= locals.error %></small><% } %>
+</label>

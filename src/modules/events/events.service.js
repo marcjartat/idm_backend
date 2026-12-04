@@ -1,0 +1,275 @@
+const crypto = require('crypto');
+const { withTransaction } = require('../../db/pool');
+const files = require('../files');
+const repo = require('./events.repository');
+const images = require('./images.repository');
+const { text, int, slugify, SLUG_RE } = require('../../lib/input');
+const { MIN_PER_DAY } = require('../../lib/format');
+const { HttpError, ValidationError } = require('../../lib/errors');
+
+const STATUSES = ['draft', 'published', 'archived'];
+const ROLES = ['cover', 'gallery'];
+
+/* ---------- Veranstaltung ---------- */
+
+/** Liest das Formular. Relative Fristen werden in Tagen eingegeben und in Minuten gespeichert. */
+function readEventInput(body) {
+  const errors = {};
+  const v = {};
+
+  v.title = text(body.title);
+  if (!v.title) errors.title = 'Bitte einen Titel angeben.';
+  else if (v.title.length > 255) errors.title = 'Höchstens 255 Zeichen.';
+
+  const slug = text(body.slug);
+  v.slug = slug ? slug.toLowerCase() : null;
+  if (v.slug && (!SLUG_RE.test(v.slug) || v.slug.length > 200))
+    errors.slug = 'Nur Kleinbuchstaben, Ziffern und einzelne Bindestriche.';
+
+  v.summary = text(body.summary);
+  v.description = text(body.description);
+
+  const num = (field, opts, target, factor = 1) => {
+    const r = int(body[field], opts);
+    if (r.error) errors[field] = r.error;
+    v[target] = r.value == null ? null : r.value * factor;
+  };
+  num('default_duration_minutes', { min: 1, max: 525600 }, 'default_duration_minutes');
+  num('default_capacity', { min: 1, max: 1000000 }, 'default_capacity');
+  num('default_registration_opens_before_days', { min: 0, max: 3650 }, 'default_registration_opens_before_minutes', MIN_PER_DAY);
+  num('default_registration_closes_before_days', { min: 0, max: 3650 }, 'default_registration_closes_before_minutes', MIN_PER_DAY);
+  v.default_waitlist_enabled = body.default_waitlist_enabled === '1' ? 1 : 0;
+
+  const o = v.default_registration_opens_before_minutes;
+  const c = v.default_registration_closes_before_minutes;
+  if (o != null && c != null && o <= c && !errors.default_registration_opens_before_days)
+    errors.default_registration_opens_before_days = 'Die Anmeldung muss öffnen, bevor sie schließt.';
+
+  return { values: v, errors };
+}
+
+/** Datensatz → Formularwerte (Minuten → Tage). */
+function toForm(e) {
+  const days = (m) => (m == null ? '' : String(m / MIN_PER_DAY));
+  return {
+    title: e.title,
+    slug: e.slug,
+    summary: e.summary || '',
+    description: e.description || '',
+    default_duration_minutes: e.default_duration_minutes == null ? '' : String(e.default_duration_minutes),
+    default_capacity: e.default_capacity == null ? '' : String(e.default_capacity),
+    default_waitlist_enabled: e.default_waitlist_enabled ? '1' : '',
+    default_registration_opens_before_days: days(e.default_registration_opens_before_minutes),
+    default_registration_closes_before_days: days(e.default_registration_closes_before_minutes),
+  };
+}
+
+async function uniqueSlug(base, exceptId) {
+  const root = base || 'veranstaltung';
+  if (!(await repo.slugExists(root, exceptId))) return root;
+  for (let i = 2; ; i++) {
+    const candidate = `${root}-${i}`;
+    if (!(await repo.slugExists(candidate, exceptId))) return candidate;
+  }
+}
+
+async function getOr404(id) {
+  const e = await repo.findById(id);
+  if (!e) throw new HttpError(404, 'Veranstaltung nicht gefunden');
+  return e;
+}
+
+async function create(body, user) {
+  const { values, errors } = readEventInput(body);
+  if (values.slug && !errors.slug && (await repo.slugExists(values.slug)))
+    errors.slug = 'Diese Adresse ist schon vergeben.';
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+  if (!values.slug) values.slug = await uniqueSlug(slugify(values.title));
+  const id = crypto.randomUUID();
+  await repo.insert(id, values, user.id);
+  return id;
+}
+
+async function update(id, body, user) {
+  const event = await getOr404(id);
+  const { values, errors } = readEventInput(body);
+  if (values.slug && values.slug !== event.slug && !errors.slug && (await repo.slugExists(values.slug, id)))
+    errors.slug = 'Diese Adresse ist schon vergeben.';
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+  if (!values.slug) values.slug = event.slug; // Adresse nicht stillschweigend ändern
+  await repo.update(id, values, user.id);
+}
+
+async function changeStatus(id, status, user) {
+  await getOr404(id);
+  if (!STATUSES.includes(status)) throw new ValidationError({ status: 'Unbekannter Status.' });
+  if (status === 'published') {
+    const missing = (await listImages(id)).filter((img) => !img.alt_text.value).length;
+    if (missing)
+      throw new ValidationError({
+        status: `${missing === 1 ? 'Ein Bild hat' : `${missing} Bilder haben`} keinen Alternativtext. Bitte ergänzen Sie ihn an der Datei oder in der Veranstaltung, bevor Sie veröffentlichen.`,
+      });
+  }
+  await repo.setStatus(id, status, user.id);
+}
+
+/* ---------- Bilder ---------- */
+
+/** Wirksamer Wert: eigener Wert der Verknüpfung, sonst Wert der Datei (live geerbt). */
+function effective(own, fromFile) {
+  if (own != null) return { value: own, source: 'override' };
+  if (fromFile != null) return { value: fromFile, source: 'file' };
+  return { value: null, source: null };
+}
+
+function mapImage(r) {
+  return {
+    id: r.id,
+    role: r.role,
+    sort_order: r.sort_order,
+    url: `/files/${r.file_id}`,
+    file: {
+      id: r.file_id,
+      original_name: r.original_name,
+      mime_type: r.mime_type,
+      size_bytes: Number(r.size_bytes),
+      width: r.width,
+      height: r.height,
+      title: r.file_title,
+      copyright: r.copyright,
+      alt_text: r.file_alt_text,
+      caption: r.file_caption,
+    },
+    override: { title: r.title, alt_text: r.alt_text, caption: r.caption },
+    title: effective(r.title, r.file_title),
+    alt_text: effective(r.alt_text, r.file_alt_text),
+    caption: effective(r.caption, r.file_caption),
+    copyright: r.copyright, // nur an der Datei
+  };
+}
+
+async function listImages(eventId) {
+  return (await images.listForEvent(eventId)).map(mapImage);
+}
+
+async function coversFor(eventIds) {
+  const rows = await images.listCovers(eventIds);
+  return Object.fromEntries(rows.map((r) => [r.event_id, mapImage(r)]));
+}
+
+function readRole(value) {
+  const role = text(value) || 'gallery';
+  if (!ROLES.includes(role)) throw new ValidationError({ role: 'Unbekannte Rolle.' });
+  return role;
+}
+
+async function addImage(eventId, upload, body, user) {
+  await getOr404(eventId);
+  if (!upload) throw new ValidationError({ upload: 'Bitte eine Bilddatei auswählen.' });
+  const role = readRole(body.role);
+  // Angaben beim Hochladen gehören zur Datei und gelten damit überall
+  const fileId = await files.createImage(upload, user.id, body);
+  try {
+    await withTransaction(async (conn) => {
+      if (role === 'cover') await images.demoteCover(conn, eventId);
+      await images.insert(conn, {
+        id: crypto.randomUUID(),
+        event_id: eventId,
+        file_id: fileId,
+        role,
+        sort_order: await images.nextSortOrder(conn, eventId),
+        title: null,
+        alt_text: null,
+        caption: null,
+      });
+      await repo.touch(eventId, user.id, conn);
+    });
+  } catch (err) {
+    await files.deleteIfUnreferenced(fileId);
+    throw err;
+  }
+}
+
+async function updateImage(eventId, imageId, body, user) {
+  const img = await images.findForEvent(eventId, imageId);
+  if (!img) throw new HttpError(404, 'Bild nicht gefunden');
+  const role = readRole(body.role);
+  const sort = int(body.sort_order, { min: 0, max: 100000 });
+  if (sort.error) throw new ValidationError({ sort_order: sort.error });
+  await withTransaction(async (conn) => {
+    if (role === 'cover') await images.demoteCover(conn, eventId, imageId);
+    await images.update(conn, imageId, {
+      role,
+      sort_order: sort.value == null ? img.sort_order : sort.value,
+      // leer = Wert der Datei übernehmen
+      title: text(body.title),
+      alt_text: text(body.alt_text),
+      caption: text(body.caption),
+    });
+    await repo.touch(eventId, user.id, conn);
+  });
+}
+
+async function removeImage(eventId, imageId, user) {
+  const img = await images.findForEvent(eventId, imageId);
+  if (!img) throw new HttpError(404, 'Bild nicht gefunden');
+  await images.remove(imageId);
+  await files.deleteIfUnreferenced(img.file_id);
+  await repo.touch(eventId, user.id);
+}
+
+/** Ändert die Angaben an der Datei. Nur für Dateien, die diese Veranstaltung verwendet. */
+async function updateFileMeta(eventId, fileId, body, user) {
+  if (!(await images.eventUsesFile(eventId, fileId))) throw new HttpError(404, 'Datei nicht gefunden');
+  await files.updateMeta(fileId, body);
+  await repo.touch(eventId, user.id);
+}
+
+/* ---------- Ausgabe ---------- */
+
+function toApi(e, imgs) {
+  return {
+    id: e.id,
+    slug: e.slug,
+    title: e.title,
+    summary: e.summary,
+    description: e.description,
+    status: e.status,
+    defaults: {
+      duration_minutes: e.default_duration_minutes,
+      capacity: e.default_capacity,
+      waitlist_enabled: !!e.default_waitlist_enabled,
+      registration_opens_before_minutes: e.default_registration_opens_before_minutes,
+      registration_closes_before_minutes: e.default_registration_closes_before_minutes,
+    },
+    images: imgs.map((i) => ({
+      id: i.id,
+      role: i.role,
+      url: i.url,
+      width: i.file.width,
+      height: i.file.height,
+      title: i.title,
+      alt_text: i.alt_text,
+      caption: i.caption,
+      copyright: i.copyright,
+    })),
+    updated_at: e.updated_at,
+  };
+}
+
+module.exports = {
+  STATUSES,
+  readEventInput,
+  toForm,
+  getOr404,
+  create,
+  update,
+  changeStatus,
+  listImages,
+  coversFor,
+  addImage,
+  updateImage,
+  removeImage,
+  updateFileMeta,
+  toApi,
+};

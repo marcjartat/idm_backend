@@ -1,0 +1,28 @@
+<%- include('partials/head') %>
+<% const cover = images.find((i) => i.role === 'cover'); const gallery = images.filter((i) => i.role !== 'cover'); %>
+<p class="crumb"><a href="/veranstaltungen">‹ Alle Veranstaltungen</a></p>
+<article class="public">
+  <% if (cover) { %>
+  <figure class="hero">
+    <img src="<%= cover.url %>" alt="<%= cover.alt_text.value || '' %>" width="<%= cover.file.width %>" height="<%= cover.file.height %>">
+    <% if (cover.caption.value || cover.copyright) { %><figcaption><%= cover.caption.value || '' %><% if (cover.copyright) { %> <span class="copy"><%= cover.copyright %></span><% } %></figcaption><% } %>
+  </figure>
+  <% } %>
+  <h1><%= event.title %></h1>
+  <% if (event.summary) { %><p class="lead"><%= event.summary %></p><% } %>
+  <% if (event.description) { %><div class="prose"><%= event.description %></div><% } %>
+  <p class="small muted">Vorgaben für Termine: <%= defaultsText(event) %>. Termine folgen mit dem nächsten Baustein.</p>
+
+  <% if (gallery.length) { %>
+  <h2>Bilder</h2>
+  <div class="gallery">
+    <% gallery.forEach((img) => { %>
+    <figure>
+      <img src="<%= img.url %>" alt="<%= img.alt_text.value || '' %>" loading="lazy">
+      <figcaption><% if (img.title.value) { %><b><%= img.title.value %></b> <% } %><%= img.caption.value || '' %><% if (img.copyright) { %> <span class="copy"><%= img.copyright %></span><% } %></figcaption>
+    </figure>
+    <% }) %>
+  </div>
+  <% } %>
+</article>
+<%- include('partials/foot') %>

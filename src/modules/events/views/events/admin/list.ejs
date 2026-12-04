@@ -1,0 +1,37 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Veranstaltungen</h1>
+  <a class="btn" href="/admin/events/new">+ Neue Veranstaltung</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+
+<% const total = Object.values(counts).reduce((a, b) => a + b, 0); %>
+<nav class="chips" aria-label="Nach Status filtern">
+  <a class="chip" href="/admin/events" aria-current="<%= !status %>">Alle <span class="cnt"><%= total %></span></a>
+  <% Object.keys(STATUS_LABELS).forEach((s) => { %>
+  <a class="chip" href="/admin/events?status=<%= s %>" aria-current="<%= status === s %>"><%= statusLabel(s) %> <span class="cnt"><%= counts[s] || 0 %></span></a>
+  <% }) %>
+</nav>
+
+<% if (!events.length) { %>
+  <p class="muted">Noch keine Veranstaltungen<%= status ? ' mit diesem Status' : '' %>.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th></th><th>Titel</th><th>Status</th><th>Vorgaben für Termine</th><th>Angelegt</th><th>Zuletzt geändert</th></tr></thead>
+  <tbody>
+  <% events.forEach((e) => { %>
+    <tr>
+      <td class="thumbcell"><% if (e.cover) { %><img class="thumb" src="<%= e.cover.url %>" alt="<%= e.cover.alt_text.value || '' %>"><% } else { %><span class="thumb empty"></span><% } %></td>
+      <td><a href="/admin/events/<%= e.id %>"><b><%= e.title %></b></a><div class="muted small">/veranstaltungen/<%= e.slug %></div></td>
+      <td><span class="pill st-<%= e.status %>"><%= statusLabel(e.status) %></span></td>
+      <td class="small"><%= defaultsText(e) %></td>
+      <td class="small"><%= formatDateTime(e.created_at) %><br><span class="muted"><%= e.created_by_name || '–' %></span></td>
+      <td class="small"><%= formatDateTime(e.updated_at) %><br><span class="muted"><%= e.updated_by_name || '–' %></span></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

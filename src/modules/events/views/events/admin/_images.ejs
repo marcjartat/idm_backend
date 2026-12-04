@@ -1,0 +1,74 @@
+<%
+  const badge = (eff) => eff.source === 'override' ? { cls: 'override', text: 'überschrieben' }
+    : eff.source === 'file' ? { cls: 'file', text: 'von der Datei' } : { cls: 'none', text: 'leer' };
+  const fromFile = (v) => v ? 'Von der Datei: ' + v : 'Leer lassen = Wert der Datei';
+  const hasCover = images.some((i) => i.role === 'cover');
+%>
+<section class="panel" id="bilder">
+  <h2>Bilder</h2>
+  <p class="muted small">Titel, Copyright, Alternativtext und Bildunterschrift stehen <b>an der Datei</b> und gelten überall, wo sie verwendet wird. Titel, Alternativtext und Bildunterschrift lassen sich <b>für diese Veranstaltung</b> überschreiben. Leere Felder übernehmen den Wert der Datei. Das Copyright gilt immer von der Datei.</p>
+
+  <% if (!images.length) { %><p class="muted">Noch keine Bilder.</p><% } %>
+
+  <% images.forEach((img) => { %>
+  <article class="imgcard">
+    <div class="imgprev"><img src="<%= img.url %>" alt="<%= img.alt_text.value || '' %>"></div>
+    <div class="imgbody">
+      <div class="imghead">
+        <span class="pill <%= img.role === 'cover' ? 'cover' : 'gallery' %>"><%= img.role === 'cover' ? 'Titelbild' : 'Galerie' %></span>
+        <span class="muted small"><%= img.file.original_name %> · <%= img.file.width %>×<%= img.file.height %> · <%= formatBytes(img.file.size_bytes) %></span>
+        <% if (!img.alt_text.value) { %><span class="pill warn">Alternativtext fehlt</span><% } %>
+      </div>
+      <div class="cols">
+        <form class="sub" method="post" action="/admin/events/<%= event.id %>/files/<%= img.file.id %>">
+          <h3>An der Datei <span class="muted small">gilt überall</span></h3>
+          <%- include('partials/field', { name: 'title', label: 'Titel', value: img.file.title }) %>
+          <%- include('partials/field', { name: 'copyright', label: 'Copyright', value: img.file.copyright, placeholder: 'z. B. © Fotograf:in' }) %>
+          <%- include('partials/field', { name: 'alt_text', label: 'Alternativtext', value: img.file.alt_text }) %>
+          <%- include('partials/field', { name: 'caption', label: 'Bildunterschrift', value: img.file.caption }) %>
+          <button class="btn sm ghost">Angaben der Datei speichern</button>
+        </form>
+        <form class="sub" method="post" action="/admin/events/<%= event.id %>/images/<%= img.id %>">
+          <h3>In dieser Veranstaltung</h3>
+          <div class="grid tight">
+            <label class="field"><span class="lbl">Verwendung</span>
+              <select name="role">
+                <option value="cover"<%= img.role === 'cover' ? ' selected' : '' %>>Titelbild</option>
+                <option value="gallery"<%= img.role === 'gallery' ? ' selected' : '' %>>Galerie</option>
+              </select>
+            </label>
+            <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: img.sort_order }) %>
+          </div>
+          <%- include('partials/field', { name: 'title', label: 'Titel', value: img.override.title, placeholder: fromFile(img.file.title), badge: badge(img.title) }) %>
+          <%- include('partials/field', { name: 'alt_text', label: 'Alternativtext', value: img.override.alt_text, placeholder: fromFile(img.file.alt_text), badge: badge(img.alt_text) }) %>
+          <%- include('partials/field', { name: 'caption', label: 'Bildunterschrift', value: img.override.caption, placeholder: fromFile(img.file.caption), badge: badge(img.caption) }) %>
+          <p class="small muted">Copyright: <%= img.copyright || 'nicht angegeben' %> (von der Datei)</p>
+          <button class="btn sm">Speichern</button>
+        </form>
+      </div>
+      <form method="post" action="/admin/events/<%= event.id %>/images/<%= img.id %>/delete" onsubmit="return confirm('Bild aus dieser Veranstaltung entfernen? Wird die Datei sonst nirgends verwendet, wird sie gelöscht.')">
+        <button class="btn sm ghost danger">Bild entfernen</button>
+      </form>
+    </div>
+  </article>
+  <% }) %>
+
+  <form class="sub upload" method="post" enctype="multipart/form-data" action="/admin/events/<%= event.id %>/images">
+    <h3>Bild hinzufügen</h3>
+    <p class="muted small">Die Angaben hier werden an der Datei gespeichert. JPG, PNG, WebP oder GIF.</p>
+    <div class="grid">
+      <label class="field<%= errors.upload ? ' err' : '' %>"><span class="lbl">Bilddatei *</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"><% if (errors.upload) { %><small class="errmsg"><%= errors.upload %></small><% } %></label>
+      <label class="field"><span class="lbl">Verwendung</span>
+        <select name="role">
+          <option value="cover"<%= hasCover ? '' : ' selected' %>>Titelbild<%= hasCover ? ' (ersetzt das bisherige)' : '' %></option>
+          <option value="gallery"<%= hasCover ? ' selected' : '' %>>Galerie</option>
+        </select>
+      </label>
+      <%- include('partials/field', { name: 'title', label: 'Titel' }) %>
+      <%- include('partials/field', { name: 'copyright', label: 'Copyright', placeholder: 'z. B. © Fotograf:in' }) %>
+      <%- include('partials/field', { name: 'alt_text', label: 'Alternativtext', hint: 'Pflicht vor dem Veröffentlichen' }) %>
+      <%- include('partials/field', { name: 'caption', label: 'Bildunterschrift' }) %>
+    </div>
+    <button class="btn">Hochladen</button>
+  </form>
+</section>

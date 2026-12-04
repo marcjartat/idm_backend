@@ -1,0 +1,44 @@
+# Veranstaltungs-Backend (Prototyp)
+
+Generisches Backend für Veranstaltungen mit Anmeldung. Dieser erste Prototyp enthält nur **Veranstaltungen** mit Bildern. Termine, Buchungen und weitere Module folgen.
+
+Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8.
+
+## Starten
+
+```powershell
+npm install
+npm run db:up
+npm start
+```
+
+`npm run db:up` startet MySQL in Docker (`docker-compose.yml`). `npm start` spielt beim Start fehlende Migrationen ein und läuft dann auf http://localhost:3000.
+
+- Verwaltung: http://localhost:3000/admin/events
+- Öffentliche Ausgabe: http://localhost:3000/veranstaltungen
+- JSON-API: http://localhost:3000/api/events
+
+Eine Anmeldung gibt es noch nicht: Alle Aktionen laufen als „Demo-Benutzer“.
+
+## Aufbau
+
+```
+src/
+  app.js, server.js, config.js
+  db/            Verbindung, Migrationen (SQL-Dateien, in Namensreihenfolge)
+  lib/           kleine Helfer (Fehler, Eingaben, Formatierung)
+  views/         gemeinsame Vorlagen
+  modules/
+    users/       Benutzer:innen (vorerst nur Demo-Benutzer)
+    files/       gemeinsame Dateiablage für alle Module
+    events/      Veranstaltungen und ihre Bilder
+```
+
+Jedes Modul exportiert `register(app)` und optional `viewsDir`. Neue Module werden in `src/app.js` eingetragen. Module, die auf `files` verweisen, melden das mit `files.registerReference(tabelle, spalte)`; so löscht das Dateimodul nur Dateien, die niemand mehr verwendet.
+
+## Regeln im Datenmodell
+
+- Werte mit `default_` an der Veranstaltung werden beim Anlegen eines Termins **kopiert** und dort überschrieben.
+- Relative Fristen speichert MySQL in Minuten (`…_before_minutes`); die Oberfläche fragt Tage ab.
+- Bildangaben (Titel, Alternativtext, Bildunterschrift) werden von der Datei **live geerbt**, solange `event_images` keinen eigenen Wert hat. Das Copyright gibt es nur an der Datei.
+- Höchstens ein Titelbild je Veranstaltung. Veröffentlichen geht nur, wenn jedes Bild einen Alternativtext hat.

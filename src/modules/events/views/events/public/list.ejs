@@ -1,0 +1,13 @@
+<%- include('partials/head') %>
+<h1>Veranstaltungen</h1>
+<p class="muted">Öffentliche Ausgabe: nur veröffentlichte Veranstaltungen.</p>
+<% if (!events.length) { %><p class="muted">Derzeit keine Veranstaltungen.</p><% } %>
+<div class="cards">
+  <% events.forEach((e) => { %>
+  <a class="card" href="/veranstaltungen/<%= e.slug %>">
+    <% if (e.cover) { %><img src="<%= e.cover.url %>" alt="<%= e.cover.alt_text.value || '' %>"><% } else { %><span class="noimg"></span><% } %>
+    <span class="cbody"><b><%= e.title %></b><% if (e.summary) { %><span class="muted small"><%= e.summary %></span><% } %></span>
+  </a>
+  <% }) %>
+</div>
+<%- include('partials/foot') %>

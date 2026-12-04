@@ -1,0 +1,151 @@
+const express = require('express');
+const multer = require('multer');
+const config = require('../../config');
+const repo = require('./events.repository');
+const service = require('./events.service');
+const { asyncHandler, ValidationError } = require('../../lib/errors');
+
+const NOTICES = {
+  created: 'Veranstaltung angelegt.',
+  saved: 'Änderungen gespeichert.',
+  status: 'Status geändert.',
+  imgadded: 'Bild hinzugefügt.',
+  imgsaved: 'Bild gespeichert.',
+  imgremoved: 'Bild entfernt.',
+  filesaved: 'Angaben an der Datei gespeichert. Sie gelten überall, wo die Datei verwendet wird.',
+};
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadBytes, files: 1 } });
+/** Upload-Fehler (z. B. zu groß) als Eingabefehler weiterreichen statt als 500. */
+const uploadImage = (req, res, next) =>
+  upload.single('image')(req, res, (err) => {
+    if (err) {
+      req.uploadError = err.code === 'LIMIT_FILE_SIZE'
+        ? `Die Datei ist größer als ${Math.round(config.maxUploadBytes / 1024 / 1024)} MB.`
+        : 'Der Upload ist fehlgeschlagen.';
+    }
+    next();
+  });
+
+/** Zeigt die Bearbeiten-Seite, optional mit Fehlern und den eingegebenen Werten. */
+async function renderEdit(req, res, { errors = {}, form = null, status = 200 } = {}) {
+  const event = await service.getOr404(req.params.id);
+  res.status(status).render('events/admin/form', {
+    title: event.title,
+    event,
+    form: form || service.toForm(event),
+    errors,
+    images: await service.listImages(event.id),
+    notice: NOTICES[req.query.notice] || null,
+  });
+}
+
+/** Führt eine Aktion aus; bei Eingabefehlern wird die Bearbeiten-Seite mit Meldung gezeigt. */
+const action = (fn, notice) => asyncHandler(async (req, res) => {
+  try {
+    await fn(req);
+  } catch (err) {
+    if (err instanceof ValidationError) return renderEdit(req, res, { errors: err.errors, status: 422 });
+    throw err;
+  }
+  res.redirect(`/admin/events/${req.params.id}?notice=${notice}`);
+});
+
+/* ---------- Verwaltung ---------- */
+
+const admin = express.Router();
+
+admin.get('/', asyncHandler(async (req, res) => {
+  const status = service.STATUSES.includes(req.query.status) ? req.query.status : null;
+  const events = await repo.list({ status });
+  const covers = await service.coversFor(events.map((e) => e.id));
+  res.render('events/admin/list', {
+    title: 'Veranstaltungen',
+    events: events.map((e) => ({ ...e, cover: covers[e.id] || null })),
+    counts: await repo.countByStatus(),
+    status,
+    notice: NOTICES[req.query.notice] || null,
+  });
+}));
+
+admin.get('/new', (req, res) => {
+  res.render('events/admin/form', { title: 'Neue Veranstaltung', event: null, form: {}, errors: {}, images: [], notice: null });
+});
+
+admin.post('/', asyncHandler(async (req, res) => {
+  try {
+    const id = await service.create(req.body, req.user);
+    res.redirect(`/admin/events/${id}?notice=created`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    res.status(422).render('events/admin/form', {
+      title: 'Neue Veranstaltung', event: null, form: req.body, errors: err.errors, images: [], notice: null,
+    });
+  }
+}));
+
+admin.get('/:id', asyncHandler((req, res) => renderEdit(req, res)));
+
+admin.post('/:id', asyncHandler(async (req, res) => {
+  try {
+    await service.update(req.params.id, req.body, req.user);
+  } catch (err) {
+    if (err instanceof ValidationError) return renderEdit(req, res, { errors: err.errors, form: req.body, status: 422 });
+    throw err;
+  }
+  res.redirect(`/admin/events/${req.params.id}?notice=saved`);
+}));
+
+admin.post('/:id/status', action((req) => service.changeStatus(req.params.id, req.body.status, req.user), 'status'));
+
+admin.post('/:id/images', uploadImage, action((req) => {
+  if (req.uploadError) throw new ValidationError({ upload: req.uploadError });
+  return service.addImage(req.params.id, req.file, req.body, req.user);
+}, 'imgadded'));
+
+admin.post('/:id/images/:imageId', action(
+  (req) => service.updateImage(req.params.id, req.params.imageId, req.body, req.user), 'imgsaved'));
+
+admin.post('/:id/images/:imageId/delete', action(
+  (req) => service.removeImage(req.params.id, req.params.imageId, req.user), 'imgremoved'));
+
+admin.post('/:id/files/:fileId', action(
+  (req) => service.updateFileMeta(req.params.id, req.params.fileId, req.body, req.user), 'filesaved'));
+
+/* ---------- Öffentliche Ausgabe ---------- */
+
+const pub = express.Router();
+
+pub.get('/', asyncHandler(async (req, res) => {
+  const events = await repo.listPublished();
+  const covers = await service.coversFor(events.map((e) => e.id));
+  res.render('events/public/list', {
+    title: 'Veranstaltungen',
+    events: events.map((e) => ({ ...e, cover: covers[e.id] || null })),
+  });
+}));
+
+pub.get('/:slug', asyncHandler(async (req, res, next) => {
+  const event = await repo.findPublishedBySlug(req.params.slug);
+  if (!event) return next();
+  res.render('events/public/show', { title: event.title, event, images: await service.listImages(event.id) });
+}));
+
+/* ---------- JSON-API (nur veröffentlichte Veranstaltungen) ---------- */
+
+const api = express.Router();
+
+api.get('/', asyncHandler(async (req, res) => {
+  const events = await repo.listPublished();
+  const out = [];
+  for (const e of events) out.push(service.toApi(e, await service.listImages(e.id)));
+  res.json({ data: out });
+}));
+
+api.get('/:slug', asyncHandler(async (req, res) => {
+  const event = await repo.findPublishedBySlug(req.params.slug);
+  if (!event) return res.status(404).json({ error: 'not_found' });
+  res.json({ data: service.toApi(event, await service.listImages(event.id)) });
+}));
+
+module.exports = { admin, pub, api };
