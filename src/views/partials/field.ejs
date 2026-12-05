@@ -19,6 +19,12 @@
   <textarea class="rte<%= locals.rows && locals.rows < 4 ? ' short' : '' %>" name="<%= name %>" rows="<%= locals.rows || 6 %>"><%= v %></textarea>
   <% } else if (t === 'textarea') { %>
   <textarea name="<%= name %>" rows="<%= locals.rows || 4 %>" placeholder="<%= locals.placeholder || '' %>"><%= v %></textarea>
+  <% } else if (t === 'select' && locals.multiple) { const opts = locals.options || []; const sel = (Array.isArray(v) ? v : [v]).map(String); %>
+  <select name="<%= name %>" multiple size="<%= Math.min(Math.max(opts.length, 3), locals.size || 6) %>">
+    <% opts.forEach((o) => { %>
+    <option value="<%= o.value %>"<%= sel.includes(String(o.value)) ? ' selected' : '' %>><%= o.label %></option>
+    <% }) %>
+  </select>
   <% } else if (t === 'select') { const opts = locals.options || []; %>
   <select name="<%= name %>">
     <option value=""><%= locals.placeholder || '– bitte wählen –' %></option>

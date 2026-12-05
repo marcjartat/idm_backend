@@ -1,0 +1,5 @@
+<%# Öffentlich je Termin: nur Felder mit eigenem Wert (die übrigen zeigt die Veranstaltung). ext: [{ label, type, value, display, overridden }] %>
+<% const own = ext.filter((f) => f.overridden); %>
+<% if (own.length) { %>
+<p class="small"><% own.forEach((f, i) => { %><%= i ? ' · ' : '' %><%= f.label %>: <b><%= f.type === 'richtext' ? f.text : f.display %></b><% }) %></p>
+<% } %>

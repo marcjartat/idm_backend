@@ -2,7 +2,9 @@ const path = require('path');
 const modules = require('../../lib/modules');
 const targets = require('./targets');
 const routes = require('./fields.routes');
-const { makeExtension } = require('./fields.service');
+const { makeExtension, makeChildExtension } = require('./fields.service');
+
+const IDENT_RE = /^[a-z][a-z0-9_]{0,63}$/;
 
 // Optionales Modul: zusätzliche Inhaltsfelder für beliebige Entitäten (z. B. Zielgruppe bei
 // Veranstaltungen). Felder werden einmal pro Instanz und Entität festgelegt. Welche Entitäten
@@ -18,6 +20,13 @@ module.exports = {
       // Aus, wenn dieses Modul oder das Zielmodul ausgeschaltet ist. Werte bleiben gespeichert.
       const isEnabled = () => modules.isEnabled('custom-fields') && modules.isEnabled(target.module);
       target.extend(makeExtension(target, isEnabled));
+      // Erbende Einträge (z. B. Termine) mit eigener Wertetabelle für abweichende Werte
+      const ch = target.children;
+      if (ch && ch.table) {
+        if (!IDENT_RE.test(ch.table) || !IDENT_RE.test(ch.fk) || typeof ch.extend !== 'function' || typeof ch.parentIds !== 'function')
+          throw new Error(`Ungültige children in fieldTarget ${target.type}`);
+        ch.extend(makeChildExtension(target, isEnabled));
+      }
     }
     app.use('/admin/fields', modules.gate('custom-fields', routes.admin));
     app.locals.nav.push({ href: '/admin/fields', label: 'Inhaltsfelder', order: 20, module: 'custom-fields' });

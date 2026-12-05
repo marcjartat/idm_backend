@@ -1,0 +1,24 @@
+<%# Ein Tag im Terminformular. r: Rohdaten { index, id, date, mode, start, end, note, own, locations }, i: Index (oder __i__ in der Vorlage) %>
+<% const err = errors['s' + i]; %>
+<div class="session<%= err ? ' err' : '' %>" data-session>
+  <input type="hidden" name="s<%= i %>_id" value="<%= r.id %>">
+  <div class="session-main">
+    <label class="field"><span class="lbl">Datum</span><input type="date" name="s<%= i %>_date" value="<%= r.date %>" data-date></label>
+    <label class="field"><span class="lbl">Zeit</span>
+      <select name="s<%= i %>_mode" data-mode>
+        <% Object.entries(modes).forEach(([value, label]) => { %><option value="<%= value %>"<%= r.mode === value ? ' selected' : '' %>><%= label %></option><% }) %>
+      </select></label>
+    <label class="field" data-timed><span class="lbl">Beginn</span><input type="time" name="s<%= i %>_start" value="<%= r.start %>"></label>
+    <label class="field" data-timed><span class="lbl">Ende</span><input type="time" name="s<%= i %>_end" value="<%= r.end %>"></label>
+    <button type="button" class="btn ghost sm danger session-remove" data-remove title="Tag entfernen" aria-label="Tag entfernen">✕</button>
+  </div>
+  <div class="session-extra">
+    <label class="field"><span class="lbl">Notiz zum Tag</span><input name="s<%= i %>_note" value="<%= r.note %>" placeholder="z. B. Praxisteil in der Werkstatt"></label>
+    <label class="check"><input type="checkbox" name="s<%= i %>_own" value="1" data-own<%= r.own ? ' checked' : '' %>> Eigener Ort an diesem Tag</label>
+    <label class="field" data-own-locations<%= r.own ? '' : ' hidden' %>><span class="lbl">Orte an diesem Tag</span>
+      <select name="s<%= i %>_locations" multiple size="4">
+        <% locationOptions.forEach((o) => { %><option value="<%= o.value %>"<%= r.locations.includes(o.value) ? ' selected' : '' %>><%= o.label %></option><% }) %>
+      </select></label>
+  </div>
+  <% if (err) { %><small class="errmsg"><%= err %></small><% } %>
+</div>

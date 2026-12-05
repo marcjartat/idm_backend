@@ -159,6 +159,18 @@ function displayValue(def, value) {
   return value;
 }
 
+/** Ein Feld mit Wert für Ausgabe und API */
+function outputItem(d, value) {
+  return {
+    key: d.field_key,
+    label: d.label,
+    type: d.type,
+    value: apiValue(d, value),
+    // richtext: value ist HTML, text der reine Text; sonst display = formatierte Anzeige
+    ...(d.type === 'richtext' ? { text: toPlainText(value) } : { display: displayValue(d, value) }),
+  };
+}
+
 async function valueMap(target, entityIds) {
   const map = {};
   for (const r of await repo.valuesFor(target, entityIds)) (map[r.entity_id] ||= {})[r.field_id] = r.value;
@@ -232,16 +244,96 @@ function makeExtension(target, isEnabled) {
       const out = {};
       for (const id of entityIds) {
         const vals = map[id] || {};
+        out[id] = list.filter((d) => vals[d.id] != null).map((d) => outputItem(d, vals[d.id]));
+      }
+      return out;
+    },
+  };
+}
+
+/* ---------- Erweiterung für erbende Einträge (z. B. Termine einer Veranstaltung) ---------- */
+
+/**
+ * Erbende Einträge übernehmen die Werte ihres übergeordneten Eintrags live. Nur Felder mit
+ * child_override („Termine können abweichen“) dürfen einen eigenen Wert haben; er steht in
+ * target.children.table. Ja/Nein speichert hier auch „0“, damit ein Termin ein „Ja“ der
+ * Veranstaltung mit „Nein“ überschreiben kann.
+ */
+function makeChildExtension(target, isEnabled) {
+  const ch = target.children;
+  const childTarget = { type: target.type, table: ch.table, fk: ch.fk };
+  const defs = () => repo.listDefinitions(target, { activeOnly: true });
+  const parentIdOf = (entity) => (entity ? entity[ch.parentKey] : null);
+
+  function parseOwn(d, raw, current) {
+    if (d.type === 'boolean') return { value: raw === '1' || raw === '0' ? raw : null };
+    return parseValue(d, raw, current);
+  }
+
+  return {
+    name: 'fields',
+    formView: 'custom-fields/_child_form',
+    publicView: 'custom-fields/_child_public', // zeigt nur abweichende Werte; die übrigen stehen bei der Veranstaltung
+    isEnabled,
+
+    async form(entity, body) {
+      const all = await defs();
+      const own = entity && entity.id ? (await valueMap(childTarget, [entity.id]))[entity.id] || {} : {};
+      const pid = parentIdOf(entity);
+      const parent = pid ? (await valueMap(target, [pid]))[pid] || {} : {};
+      const items = all.filter((d) => d.child_override).map((d) => {
+        const name = PREFIX + d.field_key;
+        const value = body ? formValue(body[name]) : own[d.id];
+        const inherited = parent[d.id];
+        return {
+          def: d, name, value: value == null ? '' : value,
+          inherited: inherited == null ? null : d.type === 'richtext' ? toPlainText(inherited) : displayValue(d, inherited),
+        };
+      });
+      return { target: { type: target.type, label: target.label, singular: target.singular, children: ch }, items, total: all.length };
+    },
+
+    async read(body, ctx = {}) {
+      const entity = ctx.entity || null;
+      const current = entity && entity.id ? (await valueMap(childTarget, [entity.id]))[entity.id] || {} : {};
+      const values = {};
+      const errors = {};
+      for (const d of (await defs()).filter((x) => x.child_override)) {
+        const name = PREFIX + d.field_key;
+        if (!Object.prototype.hasOwnProperty.call(body, name)) continue;
+        const r = parseOwn(d, formValue(body[name]), current[d.id]);
+        if (r.error) errors[name] = r.error;
+        else values[d.id] = r.value;
+      }
+      return { values, errors };
+    },
+
+    async save(conn, entityId, values) {
+      for (const [fieldId, value] of Object.entries(values || {})) await repo.setValue(conn, childTarget, entityId, fieldId, value);
+    },
+
+    async copy(conn, fromId, toId) {
+      await repo.copyValues(conn, childTarget, fromId, toId);
+    },
+
+    /** Werte des übergeordneten Eintrags, wo erlaubt durch eigene ersetzt (overridden: true) */
+    async output(entityIds, { publicOnly = true } = {}) {
+      const list = (await defs()).filter((d) => !publicOnly || d.is_public);
+      const parentOf = await ch.parentIds(entityIds);
+      const parentVals = await valueMap(target, [...new Set(Object.values(parentOf))]);
+      const ownVals = await valueMap(childTarget, entityIds);
+      const out = {};
+      for (const id of entityIds) {
+        const p = parentVals[parentOf[id]] || {};
+        const o = ownVals[id] || {};
         out[id] = list
-          .filter((d) => vals[d.id] != null)
-          .map((d) => ({
-            key: d.field_key,
-            label: d.label,
-            type: d.type,
-            value: apiValue(d, vals[d.id]),
-            // richtext: value ist HTML, text der reine Text; sonst display = formatierte Anzeige
-            ...(d.type === 'richtext' ? { text: toPlainText(vals[d.id]) } : { display: displayValue(d, vals[d.id]) }),
-          }));
+          .map((d) => {
+            const own = d.child_override ? o[d.id] : null;
+            const value = own != null ? own : p[d.id];
+            if (value == null || (d.type === 'boolean' && value === '0' && own == null)) return null;
+            return { ...outputItem(d, value), overridden: own != null };
+          })
+          .filter(Boolean);
       }
       return out;
     },
@@ -249,6 +341,7 @@ function makeExtension(target, isEnabled) {
 }
 
 module.exports = {
+  makeChildExtension,
   TYPES, PREFIX, readDefinitionInput, definitionToForm, getDefinitionOr404,
   createDefinition, updateDefinition, deleteDefinition, makeExtension,
 };

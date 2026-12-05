@@ -84,7 +84,17 @@ async function setValue(conn, target, entityId, fieldId, value) {
   }
 }
 
+/** Alle Werte eines Eintrags auf einen anderen kopieren (z. B. beim Duplizieren) */
+async function copyValues(conn, target, fromId, toId) {
+  await conn.query(
+    `INSERT INTO \`${target.table}\` (\`${target.fk}\`, field_id, value)
+     SELECT ?, field_id, value FROM \`${target.table}\` WHERE \`${target.fk}\` = ?`,
+    [toId, fromId]
+  );
+}
+
 module.exports = {
+  copyValues,
   listDefinitions, findDefinition, keyExists, nextSortOrder, insertDefinition, updateDefinition, deleteDefinition,
   valuesFor, setValue,
 };

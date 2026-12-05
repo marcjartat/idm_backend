@@ -6,7 +6,7 @@
   <% events.forEach((e) => { %>
   <a class="card" href="/veranstaltungen/<%= e.slug %>">
     <% if (e.cover) { %><img src="<%= e.cover.url %>" alt="<%= e.cover.alt_text.value || '' %>"><% } else { %><span class="noimg"></span><% } %>
-    <span class="cbody"><% if (e.badges.length) { %><span class="badges"><% e.badges.forEach((x) => { %><%- include('partials/badge', x) %><% }) %></span><% } %><b><%= e.title %></b><% if (e.summary) { %><span class="muted small"><%= toPlainText(e.summary) %></span><% } %></span>
+    <span class="cbody"><% if (e.badges.length) { %><span class="badges"><% e.badges.forEach((x) => { %><%- include('partials/badge', x) %><% }) %></span><% } %><b><%= e.title %></b><% if (e.next) { %><span class="small">Nächster Termin: <%= formatDateRange(e.next.first_date, e.next.last_date) %></span><% } %><% if (e.summary) { %><span class="muted small"><%= toPlainText(e.summary) %></span><% } %></span>
   </a>
   <% }) %>
 </div>

@@ -1,0 +1,41 @@
+<%- include('partials/head', { editor: true }) %>
+<% const f = form || {}; const isNew = !speaker; %>
+<p class="crumb"><a href="/admin/speakers">‹ Alle Referent:innen</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neue:r Referent:in' : speaker.name %></h1>
+  <% if (!isNew && !speaker.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/speakers' : '/admin/speakers/' + speaker.id %>">
+    <h2>Öffentlich</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, wide: true }) %>
+      <%- include('partials/field', { name: 'title', label: 'Funktion oder Titel', value: f.title, error: errors.title, placeholder: 'z. B. Servicetechniker' }) %>
+      <%- include('partials/field', { name: 'organization', label: 'Organisation', value: f.organization, error: errors.organization }) %>
+      <%- include('partials/field', { name: 'bio', label: 'Kurzvorstellung', type: 'richtext', rows: 3, value: f.bio, error: errors.bio, wide: true }) %>
+    </div>
+    <h2>Intern</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'email', label: 'E-Mail', type: 'email', value: f.email, error: errors.email }) %>
+      <%- include('partials/field', { name: 'phone', label: 'Telefon', value: f.phone, error: errors.phone }) %>
+    </div>
+    <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: für Termine wählbar</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Verwendung</h2>
+    <p><b><%= speaker.usage_count %></b> Termin(e)</p>
+    <% if (!speaker.usage_count) { %>
+    <form method="post" action="/admin/speakers/<%= speaker.id %>/delete" onsubmit="return confirm('Diesen Eintrag löschen?')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } else { %><p class="small muted">Löschen ist nur ohne Termine möglich. Deaktivieren Sie den Eintrag stattdessen.</p><% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(speaker.created_at) %><br><span class="muted"><%= speaker.created_by_name || '–' %></span></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(speaker.updated_at) %><br><span class="muted"><%= speaker.updated_by_name || '–' %></span></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

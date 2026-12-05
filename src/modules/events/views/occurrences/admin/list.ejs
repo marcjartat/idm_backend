@@ -1,0 +1,42 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Termine</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Neue Termine legen Sie bei der jeweiligen Veranstaltung an.</p>
+
+<nav class="chips" aria-label="Zeitraum">
+  <% Object.entries(WHEN).forEach(([k, label]) => { %>
+  <a class="chip" href="?<%= new URLSearchParams({ ...query, when: k }).toString() %>" aria-current="<%= when === k %>"><%= label %></a>
+  <% }) %>
+</nav>
+<form class="filters" method="get">
+  <input type="hidden" name="when" value="<%= when %>">
+  <label>Status <select name="status"><option value="">alle</option><% Object.entries(statuses).forEach(([k, l]) => { %><option value="<%= k %>"<%= query.status === k ? ' selected' : '' %>><%= l %></option><% }) %></select></label>
+  <label>Ort <select name="location"><option value="">alle</option><% locationOptions.forEach((o) => { %><option value="<%= o.value %>"<%= query.location === o.value ? ' selected' : '' %>><%= o.label %></option><% }) %></select></label>
+  <% if (isModuleEnabled('categories')) { %><label>Kategorie <input name="category" value="<%= query.category || '' %>" placeholder="Kürzel, z. B. technik" size="14"></label><% } %>
+  <button class="btn ghost sm">Filtern</button>
+  <% if (query.status || query.location || query.category) { %><a class="small" href="?when=<%= when %>">zurücksetzen</a><% } %>
+</form>
+
+<% if (!occurrences.length) { %>
+<p class="panel muted">Keine Termine gefunden.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Datum</th><th>Veranstaltung</th><th>Orte</th><th>Status</th><th>Plätze</th></tr></thead>
+  <tbody>
+  <% occurrences.forEach((o) => { %>
+  <tr<%= isPast(o) ? ' class="inactive"' : '' %>>
+    <td><a href="/admin/occurrences/<%= o.id %>"><b><%= formatDateRange(o.first_date, o.last_date) || 'ohne Datum' %></b></a>
+      <div class="small muted"><%= o.sessions.length === 1 ? formatSessionTime(o.sessions[0]) : o.sessions.length + ' Zeitblöcke' %><%= o.timezone !== instanceTimezone ? ' · ' + o.timezone : '' %></div></td>
+    <td><a href="/admin/events/<%= o.event_id %>"><%= o.event_title %></a>
+      <% if (o.badges.length) { %><div class="badges"><% o.badges.forEach((x) => { %><%- include('partials/badge', x) %><% }) %></div><% } %></td>
+    <td class="small"><%- include('_locations', { ids: o.allLocationIds, tree }) %></td>
+    <td><span class="pill occ-<%= o.status %>"><%= statuses[o.status] %></span><% if (isPast(o)) { %> <span class="small muted">vorbei</span><% } %></td>
+    <td class="small"><%= o.capacity || 'unbegrenzt' %><%= o.waitlist_enabled ? ' · Warteliste' : '' %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

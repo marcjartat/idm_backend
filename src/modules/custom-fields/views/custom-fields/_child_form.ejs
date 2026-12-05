@@ -1,0 +1,25 @@
+<%# Abschnitt im Formular eines erbenden Eintrags (z. B. Termin). ext: { target, items: [{ def, name, value, inherited }], total } %>
+<% const tgt = ext.target; %>
+<h2>Weitere Angaben</h2>
+<% if (!ext.items.length) { %>
+<p class="muted small"><% if (ext.total) { %>Alle Inhaltsfelder kommen von der <%= tgt.singular %>. Damit ein <%= tgt.children.singular %> abweichen darf, setzen Sie beim Feld „<%= tgt.children.label %> können abweichen“.<% } else { %>Es sind keine Inhaltsfelder angelegt.<% } %> <a href="/admin/fields/<%= tgt.type %>">Inhaltsfelder verwalten</a></p>
+<% } else { %>
+<p class="muted small">Leer lassen übernimmt den Wert der <%= tgt.singular %>. Andere Inhaltsfelder gelten immer wie bei der <%= tgt.singular %>.</p>
+<div class="grid">
+  <% ext.items.forEach((x) => {
+       const d = x.def;
+       const from = x.inherited == null ? 'Bei der ' + tgt.singular + ' leer.' : 'Von der ' + tgt.singular + ': ' + (x.inherited.length > 120 ? x.inherited.slice(0, 120) + '…' : x.inherited);
+       let type = { richtext: 'richtext', text: 'text', number: 'text', boolean: 'select', select: 'select' }[d.type];
+       let options = d.options || [];
+       if (d.type === 'boolean') options = [{ value: '1', label: 'Ja' }, { value: '0', label: 'Nein' }];
+       const value = d.type === 'number' ? String(x.value).replace('.', ',') : x.value;
+  %>
+  <%- include('partials/field', {
+        name: x.name, label: d.label, type, value, options, rows: 3,
+        wide: d.type === 'richtext' || d.type === 'text',
+        badges: [{ cls: 'file', text: 'erbt von der ' + tgt.singular }],
+        placeholder: type === 'select' ? '– wie ' + tgt.singular + ' –' : '',
+        hint: from, error: errors[x.name] }) %>
+  <% }) %>
+</div>
+<% } %>

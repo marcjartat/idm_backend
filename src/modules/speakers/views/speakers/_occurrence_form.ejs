@@ -1,0 +1,33 @@
+<%# Abschnitt im Terminformular. ext: { options, occurrence, isNew, sessions: [{ id, label, own, ids }] } %>
+<h2>Referent:innen</h2>
+<input type="hidden" name="speakers_present" value="1">
+<% if (!ext.options.length) { %>
+<p class="muted small">Noch keine Referent:innen angelegt. <a href="/admin/speakers/new">Referent:in anlegen</a></p>
+<% } else { %>
+<div class="grid">
+  <%- include('partials/field', { name: 'sp_occ', label: 'Für den ganzen Termin', type: 'select', multiple: true, size: 5, value: ext.occurrence,
+       options: ext.options, error: errors.sp_occ, wide: true, hint: 'Gilt für alle Tage ohne eigene Angabe. Mehrere mit Strg bzw. Cmd.' }) %>
+</div>
+<% if (ext.isNew) { %>
+<p class="muted small">Abweichungen an einzelnen Tagen lassen sich nach dem ersten Speichern festlegen.</p>
+<% } else if (ext.sessions.length > 1) { %>
+<div class="sp-days">
+  <% ext.sessions.forEach((s) => { const err = errors['sp_s_' + s.id]; %>
+  <div class="sp-day<%= err ? ' err' : '' %>" data-sp-day>
+    <label class="check"><input type="checkbox" name="sp_s_<%= s.id %>_own" value="1" data-sp-own<%= s.own ? ' checked' : '' %>> <b><%= s.label %></b>: abweichend</label>
+    <select name="sp_s_<%= s.id %>" multiple size="3" data-sp-list<%= s.own ? '' : ' hidden' %>>
+      <% ext.options.forEach((o) => { %><option value="<%= o.value %>"<%= s.ids.includes(o.value) ? ' selected' : '' %>><%= o.label %></option><% }) %>
+    </select>
+    <% if (err) { %><small class="errmsg"><%= err %></small><% } %>
+  </div>
+  <% }) %>
+</div>
+<script>
+document.querySelectorAll('[data-sp-day]').forEach(function (d) {
+  var cb = d.querySelector('[data-sp-own]'), list = d.querySelector('[data-sp-list]');
+  cb.addEventListener('change', function () { list.hidden = !cb.checked; });
+});
+</script>
+<% } %>
+<p class="small"><a href="/admin/speakers">Referent:innen verwalten</a></p>
+<% } %>

@@ -9,6 +9,7 @@ const modules = [
   require('./modules/files'),
   require('./modules/locations'),
   require('./modules/events'),
+  require('./modules/speakers'), // optional, erweitert Termine
   require('./modules/categories'), // optional, nach den Modulen, die es als Ziel nutzen
   require('./modules/custom-fields'), // optional, ebenso
   require('./modules/system'),

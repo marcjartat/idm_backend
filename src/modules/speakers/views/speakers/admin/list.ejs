@@ -1,0 +1,27 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Referent:innen</h1>
+  <a class="btn" href="/admin/speakers/new">+ Neue:r Referent:in</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Zuordnung im Formular eines Termins, an einzelnen Tagen abweichend. Öffentlich sind Name, Funktion, Organisation und Kurzvorstellung.</p>
+<% if (!speakers.length) { %>
+<p class="panel muted">Noch keine Einträge.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Name</th><th>Funktion</th><th>Organisation</th><th>Termine</th></tr></thead>
+  <tbody>
+  <% speakers.forEach((s) => { %>
+  <tr<%= s.is_active ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/speakers/<%= s.id %>"><b><%= s.name %></b></a><% if (!s.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td class="small"><%= s.title || '' %></td>
+    <td class="small"><%= s.organization || '' %></td>
+    <td class="small"><%= s.usage_count %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

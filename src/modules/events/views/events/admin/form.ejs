@@ -22,9 +22,11 @@
     <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>
 
     <h2>Vorgaben für Termine</h2>
-    <p class="muted small">Werden beim Anlegen eines Termins übernommen und lassen sich dort überschreiben. Spätere Änderungen hier wirken nicht auf bestehende Termine.</p>
+    <p class="muted small">Werden beim Anlegen eines Termins übernommen und lassen sich dort überschreiben. Spätere Änderungen hier wirken nicht auf bestehende Termine. Tage und Uhrzeiten füllen die Tage eines neuen Termins vor.</p>
     <div class="grid">
-      <%- include('partials/field', { name: 'default_duration_minutes', label: 'Dauer (Minuten)', type: 'number', min: 1, value: f.default_duration_minutes, error: errors.default_duration_minutes, hint: '1 Tag = 1440, 3 Tage = 4320' }) %>
+      <%- include('partials/field', { name: 'default_days', label: 'Anzahl Tage', type: 'number', min: 1, value: f.default_days, error: errors.default_days, hint: 'z. B. 3 für eine dreitägige Schulung' }) %>
+      <%- include('partials/field', { name: 'default_start_time', label: 'Übliche Uhrzeit: Beginn', type: 'time', value: f.default_start_time, error: errors.default_start_time }) %>
+      <%- include('partials/field', { name: 'default_end_time', label: 'Übliche Uhrzeit: Ende', type: 'time', value: f.default_end_time, error: errors.default_end_time, hint: 'Leer = Uhrzeit wird je Termin festgelegt' }) %>
       <%- include('partials/field', { name: 'default_capacity', label: 'Kontingent (Plätze)', type: 'number', min: 1, value: f.default_capacity, error: errors.default_capacity, hint: 'Leer = unbegrenzt' }) %>
       <%- include('partials/field', { name: 'default_registration_opens_before_days', label: 'Anmeldung öffnet (Tage vor Beginn)', type: 'number', value: f.default_registration_opens_before_days, error: errors.default_registration_opens_before_days, hint: 'Leer = sofort' }) %>
       <%- include('partials/field', { name: 'default_registration_closes_before_days', label: 'Anmeldefrist (Tage vor Beginn)', type: 'number', value: f.default_registration_closes_before_days, error: errors.default_registration_closes_before_days, hint: 'Leer = bis Beginn' }) %>
@@ -58,5 +60,5 @@
   <% } %>
 </div>
 
-<% if (!isNew) { %><%- include('_images') %><% } %>
+<% if (!isNew) { %><%- include('_occurrences') %><%- include('_images') %><% } %>
 <%- include('partials/foot') %>

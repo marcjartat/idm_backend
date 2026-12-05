@@ -1,0 +1,3 @@
+<%# Orte als Badges (Farbe des Orts, sonst neutral). ids, tree %>
+<% const nodes = ids.map((id) => tree.byId.get(id)).filter(Boolean); %>
+<% if (!nodes.length) { %><span class="muted">Ort folgt</span><% } else { %><span class="badges"><% nodes.forEach((n) => { %><span title="<%= n.path.join(' · ') %>"><%- include('partials/badge', { b: n.effective.badge.value, text: n.name }) %></span><% }) %></span><% } %>

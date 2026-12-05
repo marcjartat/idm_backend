@@ -9,6 +9,7 @@
 //   formView                      EJS-Partial für den Abschnitt, bekommt { ext: Daten, errors }
 //   read(body, { entity })        → { values, errors }  Formular lesen und prüfen (entity null beim Anlegen)
 //   save(conn, entityId, values)  gelesene Werte in der Transaktion der Entität speichern
+//   copy(conn, fromId, toId)      eigene Daten beim Duplizieren eines Eintrags mitkopieren
 //   publishErrors(entityId)       → string[]  Gründe, warum nicht veröffentlicht werden darf
 //   output(entityIds, { publicOnly }) → { [entityId]: Daten }  für öffentliche Ansicht und API
 //   isEnabled()                   → false blendet die Erweiterung aus (ausgeschaltetes Modul)
@@ -58,6 +59,10 @@ function create({ reserved = [] } = {}) {
     for (const ext of active()) if (ext.save) await ext.save(conn, eventId, values[ext.name]);
   }
 
+  async function copy(conn, fromId, toId) {
+    for (const ext of active()) if (ext.copy) await ext.copy(conn, fromId, toId);
+  }
+
   async function publishErrors(eventId) {
     const out = [];
     for (const ext of active()) if (ext.publishErrors) out.push(...(await ext.publishErrors(eventId)));
@@ -105,7 +110,7 @@ function create({ reserved = [] } = {}) {
       .map((ext) => ({ name: ext.name, view: ext.publicView, data: data[ext.name] }));
   }
 
-  return { extend, formSections, read, save, publishErrors, output, publicSections, filterIds, listBadges };
+  return { extend, formSections, read, save, copy, publishErrors, output, publicSections, filterIds, listBadges };
 }
 
 module.exports = { create };

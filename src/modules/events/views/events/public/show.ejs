@@ -13,7 +13,7 @@
   <% if (event.summary) { %><div class="lead prose"><%- event.summary %></div><% } %>
   <% if (event.description) { %><div class="prose"><%- event.description %></div><% } %>
   <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data }) %><% }) %>
-  <p class="small muted">Vorgaben für Termine: <%= defaultsText(event) %>. Termine folgen mit dem nächsten Baustein.</p>
+  <%- include('../../occurrences/_public_list') %>
 
   <% if (gallery.length) { %>
   <h2>Bilder</h2>

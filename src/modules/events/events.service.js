@@ -7,6 +7,7 @@ const extensions = require('./extensions');
 const { text, int, slugify, SLUG_RE } = require('../../lib/input');
 const { richText, toPlainText } = require('../../lib/richtext');
 const { MIN_PER_DAY } = require('../../lib/format');
+const { parseTime } = require('../../lib/time');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
 const STATUSES = ['draft', 'published', 'archived'];
@@ -39,7 +40,17 @@ function readEventInput(body) {
     if (r.error) errors[field] = r.error;
     v[target] = r.value == null ? null : r.value * factor;
   };
-  num('default_duration_minutes', { min: 1, max: 525600 }, 'default_duration_minutes');
+  num('default_days', { min: 1, max: 365 }, 'default_days');
+  // Übliche Uhrzeiten je Tag: füllen die Tage eines neuen Termins vor
+  for (const f of ['default_start_time', 'default_end_time']) {
+    const raw = text(body[f]);
+    v[f] = raw ? parseTime(raw) : null;
+    if (raw && !v[f]) errors[f] = 'Bitte eine Uhrzeit wie 09:00 eingeben.';
+  }
+  if (v.default_start_time && v.default_end_time && v.default_end_time <= v.default_start_time && !errors.default_end_time)
+    errors.default_end_time = 'Das Ende muss nach dem Beginn liegen.';
+  if (v.default_end_time && !v.default_start_time && !errors.default_start_time)
+    errors.default_start_time = 'Bitte auch den Beginn angeben.';
   num('default_capacity', { min: 1, max: 1000000 }, 'default_capacity');
   num('default_registration_opens_before_days', { min: 0, max: 3650 }, 'default_registration_opens_before_minutes', MIN_PER_DAY);
   num('default_registration_closes_before_days', { min: 0, max: 3650 }, 'default_registration_closes_before_minutes', MIN_PER_DAY);
@@ -61,7 +72,9 @@ function toForm(e) {
     slug: e.slug,
     summary: e.summary || '',
     description: e.description || '',
-    default_duration_minutes: e.default_duration_minutes == null ? '' : String(e.default_duration_minutes),
+    default_days: e.default_days == null ? '' : String(e.default_days),
+    default_start_time: parseTime(e.default_start_time) || '',
+    default_end_time: parseTime(e.default_end_time) || '',
     default_capacity: e.default_capacity == null ? '' : String(e.default_capacity),
     default_waitlist_enabled: e.default_waitlist_enabled ? '1' : '',
     default_registration_opens_before_days: days(e.default_registration_opens_before_minutes),
@@ -274,7 +287,9 @@ function toApi(e, imgs, ext = {}) {
     description: e.description, // HTML (bereinigt)
     status: e.status,
     defaults: {
-      duration_minutes: e.default_duration_minutes,
+      days: e.default_days,
+      start_time: parseTime(e.default_start_time),
+      end_time: parseTime(e.default_end_time),
       capacity: e.default_capacity,
       waitlist_enabled: !!e.default_waitlist_enabled,
       registration_opens_before_minutes: e.default_registration_opens_before_minutes,

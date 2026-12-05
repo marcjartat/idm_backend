@@ -1,0 +1,37 @@
+<%# Kommende Termine auf der öffentlichen Detailseite. occurrences (hydriert), tree %>
+<h2>Termine</h2>
+<% if (!occurrences.length) { %>
+<p class="muted">Derzeit sind keine Termine geplant.</p>
+<% } else { %>
+<div class="occ-list">
+  <% occurrences.forEach((o) => { const reg = registrationOf(o); %>
+  <div class="occ<%= o.status === 'cancelled' ? ' cancelled' : '' %>">
+    <div class="occ-head">
+      <b><%= formatDateRange(o.first_date, o.last_date) %></b>
+      <% if (o.status === 'cancelled') { %><span class="pill warn">abgesagt</span><% } %>
+    </div>
+    <ul class="plain small">
+      <% o.sessions.forEach((s) => { %>
+      <li><%= formatDate(s.session_date, { weekday: true }) %>, <%= formatSessionTime(s) %>
+        <% if (s.ownLocationIds) { %> · <%- include('admin/_locations', { ids: s.ownLocationIds, tree }) %><% } %>
+        <% if (s.note) { %><span class="muted"> · <%= s.note %></span><% } %></li>
+      <% }) %>
+    </ul>
+    <% if (o.locationIds.length) { %>
+    <p class="small"><% o.locationIds.map((id) => tree.byId.get(id)).filter(Boolean).forEach((n, i) => { const a = n.effective.address.value; %><%= i ? ' · ' : '' %><b><%= n.name %></b><% if (n.is_online) { %> (online)<% } else if (a) { %>, <%= [a.street, [a.postal_code, a.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') %><% } %><% }) %></p>
+    <% } else if (!o.sessions.some((s) => s.ownLocationIds)) { %><p class="small muted">Ort wird noch bekannt gegeben.</p><% } %>
+    <% (o.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data }) %><% }) %>
+    <% if (o.note) { %><p class="small"><%= o.note %></p><% } %>
+    <% if (o.status !== 'cancelled') { %>
+    <p class="small muted">
+      <%= o.capacity ? o.capacity + ' Plätze' : '' %><%= o.capacity && o.waitlist_enabled ? ' · Warteliste' : '' %>
+      <% if (reg.state === 'not_yet_open') { %> · Anmeldung ab <%= formatInZone(reg.opens_at, o.timezone) %>
+      <% } else if (reg.state === 'open' && reg.closes_at) { %> · Anmeldung bis <%= formatInZone(reg.closes_at, o.timezone) %>
+      <% } else if (reg.state === 'closed') { %> · Anmeldung geschlossen<% } %>
+      <% if (o.timezone !== instanceTimezone) { %> · Zeiten in <%= o.timezone %><% } %>
+    </p>
+    <% } %>
+  </div>
+  <% }) %>
+</div>
+<% } %>

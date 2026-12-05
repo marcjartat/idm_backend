@@ -1,0 +1,81 @@
+<%- include('partials/head', { editor: true }) %>
+<% const f = form || {}; const isNew = !occurrence; %>
+<p class="crumb"><a href="/admin/events/<%= event.id %>">‹ <%= event.title %></a> · <a href="/admin/occurrences">Alle Termine</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neuer Termin' : formatDateRange(occurrence.first_date, occurrence.last_date) %></h1>
+  <% if (!isNew) { %><span class="pill occ-<%= occurrence.status %>"><%= statuses[occurrence.status] %></span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% warnings.forEach((w) => { %><p class="notice warn"><%= w %></p><% }) %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% ['sessions', 'duplicate', 'status'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
+
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/occurrences' : '/admin/occurrences/' + occurrence.id %>" data-occurrence-form>
+    <% if (isNew) { %><input type="hidden" name="event_id" value="<%= event.id %>"><% } %>
+
+    <h2>Tage</h2>
+    <p class="muted small">Ein Tag je Zeile; mehrere Zeitblöcke an einem Tag als eigene Zeilen. Zeiten gelten in der Zeitzone des Termins.<% if (isNew) { %> Sobald der erste Tag ein Datum hat, werden leere Folgezeilen mit den nächsten Tagen gefüllt.<% } %></p>
+    <div class="sessions" data-sessions>
+      <% f.sessionRows.forEach((r) => { %><%- include('_session_row', { r, i: r.index }) %><% }) %>
+    </div>
+    <template data-session-template><%- include('_session_row', { r: { index: '__i__', id: '', date: '', mode: 'timed', start: '', end: '', note: '', own: false, locations: [] }, i: '__i__' }) %></template>
+    <p><button type="button" class="btn ghost sm" data-add-session>+ Tag hinzufügen</button></p>
+
+    <h2>Ort und Zeitzone</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'locations', label: 'Orte', type: 'select', multiple: true, value: f.locations, options: locationOptions, error: errors.locations, wide: true,
+           hint: 'Mehrere für hybride Termine, z. B. Raum und Online (Strg bzw. Cmd gedrückt halten). Gilt für alle Tage ohne eigenen Ort. Leer = Ort wird noch bekannt gegeben.' }) %>
+      <%- include('partials/field', { name: 'timezone', label: 'Zeitzone', value: f.timezone, error: errors.timezone, placeholder: instanceTimezone,
+           hint: 'Leer lassen: vom Ort, sonst ' + instanceTimezone + '.' }) %>
+    </div>
+
+    <h2>Anmeldung</h2>
+    <p class="muted small"><% if (isNew) { %>Vorbefüllt aus den Vorgaben der Veranstaltung.<% } else { %>Unabhängig von den Vorgaben der Veranstaltung.<% } %> Fristen zählen ab Beginn des ersten Tags.</p>
+    <div class="grid">
+      <%- include('partials/field', { name: 'capacity', label: 'Plätze', type: 'number', min: 1, value: f.capacity, error: errors.capacity, hint: 'Leer = unbegrenzt' }) %>
+      <%- include('partials/field', { name: 'registration_opens_before_days', label: 'Anmeldung öffnet (Tage vor Beginn)', type: 'number', value: f.registration_opens_before_days, error: errors.registration_opens_before_days, hint: 'Leer = sofort' }) %>
+      <%- include('partials/field', { name: 'registration_closes_before_days', label: 'Anmeldefrist (Tage vor Beginn)', type: 'number', value: f.registration_closes_before_days, error: errors.registration_closes_before_days, hint: 'Leer = bis Beginn' }) %>
+      <label class="check wide"><input type="checkbox" name="waitlist_enabled" value="1"<%= f.waitlist_enabled === '1' ? ' checked' : '' %>> Warteliste anbieten, wenn ausgebucht</label>
+      <%- include('partials/field', { name: 'note', label: 'Öffentlicher Hinweis', value: f.note, error: errors.note, wide: true, placeholder: 'z. B. Dieser Termin findet auf Englisch statt.' }) %>
+    </div>
+
+    <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>
+
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Termin anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+
+  <aside class="panel side">
+    <% if (!isNew) { const st = occurrence.status; %>
+    <h2>Status</h2>
+    <p><span class="pill occ-<%= st %>"><%= statuses[st] %></span></p>
+    <div class="stack">
+      <% if (st !== 'published') { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status"><input type="hidden" name="status" value="published"><button class="btn ok"><%= st === 'cancelled' ? 'Wieder veröffentlichen' : 'Veröffentlichen' %></button></form><% } %>
+      <% if (st === 'published') { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status" onsubmit="return confirm('Diesen Termin absagen? Er bleibt öffentlich sichtbar, als abgesagt markiert.')"><input type="hidden" name="status" value="cancelled"><button class="btn ghost danger">Absagen</button></form><% } %>
+      <% if (st !== 'draft') { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status"><input type="hidden" name="status" value="draft"><button class="btn ghost">Zurück auf Entwurf</button></form><% } %>
+    </div>
+    <p class="small muted">Öffentlich sichtbar, wenn veröffentlicht oder abgesagt und die Veranstaltung veröffentlicht ist.</p>
+    <% } else { %><p class="small muted">Neue Termine sind Entwürfe. Veröffentlichen geht nach dem Anlegen.</p><% } %>
+    <h2>Veranstaltung</h2>
+    <p><a href="/admin/events/<%= event.id %>"><b><%= event.title %></b></a><br><span class="pill st-<%= event.status %>"><%= statusLabel(event.status) %></span></p>
+    <% if (!isNew) { %>
+    <% const reg = registrationOf(occurrence); %>
+    <dl class="meta">
+      <dt>Beginn</dt><dd><%= occurrence.starts_at ? formatInZone(occurrence.starts_at, occurrence.timezone) : '–' %></dd>
+      <dt>Anmeldung</dt><dd><%= reg.opens_at ? 'ab ' + formatInZone(reg.opens_at, occurrence.timezone) : 'sofort' %><br>bis <%= reg.closes_at ? formatInZone(reg.closes_at, occurrence.timezone) : '–' %></dd>
+      <dt>Angelegt</dt><dd><%= formatDateTime(occurrence.created_at) %><br><span class="muted"><%= occurrence.created_by_name || '–' %></span></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(occurrence.updated_at) %><br><span class="muted"><%= occurrence.updated_by_name || '–' %></span></dd>
+    </dl>
+    <h2>Duplizieren</h2>
+    <form method="post" action="/admin/occurrences/<%= occurrence.id %>/duplicate" class="stack">
+      <label class="field"><span class="lbl">Erster Tag der Kopie</span><input type="date" name="start_date" required></label>
+      <button class="btn ghost sm">Als Entwurf kopieren</button>
+      <small class="hint">Alle Tage verschieben sich mit; Orte, Plätze, Fristen und Hinweise werden übernommen.</small>
+    </form>
+    <form method="post" action="/admin/occurrences/<%= occurrence.id %>/delete" onsubmit="return confirm('Diesen Termin endgültig löschen?')">
+      <button class="btn ghost danger sm">Termin löschen</button>
+    </form>
+    <% } %>
+  </aside>
+</div>
+<script src="/static/js/occurrence.js" defer></script>
+<%- include('partials/foot') %>

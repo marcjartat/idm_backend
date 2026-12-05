@@ -30,7 +30,8 @@ function formatBytes(n) {
 /** Kurzfassung der Vorgaben für Termine, z. B. „3 Tage · 12 Plätze · Warteliste“. */
 function defaultsText(e) {
   const parts = [];
-  if (e.default_duration_minutes != null) parts.push(formatDuration(e.default_duration_minutes));
+  if (e.default_days != null) parts.push(e.default_days === 1 ? '1 Tag' : `${e.default_days} Tage`);
+  if (e.default_start_time) parts.push(`${String(e.default_start_time).slice(0, 5)}${e.default_end_time ? '–' + String(e.default_end_time).slice(0, 5) : ''}`);
   parts.push(e.default_capacity != null ? `${e.default_capacity} Plätze` : 'unbegrenzt');
   if (e.default_waitlist_enabled) parts.push('Warteliste');
   if (e.default_registration_opens_before_minutes != null)

@@ -1,10 +1,32 @@
 const express = require('express');
+const { formatDateRange } = require('../../lib/time');
 const multer = require('multer');
 const config = require('../../config');
 const repo = require('./events.repository');
 const service = require('./events.service');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
 const { richText } = require('../../lib/richtext');
+const occRepo = require('./occurrences.repository');
+const occService = require('./occurrences.service');
+const occRoutes = require('./occurrences.routes');
+const locations = require('../locations/locations.service');
+
+/** Kommende öffentliche Termine je Veranstaltung (abgesagte inklusive), nach Beginn */
+async function upcomingPublic(eventIds) {
+  if (!eventIds.length) return [];
+  const list = await occService.hydrate(await occRepo.list({ eventIds, when: 'upcoming', publicOnly: true }));
+  // Öffentliche Abschnitte der Termin-Erweiterungen (z. B. Referent:innen, abweichende Felder)
+  const ext = await occService.extensions.output(list.map((o) => o.id), { publicOnly: true });
+  for (const o of list) o.sections = occService.extensions.publicSections(ext[o.id]);
+  return list;
+}
+
+/** Erster nicht abgesagter kommender Termin je Veranstaltung */
+function nextByEvent(occurrences) {
+  const out = {};
+  for (const o of occurrences) if (o.status !== 'cancelled' && !out[o.event_id]) out[o.event_id] = o;
+  return out;
+}
 
 /** Eingaben nach einem Fehler zurück ins Formular; Editor-HTML nur bereinigt. */
 const echo = (body) => ({ ...body, summary: richText(body.summary) || '', description: richText(body.description) || '' });
@@ -17,6 +39,7 @@ const NOTICES = {
   imgsaved: 'Bild gespeichert.',
   imgremoved: 'Bild entfernt.',
   filesaved: 'Angaben an der Datei gespeichert. Sie gelten überall, wo die Datei verwendet wird.',
+  occdeleted: 'Termin gelöscht.',
 };
 
 // defParamCharset: Dateinamen mit Umlauten kommen sonst als Latin-1 an („Ãbersicht.jpg“)
@@ -43,6 +66,9 @@ async function renderEdit(req, res, { errors = {}, form = null, status = 200 } =
     images: await service.listImages(event.id),
     sections: await service.extensions.formSections(event, form),
     notice: NOTICES[req.query.notice] || null,
+    occurrences: await occService.hydrate(await occRepo.list({ eventIds: [event.id] })),
+    occStatuses: occService.STATUSES,
+    tree: await locations.loadTree(),
   });
 }
 
@@ -137,9 +163,10 @@ pub.get('/', asyncHandler(async (req, res) => {
   const events = await filtered(await repo.listPublished(), req.query);
   const covers = await service.coversFor(events.map((e) => e.id));
   const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: true });
+  const next = nextByEvent(await upcomingPublic(events.map((e) => e.id)));
   res.render('events/public/list', {
     title: 'Veranstaltungen',
-    events: events.map((e) => ({ ...e, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]) })),
+    events: events.map((e) => ({ ...e, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]), next: next[e.id] || null })),
   });
 }));
 
@@ -150,6 +177,8 @@ pub.get('/:slug', asyncHandler(async (req, res, next) => {
   res.render('events/public/show', {
     title: event.title, event, images: await service.listImages(event.id),
     sections: service.extensions.publicSections(ext),
+    occurrences: await upcomingPublic([event.id]),
+    tree: await locations.loadTree(),
   });
 }));
 
@@ -160,8 +189,17 @@ const api = express.Router();
 api.get('/', asyncHandler(async (req, res) => {
   const events = await filtered(await repo.listPublished(), req.query);
   const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: true });
+  const next = nextByEvent(await upcomingPublic(events.map((e) => e.id)));
   const out = [];
-  for (const e of events) out.push(service.toApi(e, await service.listImages(e.id), ext[e.id]));
+  for (const e of events) {
+    const n = next[e.id];
+    out.push({
+      ...service.toApi(e, await service.listImages(e.id), ext[e.id]),
+      next_occurrence: n
+        ? { id: n.id, starts_at: n.starts_at, first_date: n.first_date, last_date: n.last_date, date_text: formatDateRange(n.first_date, n.last_date) }
+        : null,
+    });
+  }
   res.json({ data: out });
 }));
 
@@ -169,7 +207,9 @@ api.get('/:slug', asyncHandler(async (req, res) => {
   const event = await repo.findPublishedBySlug(req.params.slug);
   if (!event) return res.status(404).json({ error: 'not_found' });
   const ext = (await service.extensions.output([event.id], { publicOnly: true }))[event.id];
-  res.json({ data: service.toApi(event, await service.listImages(event.id), ext) });
+  const list = await occRepo.list({ eventIds: [event.id], when: 'upcoming', publicOnly: true });
+  const occurrences = await occRoutes.apiList(list, await locations.loadTree());
+  res.json({ data: { ...service.toApi(event, await service.listImages(event.id), ext), occurrences } });
 }));
 
 module.exports = { admin, pub, api };

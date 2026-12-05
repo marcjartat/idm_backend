@@ -1,0 +1,4 @@
+<%# Öffentlich, je Termin. ext: [{ name, title, organization, bio, session_ids }], sessionCount optional %>
+<% if (ext.length) { %>
+<p class="small">Referent:innen: <% ext.forEach((p, i) => { %><%= i ? ', ' : '' %><b><%= p.name %></b><% const extra = [p.title, p.organization].filter(Boolean).join(', '); if (extra) { %> (<%= extra %>)<% } %><% }) %></p>
+<% } %>

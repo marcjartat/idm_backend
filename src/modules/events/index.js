@@ -2,6 +2,12 @@ const path = require('path');
 const files = require('../files');
 const routes = require('./events.routes');
 const extensions = require('./extensions');
+const config = require('../../config');
+const time = require('../../lib/time');
+const locations = require('../locations');
+const occurrences = require('./occurrences.service');
+const occRepo = require('./occurrences.repository');
+const occRoutes = require('./occurrences.routes');
 
 module.exports = {
   name: 'events',
@@ -10,6 +16,8 @@ module.exports = {
   viewsDir: path.join(__dirname, 'views'),
   /** Für optionale Module, die Veranstaltungen erweitern (siehe extensions.js). */
   extend: extensions.extend,
+  /** Für optionale Module, die Termine erweitern (z. B. Referent:innen). Neuer Termin: entity { id: null, event_id }. */
+  extendOccurrence: occurrences.extensions.extend,
   /** Ziel für Inhaltsfelder (Modul custom-fields). Termine erben die Werte. */
   fieldTarget: {
     type: 'event',
@@ -17,7 +25,16 @@ module.exports = {
     singular: 'Veranstaltung',
     table: 'event_field_values',
     fk: 'event_id',
-    children: { label: 'Termine' },
+    // Termine: eigene Werte nur für Felder mit „Termine können abweichen“
+    children: {
+      label: 'Termine',
+      singular: 'Termin',
+      table: 'event_occurrence_field_values',
+      fk: 'occurrence_id',
+      extend: (ext) => occurrences.extensions.extend(ext),
+      parentKey: 'event_id', // Eintrag → übergeordnete Veranstaltung (neuer Termin: entity.event_id)
+      parentIds: occRepo.eventIdsFor, // { occurrenceId: eventId }
+    },
   },
   /** Ziel für Kategorien (Modul categories). Termine übernehmen die Kategorien. */
   categoryTarget: {
@@ -31,11 +48,26 @@ module.exports = {
   register(app) {
     // Damit das Dateimodul weiß, dass event_images auf Dateien verweist
     files.registerReference('event_images', 'file_id');
+    // Orte in Verwendung lassen sich nicht löschen
+    locations.registerReference('event_occurrence_locations', 'location_id', 'Termin(e)');
+    locations.registerReference('event_occurrence_session_locations', 'location_id', 'Termin-Tag(e)');
+    Object.assign(app.locals, {
+      formatDate: time.formatDate,
+      formatDateRange: time.formatDateRange,
+      formatSessionTime: time.formatSessionTime,
+      formatInZone: time.formatInZone,
+      isPast: occurrences.isPast,
+      registrationOf: occurrences.registration,
+      instanceTimezone: config.timezone,
+    });
     app.use('/admin/events', routes.admin);
     app.use('/veranstaltungen', routes.pub);
     app.use('/api/events', routes.api);
+    app.use('/admin/occurrences', occRoutes.admin);
+    app.use('/api/occurrences', occRoutes.api);
     app.locals.nav.push(
       { href: '/admin/events', label: 'Verwaltung', order: 10 },
+      { href: '/admin/occurrences', label: 'Termine', order: 12 },
       { href: '/veranstaltungen', label: 'Öffentliche Ansicht', order: 80 },
       { href: '/api/events', label: 'API', order: 90 },
     );
