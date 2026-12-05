@@ -115,7 +115,8 @@ function readSessions(body, { tree, current, existingIds }) {
       s.end_time = r.end ? time.parseTime(r.end) : null;
       if (!s.start_time) errors[key] = errors[key] || 'Bitte eine Beginnzeit wie 09:00 angeben oder „ganztägig“ bzw. „Zeit folgt“ wählen.';
       else if (r.end && !s.end_time) errors[key] = errors[key] || 'Bitte eine Endzeit wie 16:00 angeben.';
-      else if (s.end_time && s.end_time <= s.start_time) errors[key] = errors[key] || 'Das Ende muss nach dem Beginn liegen.';
+      // Ende vor Beginn: endet am Folgetag (z. B. 20:00–05:00); gleich ist kein Zeitraum
+      else if (s.end_time && s.end_time === s.start_time) errors[key] = errors[key] || 'Beginn und Ende sind gleich. Für ein Ende am Folgetag eine frühere Endzeit angeben, z. B. 20:00–05:00.';
     }
     if (s.note && s.note.length > 500) errors[key] = errors[key] || 'Notiz: höchstens 500 Zeichen.';
     if (s.locationIds) {
@@ -135,9 +136,9 @@ function derived(sessions, tz) {
   if (!sessions.length) return { first_date: null, last_date: null, starts_at: null, ends_at: null };
   const startOf = (s) => time.localToUtc(s.session_date, s.time_mode === 'timed' ? s.start_time : null, tz);
   const endOf = (s) => (s.time_mode === 'timed'
-    ? time.localToUtc(s.session_date, s.end_time || s.start_time, tz)
+    ? time.localToUtc(time.sessionEndDate(s), s.end_time || s.start_time, tz)
     : time.localToUtc(time.addDays(s.session_date, 1), null, tz)); // ganztägig/offen: bis Tagesende
-  const dates = sessions.map((s) => s.session_date).sort();
+  const dates = sessions.flatMap((s) => [s.session_date, time.sessionEndDate(s)]).sort();
   return {
     first_date: dates[0],
     last_date: dates[dates.length - 1],
@@ -316,6 +317,26 @@ async function remove(id) {
 /* ---------- Ausgabe ---------- */
 
 /** Anmeldezeitraum aus Beginn und Fristen */
+/**
+ * Grundlage für Preise (Modul pricing) aus einem hydrierten Termin: Anzahl Tage, Stunden gesamt
+ * (nur wenn alle Tage feste Zeiten mit Ende haben, sonst null) und verwendete Orte.
+ */
+function priceContext(o) {
+  const minutes = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const timed = o.sessions.length && o.sessions.every((s) => s.time_mode === 'timed' && s.start_time && s.end_time);
+  const hours = timed
+    ? o.sessions.reduce((sum, s) => sum + ((minutes(s.end_time) - minutes(s.start_time) + 1440) % 1440 || 1440), 0) / 60
+    : null;
+  return {
+    parentId: o.event_id,
+    firstDate: o.first_date,
+    timezone: o.timezone,
+    days: new Set(o.sessions.map((s) => s.session_date)).size || null,
+    hours,
+    locationIds: o.allLocationIds,
+  };
+}
+
 function registration(o, now = new Date()) {
   const starts = o.starts_at ? new Date(o.starts_at) : null;
   const opensAt = starts && o.registration_opens_before_minutes != null
@@ -351,6 +372,7 @@ function toApi(o, { tree, eventExt = {}, occExt = {} }) {
       time_mode: s.time_mode,
       start_time: s.start_time,
       end_time: s.end_time,
+      end_date: time.sessionEndDate(s), // Folgetag, wenn der Block über Mitternacht geht
       time_text: time.formatSessionTime(s),
       note: s.note,
       location_ids: s.locationIds, // Details unter locations
@@ -368,5 +390,5 @@ function toApi(o, { tree, eventExt = {}, occExt = {} }) {
 
 module.exports = {
   STATUSES, MODES, extensions, hydrate, getOr404, getEventOr404, toForm, echo,
-  create, update, changeStatus, duplicate, remove, registration, isPast, toApi,
+  create, update, changeStatus, duplicate, remove, registration, priceContext, isPast, toApi,
 };

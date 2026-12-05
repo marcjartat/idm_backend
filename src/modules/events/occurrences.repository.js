@@ -26,9 +26,9 @@ const FIELDS = [
  *   when: 'upcoming' (noch nicht vorbei) | 'past' | null (alle)
  *   from/to: lokale Daten 'YYYY-MM-DD' (Termin überschneidet den Zeitraum)
  *   publicOnly: nur veröffentlichte und abgesagte Termine veröffentlichter Veranstaltungen
- *   eventIds, locationIds (Termin oder einer seiner Tage), status
+ *   ids, eventIds, locationIds (Termin oder einer seiner Tage), status
  */
-async function list({ when = null, from = null, to = null, status = null, eventIds = null, locationIds = null, publicOnly = false } = {}) {
+async function list({ ids = null, when = null, from = null, to = null, status = null, eventIds = null, locationIds = null, publicOnly = false } = {}) {
   const where = [];
   const params = [];
   if (when === 'upcoming') where.push('(o.ends_at IS NULL OR o.ends_at >= UTC_TIMESTAMP())');
@@ -37,6 +37,10 @@ async function list({ when = null, from = null, to = null, status = null, eventI
   if (to) { where.push('o.first_date <= ?'); params.push(to); }
   if (status) { where.push('o.status = ?'); params.push(status); }
   if (publicOnly) where.push("o.status IN ('published', 'cancelled') AND e.status = 'published'");
+  if (ids) {
+    if (!ids.length) return [];
+    where.push('o.id IN (?)'); params.push(ids);
+  }
   if (eventIds) {
     if (!eventIds.length) return [];
     where.push('o.event_id IN (?)'); params.push(eventIds);

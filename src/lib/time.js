@@ -93,10 +93,20 @@ function formatDateRange(first, last) {
   return first.slice(0, 4) === last.slice(0, 4) ? `${d1}.${m1}.–${formatDate(last)}` : `${formatDate(first)}–${formatDate(last)}`;
 }
 
-/** Uhrzeit eines Tags: '09:00–16:00', 'ganztägig', 'Zeit folgt' */
+/** Endet ein Zeitblock am Folgetag? Ja, wenn die Endzeit vor der Beginnzeit liegt (z. B. 20:00–05:00). */
+const endsNextDay = (s) => s.time_mode === 'timed' && !!s.start_time && !!s.end_time && s.end_time < s.start_time;
+
+/** Letzter Kalendertag eines Zeitblocks */
+const sessionEndDate = (s) => (endsNextDay(s) ? addDays(s.session_date, 1) : s.session_date);
+
+/** Uhrzeit eines Tags: '09:00–16:00', '20:00 – Sa., 05:00' (endet am Folgetag), 'ganztägig', 'Zeit folgt' */
 function formatSessionTime(s) {
   if (s.time_mode === 'all_day') return 'ganztägig';
   if (s.time_mode === 'tba') return 'Zeit folgt';
+  if (endsNextDay(s) && s.session_date) {
+    const [y, m, d] = s.session_date.split('-').map(Number);
+    return `${s.start_time} – ${WEEKDAYS[new Date(Date.UTC(y, m - 1, d + 1)).getUTCDay()]}, ${s.end_time}`;
+  }
   return s.end_time ? `${s.start_time}–${s.end_time}` : `ab ${s.start_time}`;
 }
 
@@ -111,5 +121,5 @@ function formatInZone(d, tz) {
 module.exports = {
   formatInZone,
   parseDate, parseTime, daysBetween, addDays, localToUtc, todayIn,
-  formatDate, formatDateRange, formatSessionTime,
+  formatDate, formatDateRange, formatSessionTime, endsNextDay, sessionEndDate,
 };

@@ -17,6 +17,9 @@ module.exports = {
   },
   // Zeitzone der Instanz: Vorgabe für Orte und Termine, Anzeige im Admin
   timezone: process.env.TIMEZONE || 'Europe/Vienna',
+  // Preise (Modul pricing): Währung (ISO 4217) und Vorgabe für den Steuersatz neuer Preiszeilen
+  currency: process.env.CURRENCY || 'EUR',
+  defaultTaxRate: process.env.DEFAULT_TAX_RATE != null ? Number(process.env.DEFAULT_TAX_RATE) : 20,
   uploadDir: path.resolve(root, process.env.UPLOAD_DIR || 'storage/uploads'),
   maxUploadBytes: (Number(process.env.MAX_UPLOAD_MB) || 10) * 1024 * 1024,
 };

@@ -12,6 +12,7 @@ const modules = [
   require('./modules/speakers'), // optional, erweitert Termine
   require('./modules/categories'), // optional, nach den Modulen, die es als Ziel nutzen
   require('./modules/custom-fields'), // optional, ebenso
+  require('./modules/pricing'), // optional, ebenso
   require('./modules/system'),
 ];
 for (const m of modules) registry.define(m);

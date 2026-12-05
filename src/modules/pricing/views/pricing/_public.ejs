@@ -1,0 +1,12 @@
+<%# Öffentlich, je Termin. ext: { mode, prices: [{ group, is_from, location, unit_label, amount_text, tax_rate, valid_until, note }] } %>
+<% if (ext.mode === 'free') { %>
+<p class="small"><b>Kostenlos</b></p>
+<% } else if (ext.mode === 'on_request') { %>
+<p class="small"><b>Preis auf Anfrage</b></p>
+<% } else if (ext.mode === 'prices' && ext.prices.length) { %>
+<ul class="plain small prices">
+  <% ext.prices.forEach((p) => { %>
+  <li><%= p.group.label %><%= p.location ? ' · ' + p.location.name : '' %>: <b><%= p.is_from ? 'ab ' : '' %><%= p.amount_text %></b> <%= p.unit_label %><% if (p.tax_rate > 0) { %> <span class="muted">inkl. <%= String(p.tax_rate).replace('.', ',') %> % USt.</span><% } %><% if (p.valid_until) { %> · bei Buchung bis <%= formatDate(p.valid_until) %><% } %><% if (p.note) { %><span class="muted"> · <%= p.note %></span><% } %></li>
+  <% }) %>
+</ul>
+<% } %>

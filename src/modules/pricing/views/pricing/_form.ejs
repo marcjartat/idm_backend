@@ -1,0 +1,55 @@
+<%# Abschnitt Preise im Formular einer Veranstaltung (child false) oder eines Termins (child true).
+    ext: siehe pricing.extensions.js; errors: Fehler je Feld, Zeilen unter pr<i>, allgemein unter pricing %>
+<h2>Preise</h2>
+<input type="hidden" name="pricing_present" value="1">
+<div class="pricing" data-pricing>
+<% if (ext.child) { const inh = ext.inherited; %>
+  <div class="price-inherited">
+    <p class="small"><b>Von der Veranstaltung:</b>
+      <%= inh.mode ? ext.modeLabels[inh.mode] : 'keine Preisangabe' %><%= inh.mode === 'prices' && inh.display === 'from' ? ', öffentlich nur „ab“-Preis je Gruppe' : '' %><% if (inh.mode === 'prices' && !inh.rows.length) { %> (noch keine Zeilen)<% } %></p>
+    <% if (inh.mode === 'prices' && inh.rows.length) { %>
+    <ul class="plain small">
+      <% inh.rows.forEach((r) => { %>
+      <li><b><%= r.group %></b>: <%= r.is_from ? 'ab ' : '' %><%= r.amount %> <%= r.unit %>, <%= r.tax %> USt.<%= r.conditions ? ' · ' + r.conditions : '' %><% if (r.location) { %> · nur <%= r.location %><% } %><% if (!r.is_public) { %> <span class="pill">intern</span><% } %><% if (r.note) { %> <span class="muted">· <%= r.note %></span><% } %></li>
+      <% }) %>
+    </ul>
+    <% } %>
+  </div>
+  <label class="check"><input type="checkbox" name="pricing_own" value="1" data-pr-own<%= ext.own ? ' checked' : '' %>> Eigene Preise für diesen Termin (ersetzen die der Veranstaltung vollständig)</label>
+<% } %>
+  <div data-pr-editor<%= ext.child && !ext.own ? ' hidden' : '' %>>
+    <label class="field<%= errors.pricing ? ' err' : '' %>"><span class="lbl">Preisart</span>
+      <select name="pricing_mode" data-pr-mode>
+        <% if (!ext.child) { %><option value="">Keine Angabe</option><% } %>
+        <% Object.entries(ext.modeLabels).forEach(([v, l]) => { %><option value="<%= v %>"<%= ext.mode === v ? ' selected' : '' %>><%= l %></option><% }) %>
+      </select>
+      <% if (errors.pricing) { %><small class="errmsg"><%= errors.pricing %></small><% } %></label>
+    <div data-pr-list<%= ext.mode === 'prices' ? '' : ' hidden' %>>
+      <% if (!ext.groups.length) { %>
+      <p class="notice warn small">Es gibt keine aktive Preisgruppe. <a href="/admin/price-groups/new">Preisgruppe anlegen</a></p>
+      <% } %>
+      <label class="check"><input type="checkbox" name="pricing_display" value="from"<%= ext.display === 'from' ? ' checked' : '' %>> Öffentlich je Preisgruppe nur den günstigsten Preis als „ab …“ zeigen (z. B. bei vielen Tisch- oder Bereichspreisen)</label>
+      <div class="price-rows" data-pr-rows>
+        <% ext.rows.forEach((r) => { %><%- include('_row', { r, i: r.index, ext, errors }) %><% }) %>
+      </div>
+      <template data-pr-template><%- include('_row', { r: { index: '__i__', id: '', group: ext.groups[0] ? ext.groups[0].value : '', amount: '', unit: 'piece', tax: ext.defaultTax, public: true, from: false, location: '', bfrom: '', buntil: '', bdays: '', dfrom: '', duntil: '', note: '' }, i: '__i__', ext, errors: {} }) %></template>
+      <p><button type="button" class="btn ghost sm" data-pr-add>+ Preis hinzufügen</button></p>
+      <p class="muted small">Gelten mehrere Zeilen einer Preisgruppe gleichzeitig, gilt die günstigste. So lässt sich z. B. ein Frühbucherpreis neben den regulären Preis stellen.
+        Ein Ort grenzt eine Zeile auf diesen Ort samt Unterorten ein, z. B. Online oder einen Bereich im Saal.<% if (!ext.child && ext.target.children) { %> <%= ext.target.children.label %> übernehmen diese Preise, solange sie keine eigenen haben.<% } %></p>
+    </div>
+  </div>
+<% if (ext.child && ext.preview) { const pv = ext.preview; %>
+  <div class="price-preview">
+    <p class="small"><b>Gilt heute</b> (für eine Person, <%= pv.inherited ? 'von der Veranstaltung' : 'eigene Preise' %>, gespeicherter Stand):
+      <% if (pv.mode !== 'prices') { %><%= pv.mode ? ext.modeLabels[pv.mode] : 'keine Preisangabe' %><% } else if (!pv.prices.length) { %>kein gültiger Preis<% } %></p>
+    <% if (pv.prices.length) { %>
+    <ul class="plain small">
+      <% pv.prices.forEach((p) => { %>
+      <li><b><%= p.group.label %></b><%= p.location ? ' · ' + p.location.name : '' %>: <%= p.is_from ? 'ab ' : '' %><%= p.total_text %><% if (p.unit === 'day' || p.unit === 'hour') { %> <span class="muted">(<%= p.amount_text %> <%= p.unit_label %>)</span><% } %><% if (p.valid_until) { %> · bis <%= formatDate(p.valid_until) %><% } %><% if (!p.is_public) { %> <span class="pill">intern</span><% } %></li>
+      <% }) %>
+    </ul>
+    <% } %>
+  </div>
+<% } %>
+</div>
+<script src="/static/js/pricing.js" defer></script>

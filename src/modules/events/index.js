@@ -45,6 +45,29 @@ module.exports = {
     fk: 'event_id',
     children: { label: 'Termine' },
   },
+  /** Ziel für Preise (Modul pricing). Termine erben die Preisliste oder haben eine eigene. */
+  priceTarget: {
+    type: 'event',
+    label: 'Veranstaltungen',
+    singular: 'Veranstaltung',
+    table: 'event_prices',
+    fk: 'event_id',
+    settings: 'event_pricing',
+    unitLabels: { piece: 'pro Person', hour: 'pro Person und Stunde', day: 'pro Person und Tag', flat: 'pauschal je Buchung' },
+    children: {
+      label: 'Termine',
+      singular: 'Termin',
+      table: 'event_occurrence_prices',
+      fk: 'occurrence_id',
+      settings: 'event_occurrence_pricing',
+      extend: (ext) => occurrences.extensions.extend(ext),
+      parentKey: 'event_id',
+      contexts: async (ids) => Object.fromEntries(
+        (await occurrences.hydrate(await occRepo.list({ ids }))).map((o) => [o.id, occurrences.priceContext(o)])),
+      upcoming: async (eventIds) => (await occRepo.list({ eventIds, when: 'upcoming', publicOnly: true }))
+        .filter((o) => o.status !== 'cancelled').map((o) => ({ id: o.id, parentId: o.event_id })),
+    },
+  },
   register(app) {
     // Damit das Dateimodul weiß, dass event_images auf Dateien verweist
     files.registerReference('event_images', 'file_id');

@@ -148,3 +148,17 @@ ul.plain li{padding:.15rem 0}
 .modcard.off h3{color:var(--muted)}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem}
 .gallery figure{margin:0}.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;display:block}
+/* Preise */
+.pricing [hidden]{display:none}
+.price-rows{display:grid;gap:.6rem;margin:.4rem 0}
+.price-row{position:relative;border:1px solid var(--line);border-radius:8px;padding:.4rem 2.8rem .4rem .8rem;background:var(--soft)}
+.price-row.err{border-color:var(--bad)}
+.price-main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,.6fr) auto auto;gap:.6rem;align-items:end}
+.price-main .field,.price-cond .field{margin:.2rem 0}
+.price-main .check{margin:.2rem 0 .7rem}
+.price-remove{position:absolute;top:.5rem;right:.5rem;padding:.15rem .5rem}
+.price-cond summary{cursor:pointer;margin:.2rem 0;color:var(--muted)}
+.price-cond-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 .6rem}
+.price-cond-grid .wide{grid-column:1/-1}
+.price-inherited,.price-preview{border:1px dashed var(--line);border-radius:8px;padding:.2rem .8rem;margin:.4rem 0}
+@media(max-width:1100px){.price-main{grid-template-columns:1fr 1fr}.price-cond-grid{grid-template-columns:1fr 1fr}}

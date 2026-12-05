@@ -41,6 +41,7 @@ src/
     speakers/    Referent:innen je Termin, je Tag abweichend (optional)
     categories/  Kategorien mit Farbe für Veranstaltungen und andere Entitäten (optional)
     custom-fields/ Inhaltsfelder für Veranstaltungen und andere Entitäten (optional)
+    pricing/     Preisgruppen und Preislisten für Veranstaltungen und Termine (optional)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -78,7 +79,7 @@ SQL-Dateien in `src/db/migrations` laufen beim Start in Namensreihenfolge, jewei
 ## Termine
 
 - Ein **Termin** (`event_occurrences`) gehört zu einer Veranstaltung und besteht aus einem oder mehreren **Tagen** (`event_occurrence_sessions`); mehrere Zeitblöcke an einem Tag sind mehrere Zeilen. Gebucht wird immer der ganze Termin.
-- Ein Tag hat ein Datum und eine Zeitangabe: mit Uhrzeit (Ende optional), ganztägig oder „Zeit wird noch bekannt gegeben“. Gespeichert werden **lokale** Daten und Zeiten in der Zeitzone des Termins (`src/lib/time.js`). Die Zeitzone kommt aus dem ersten Ort mit Angabe, sonst aus `TIMEZONE`. `first_date`, `last_date`, `starts_at` und `ends_at` (UTC) werden beim Speichern abgeleitet und dienen zum Sortieren, Filtern und für die Fristen.
+- Ein Tag hat ein Datum und eine Zeitangabe: mit Uhrzeit (Ende optional; eine Endzeit vor dem Beginn heißt „endet am Folgetag“, z. B. 20:00–05:00), ganztägig oder „Zeit wird noch bekannt gegeben“. Gespeichert werden **lokale** Daten und Zeiten in der Zeitzone des Termins (`src/lib/time.js`). Die Zeitzone kommt aus dem ersten Ort mit Angabe, sonst aus `TIMEZONE`. `first_date`, `last_date`, `starts_at` und `ends_at` (UTC) werden beim Speichern abgeleitet und dienen zum Sortieren, Filtern und für die Fristen.
 - **Orte:** Ein Termin kann mehrere Orte haben (hybrid, z. B. Raum und Online); ein Tag kann eigene Orte haben, sonst gelten die des Termins. Verwendete Orte lassen sich nicht löschen.
 - **Status:** Entwurf, veröffentlicht, abgesagt. Öffentlich sind veröffentlichte und abgesagte Termine veröffentlichter Veranstaltungen, bis sie vorbei sind. „Vorbei“ ergibt sich aus `ends_at`.
 - **Anmeldung:** öffnet bzw. schließt die angegebenen Tage vor Beginn des ersten Tags. Die API liefert `registration: { opens_at, closes_at, state, is_open }`.
@@ -87,3 +88,19 @@ SQL-Dateien in `src/db/migrations` laufen beim Start in Namensreihenfolge, jewei
 - Termine haben eigene Erweiterungspunkte (`events.extendOccurrence`, `src/modules/events/occurrence-extensions.js`). Kategorien und Inhaltsfelder kommen von der Veranstaltung; Inhaltsfelder dürfen, wo erlaubt, abweichen.
 - **API:** `/api/occurrences` (Filter: `when=upcoming|past|all`, `from`, `to`, `event`, `location` inkl. Unterorte, `category`), `/api/occurrences/:id`. `/api/events` liefert `next_occurrence`, `/api/events/:slug` die kommenden `occurrences`.
 - **Referent:innen** (Modul `speakers`): Personenliste mit öffentlichen Angaben (Name, Funktion, Organisation, Kurzvorstellung) und internen (E-Mail, Telefon). Zuordnung je Termin, an einzelnen Tagen abweichend (ab dem ersten Speichern). Die API liefert je Person `session_ids`, also die Tage, an denen sie dabei ist.
+
+## Preise
+
+Modul `pricing` (optional), generisch über `priceTarget` wie Kategorien und Inhaltsfelder.
+
+- **Preisgruppen** (`price_groups`, Menü *Preisgruppen*) gelten für die ganze Instanz, z. B. Standard, Partner, Mitglied. Verwendete Gruppen lassen sich nicht löschen, nur deaktivieren; bestehende Preise bleiben dann gültig.
+- Eine **Preisliste** hat eine Preisart (keine Angabe, Preise, kostenlos, auf Anfrage) und Preiszeilen. Eine Zeile: Gruppe, Betrag **brutto** in Cent, Einheit (pro Person, pro Person und Stunde, pro Person und Tag, pauschal je Buchung), Steuersatz, öffentlich ja/nein, Hinweis und optionale Bedingungen:
+  - Buchungszeitraum: buchbar ab/bis Datum und/oder bis *n* Tage vor dem ersten Tag (Frühbucher)
+  - Terminzeitraum: nur für Termine, die in diesem Zeitraum beginnen (Saison), nur an der Veranstaltung
+  - Ort: nur für diesen Ort samt Unterorten (Online, Raum, Bereich im Saal)
+- **Regel:** Gelten mehrere Zeilen einer Gruppe, gewinnt die mit der niedrigsten Gesamtsumme (`src/modules/pricing/pricing.calc.js`, ohne Datenbank, später auch für Buchungen). Unterscheiden sich Preise nach Ort, gibt es je Ort einen Preis. Stundenpreise brauchen Tage mit fester Beginn- und Endzeit.
+- **Termine** erben die Liste ihrer Veranstaltung live. Mit „Eigene Preise“ ersetzt ein Termin sie vollständig (vorbefüllt mit den geerbten Zeilen); Duplizieren kopiert eigene Preise mit. Das Terminformular zeigt, was heute gilt.
+- Die wirksamen Preise werden erst bei der Ausgabe ermittelt. Die API liefert an Terminen `pricing: { mode, inherited, currency, prices, from }` (nur öffentliche Zeilen), an Veranstaltungen `pricing: { mode, from }` mit dem günstigsten Preis der kommenden Termine. Beträge in Cent, dazu `net_amount`, `total` (für eine Person) und `valid_until` (letzter Buchungstag zu diesem Preis).
+- **„ab“-Preise:** Eine Zeile kann als „ab“-Preis markiert werden (Betrag erscheint als „ab 40 €“). Zusätzlich kann eine Preisliste öffentlich je Preisgruppe nur den günstigsten Preis als „ab …“ zeigen, z. B. bei vielen Tisch- oder Bereichspreisen; die Verwaltung zeigt weiter alle. Die API liefert dafür `display` (`all`/`from`) und je Preis `is_from`.
+- Konfiguration: `CURRENCY` (Vorgabe EUR) und `DEFAULT_TAX_RATE` (Vorgabe 20) für neue Zeilen.
+- Später: Buchungen frieren den Preis ein; Rabatte, Gutscheine, Zahlung und Rechnung werden eigene Module.

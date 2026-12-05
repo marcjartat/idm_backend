@@ -47,8 +47,8 @@ function readEventInput(body) {
     v[f] = raw ? parseTime(raw) : null;
     if (raw && !v[f]) errors[f] = 'Bitte eine Uhrzeit wie 09:00 eingeben.';
   }
-  if (v.default_start_time && v.default_end_time && v.default_end_time <= v.default_start_time && !errors.default_end_time)
-    errors.default_end_time = 'Das Ende muss nach dem Beginn liegen.';
+  if (v.default_start_time && v.default_end_time && v.default_end_time === v.default_start_time && !errors.default_end_time)
+    errors.default_end_time = 'Beginn und Ende sind gleich. Eine frühere Endzeit heißt: endet am Folgetag.';
   if (v.default_end_time && !v.default_start_time && !errors.default_start_time)
     errors.default_start_time = 'Bitte auch den Beginn angeben.';
   num('default_capacity', { min: 1, max: 1000000 }, 'default_capacity');

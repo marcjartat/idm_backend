@@ -12,6 +12,7 @@
     <label class="field" data-timed><span class="lbl">Ende</span><input type="time" name="s<%= i %>_end" value="<%= r.end %>"></label>
     <button type="button" class="btn ghost sm danger session-remove" data-remove title="Tag entfernen" aria-label="Tag entfernen">✕</button>
   </div>
+  <small class="hint" data-overnight hidden></small>
   <div class="session-extra">
     <label class="field"><span class="lbl">Notiz zum Tag</span><input name="s<%= i %>_note" value="<%= r.note %>" placeholder="z. B. Praxisteil in der Werkstatt"></label>
     <label class="check"><input type="checkbox" name="s<%= i %>_own" value="1" data-own<%= r.own ? ' checked' : '' %>> Eigener Ort an diesem Tag</label>

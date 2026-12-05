@@ -5,11 +5,20 @@
     var mode = row.querySelector('[data-mode]');
     var own = row.querySelector('[data-own]');
     var ownLocs = row.querySelector('[data-own-locations]');
+    var hint = row.querySelector('[data-overnight]');
+    var times = row.querySelectorAll('input[type=time]');
+    var date = row.querySelector('[data-date]');
     function update() {
       row.querySelectorAll('[data-timed]').forEach(function (el) { el.hidden = mode.value !== 'timed'; });
       ownLocs.hidden = !own.checked;
+      // Ende vor Beginn: endet am Folgetag
+      var start = times[0].value, end = times[1].value;
+      var next = mode.value === 'timed' && start && end && end < start;
+      hint.hidden = !next;
+      if (next) hint.textContent = 'Endet am Folgetag' + (date.value ? ' (' + dayLabel(addDays(date.value, 1)) + ')' : '') + '.';
     }
     mode.addEventListener('change', update);
+    row.addEventListener('input', update);
     own.addEventListener('change', update);
     row.querySelector('[data-remove]').addEventListener('click', function () {
       var list = row.parentNode;
@@ -17,6 +26,12 @@
       else row.querySelectorAll('input:not([type=hidden]):not([type=checkbox])').forEach(function (i) { i.value = ''; });
     });
     update();
+  }
+
+  function dayLabel(iso) {
+    var p = iso.split('-').map(Number);
+    var wd = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'][new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()];
+    return wd + ', ' + String(p[2]).padStart(2, '0') + '.' + String(p[1]).padStart(2, '0') + '.';
   }
 
   function addDays(iso, n) {

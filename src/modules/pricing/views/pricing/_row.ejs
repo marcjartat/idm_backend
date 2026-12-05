@@ -1,0 +1,39 @@
+<%# Eine Preiszeile. r: Rohdaten (pricing.service rawRow), i: Index oder __i__, ext: Formulardaten, errors %>
+<% const err = errors['pr' + i]; const cond = r.location || r.bfrom || r.buntil || r.bdays || r.dfrom || r.duntil || r.note; %>
+<div class="price-row<%= err ? ' err' : '' %>" data-pr-row>
+  <input type="hidden" name="pr<%= i %>_id" value="<%= r.id %>">
+  <div class="price-main">
+    <label class="field"><span class="lbl">Preisgruppe</span>
+      <select name="pr<%= i %>_group">
+        <% ext.groups.forEach((g) => { %><option value="<%= g.value %>"<%= r.group === g.value ? ' selected' : '' %>><%= g.label %></option><% }) %>
+      </select></label>
+    <label class="field"><span class="lbl">Betrag brutto (<%= ext.currency %>)</span><input name="pr<%= i %>_amount" value="<%= r.amount %>" inputmode="decimal" placeholder="z. B. 290,00"></label>
+    <label class="field"><span class="lbl">Einheit</span>
+      <select name="pr<%= i %>_unit">
+        <% Object.entries(ext.unitLabels).forEach(([v, l]) => { %><option value="<%= v %>"<%= r.unit === v ? ' selected' : '' %>><%= l %></option><% }) %>
+      </select></label>
+    <label class="field"><span class="lbl">USt. %</span><input name="pr<%= i %>_tax" value="<%= r.tax %>" inputmode="decimal"></label>
+    <label class="check"><input type="checkbox" name="pr<%= i %>_public" value="1"<%= r.public ? ' checked' : '' %>> öffentlich</label>
+    <label class="check" title="Zeigt „ab“ vor dem Betrag, z. B. wenn der Preis für eine Spanne steht"><input type="checkbox" name="pr<%= i %>_from" value="1"<%= r.from ? ' checked' : '' %>> „ab“-Preis</label>
+  </div>
+  <button type="button" class="btn ghost sm danger price-remove" data-pr-remove title="Preiszeile entfernen" aria-label="Preiszeile entfernen">✕</button>
+  <details class="price-cond"<%= cond ? ' open' : '' %>>
+    <summary class="small">Bedingungen und Hinweis</summary>
+    <div class="price-cond-grid">
+      <label class="field wide"><span class="lbl">Nur für Ort (samt Unterorten)</span>
+        <select name="pr<%= i %>_location">
+          <option value="">– alle Orte –</option>
+          <% ext.locationOptions.forEach((o) => { %><option value="<%= o.value %>"<%= r.location === o.value ? ' selected' : '' %>><%= o.label %></option><% }) %>
+        </select></label>
+      <label class="field"><span class="lbl">Buchbar ab</span><input type="date" name="pr<%= i %>_bfrom" value="<%= r.bfrom %>"></label>
+      <label class="field"><span class="lbl">Buchbar bis</span><input type="date" name="pr<%= i %>_buntil" value="<%= r.buntil %>"></label>
+      <label class="field"><span class="lbl">oder bis Tage vor Beginn</span><input type="number" min="0" name="pr<%= i %>_bdays" value="<%= r.bdays %>" placeholder="z. B. 30"></label>
+      <% if (ext.dateWindow) { %>
+      <label class="field"><span class="lbl">Für Termine ab</span><input type="date" name="pr<%= i %>_dfrom" value="<%= r.dfrom %>"></label>
+      <label class="field"><span class="lbl">Für Termine bis</span><input type="date" name="pr<%= i %>_duntil" value="<%= r.duntil %>"></label>
+      <% } %>
+      <label class="field wide"><span class="lbl">Hinweis</span><input name="pr<%= i %>_note" value="<%= r.note %>" placeholder="z. B. Frühbucherpreis, inkl. Skript und Verpflegung"></label>
+    </div>
+  </details>
+  <% if (err) { %><small class="errmsg"><%= err %></small><% } %>
+</div>

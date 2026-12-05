@@ -1,0 +1,27 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Preisgruppen</h1>
+  <a class="btn" href="/admin/price-groups/new">+ Neue Preisgruppe</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Gruppen für unterschiedliche Preise, z. B. Standard, Partner oder Mitglied. Die Preise selbst stehen an der Veranstaltung, Termine können eigene haben.</p>
+<% if (!groups.length) { %>
+<p class="panel muted">Noch keine Preisgruppen.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Bezeichnung</th><th>Kürzel</th><th>Beschreibung</th><th>Preiszeilen</th></tr></thead>
+  <tbody>
+  <% groups.forEach((g) => { %>
+  <tr<%= g.is_active ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/price-groups/<%= g.id %>"><b><%= g.label %></b></a><% if (!g.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td class="small"><code><%= g.slug %></code></td>
+    <td class="small"><%= g.description || '' %></td>
+    <td class="small"><%= g.usage_count %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

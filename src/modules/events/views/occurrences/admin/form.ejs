@@ -14,7 +14,7 @@
     <% if (isNew) { %><input type="hidden" name="event_id" value="<%= event.id %>"><% } %>
 
     <h2>Tage</h2>
-    <p class="muted small">Ein Tag je Zeile; mehrere Zeitblöcke an einem Tag als eigene Zeilen. Zeiten gelten in der Zeitzone des Termins.<% if (isNew) { %> Sobald der erste Tag ein Datum hat, werden leere Folgezeilen mit den nächsten Tagen gefüllt.<% } %></p>
+    <p class="muted small">Ein Tag je Zeile; mehrere Zeitblöcke an einem Tag als eigene Zeilen. Zeiten gelten in der Zeitzone des Termins. Geht ein Block über Mitternacht, einfach die frühere Endzeit eintragen (z. B. 20:00–05:00).<% if (isNew) { %> Sobald der erste Tag ein Datum hat, werden leere Folgezeilen mit den nächsten Tagen gefüllt.<% } %></p>
     <div class="sessions" data-sessions>
       <% f.sessionRows.forEach((r) => { %><%- include('_session_row', { r, i: r.index }) %><% }) %>
     </div>
