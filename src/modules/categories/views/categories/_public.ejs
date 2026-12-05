@@ -1,0 +1,6 @@
+<%# Öffentliche Detailseite. ext: [{ key, label, badge }] %>
+<% if (ext.length) { %>
+<div class="badges" aria-label="Kategorien">
+  <% ext.forEach((c) => { %><%- include('partials/badge', { b: c.badge, text: c.label }) %><% }) %>
+</div>
+<% } %>

@@ -19,6 +19,15 @@ module.exports = {
     fk: 'event_id',
     children: { label: 'Termine' },
   },
+  /** Ziel für Kategorien (Modul categories). Termine übernehmen die Kategorien. */
+  categoryTarget: {
+    type: 'event',
+    label: 'Veranstaltungen',
+    singular: 'Veranstaltung',
+    table: 'event_categories',
+    fk: 'event_id',
+    children: { label: 'Termine' },
+  },
   register(app) {
     // Damit das Dateimodul weiß, dass event_images auf Dateien verweist
     files.registerReference('event_images', 'file_id');

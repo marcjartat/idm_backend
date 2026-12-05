@@ -50,6 +50,9 @@
            hint: 'Leer lassen übernimmt ' + inheritedTz + (inherit ? ' von ' + parentName : ' (Einstellung der Instanz)') + '.' }) %>
       <%- include('partials/field', { name: 'capacity', label: 'Plätze (Richtwert)', type: 'number', min: 1, value: f.capacity, error: errors.capacity,
            hint: 'z. B. wie viele Personen in den Raum passen.' }) %>
+      <%- include('partials/color', { label: 'Farbe (Badge)', form: f, error: errors.badge, sample: f.name || 'Ort',
+           inherited: inherit && inherit.badge.value, inheritedFrom: inherit && (inherit.badge.from ? inherit.badge.from.name : parentName),
+           hint: 'Nur für die Ausgabe, z. B. in Terminlisten. Ohne eigene Farbe gilt die des übergeordneten Orts.' }) %>
       <%- include('partials/field', { name: 'directions', label: 'Anfahrt und Hinweise', type: 'richtext', rows: 3, value: f.directions, error: errors.directions, wide: true,
            hint: inherit && inherit.directions.value ? 'Leer lassen übernimmt die Hinweise von ' + (inherit.directions.from ? inherit.directions.from.name : parentName) + '.' : 'Öffentlich, z. B. Parken oder Eingang.' }) %>
     </div>

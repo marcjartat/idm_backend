@@ -1,0 +1,37 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !category; %>
+<p class="crumb"><a href="/admin/categories/<%= target.type %>">‹ Kategorien · <%= target.label %></a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neue Kategorie' : category.label %></h1>
+  <% if (!isNew && !category.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+
+<div class="layout">
+  <form class="panel" method="post" action="/admin/categories/<%= target.type %><%= isNew ? '' : '/' + category.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'label', label: 'Bezeichnung', value: f.label, error: errors.label, required: true, placeholder: 'z. B. Technik' }) %>
+      <%- include('partials/field', { name: 'slug', label: 'Kürzel (Filter)', value: f.slug, error: errors.slug,
+           hint: isNew ? 'Leer lassen: wird aus der Bezeichnung erzeugt. Für /api/events?category=…' : 'Ändern bricht bestehende Links mit ?category=…' }) %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order,
+           hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst, auch bei den Badges eines Eintrags.' }) %>
+      <%- include('partials/color', { label: 'Farbe (Badge)', form: f, error: errors.badge, sample: f.label || 'Kategorie',
+           hint: 'Ohne eigene Farbe erscheint die Kategorie neutral.' }) %>
+    </div>
+    <% if (!isNew) { %>
+    <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: wählbar und in Ausgabe und API sichtbar</label>
+    <% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Kategorie anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Verwendung</h2>
+    <p><b><%= category.usage_count %></b> <%= category.usage_count === 1 ? target.singular : target.label %></p>
+    <% if (!category.usage_count) { %>
+    <form method="post" action="/admin/categories/<%= target.type %>/<%= category.id %>/delete" onsubmit="return confirm('Diese Kategorie löschen?')"><button class="btn ghost danger sm">Kategorie löschen</button></form>
+    <% } else { %><p class="small muted">Löschen ist nur möglich, solange die Kategorie nirgends zugeordnet ist. Deaktivieren Sie sie stattdessen; die Zuordnungen bleiben dann erhalten.</p><% } %>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

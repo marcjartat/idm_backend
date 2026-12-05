@@ -23,7 +23,8 @@
   <% events.forEach((e) => { %>
     <tr>
       <td class="thumbcell"><% if (e.cover) { %><img class="thumb" src="<%= e.cover.url %>" alt="<%= e.cover.alt_text.value || '' %>"><% } else { %><span class="thumb empty"></span><% } %></td>
-      <td><a href="/admin/events/<%= e.id %>"><b><%= e.title %></b></a><div class="muted small">/veranstaltungen/<%= e.slug %></div></td>
+      <td><a href="/admin/events/<%= e.id %>"><b><%= e.title %></b></a><div class="muted small">/veranstaltungen/<%= e.slug %></div>
+        <% if (e.badges.length) { %><div class="badges"><% e.badges.forEach((x) => { %><%- include('partials/badge', x) %><% }) %></div><% } %></td>
       <td><span class="pill st-<%= e.status %>"><%= statusLabel(e.status) %></span></td>
       <td class="small"><%= defaultsText(e) %></td>
       <td class="small"><%= formatDateTime(e.created_at) %><br><span class="muted"><%= e.created_by_name || '–' %></span></td>

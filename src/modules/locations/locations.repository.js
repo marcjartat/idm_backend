@@ -51,7 +51,7 @@ async function deleteType(id) {
 
 const FIELDS = [
   'type_id', 'parent_id', 'name', 'street', 'postal_code', 'city', 'country',
-  'timezone', 'directions', 'capacity', 'online_url', 'is_active',
+  'timezone', 'directions', 'capacity', 'badge_bg', 'badge_fg', 'online_url', 'is_active',
 ];
 
 /**

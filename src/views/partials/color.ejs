@@ -1,0 +1,40 @@
+<%#
+  Farbfeld für ein Badge (gelesen mit lib/color.js readBadge).
+  name      Präfix der Formularfelder, Vorgabe 'badge'
+  label     Überschrift
+  form      Formularwerte (badgeToForm)
+  sample    Text in der Vorschau
+  inherited wirksames geerbtes Badge { bg, fg } oder null, inheritedFrom Name der Quelle
+  error, hint
+%>
+<% const n = locals.name || 'badge';
+   const fv = (k) => (form && form[n + '_' + k]) || '';
+   const on = fv('on') === '1';
+   const bg = fv('bg') || '#1f6feb';
+   const mode = fv('fg_mode') === 'custom' ? 'custom' : 'auto';
+   const fg = fv('fg') || '#ffffff';
+   const inh = locals.inherited || null;
+%>
+<div class="field wide colorfield<%= locals.error ? ' err' : '' %>" data-color-field>
+  <span class="lbl"><%= label %></span>
+  <label class="check"><input type="checkbox" name="<%= n %>_on" value="1" data-on<%= on ? ' checked' : '' %>> Eigene Farbe festlegen</label>
+  <div class="colorrow" data-controls<%= on ? '' : ' hidden' %>>
+    <label class="colorpick">Hintergrund <input type="color" name="<%= n %>_bg" value="<%= bg %>" data-bg></label>
+    <label class="colorpick">Text
+      <select name="<%= n %>_fg_mode" data-mode>
+        <option value="auto"<%= mode === 'auto' ? ' selected' : '' %>>automatisch</option>
+        <option value="custom"<%= mode === 'custom' ? ' selected' : '' %>>eigene Farbe</option>
+      </select>
+      <input type="color" name="<%= n %>_fg" value="<%= fg %>" data-fg<%= mode === 'custom' ? '' : ' hidden' %>>
+    </label>
+  </div>
+  <div class="colorpreview">
+    Vorschau:
+    <span class="badge" data-preview data-inherit-bg="<%= inh ? inh.bg : '' %>" data-inherit-fg="<%= inh ? inh.fg : '' %>"
+      style="<%= on ? '' : (inh ? badgeStyle(inh) : '') %>"><%= locals.sample || 'Beispiel' %></span>
+    <span class="small muted" data-source data-inherit-text="<%= inh ? 'geerbt von ' + locals.inheritedFrom : '' %>"><%= on ? '' : (inh ? 'geerbt von ' + locals.inheritedFrom : 'ohne Farbe') %></span>
+    <span class="small contrast-warn" data-warn hidden></span>
+  </div>
+  <% if (locals.hint) { %><small class="hint"><%= locals.hint %></small><% } %>
+  <% if (locals.error) { %><small class="errmsg"><%= locals.error %></small><% } %>
+</div>

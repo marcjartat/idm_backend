@@ -13,6 +13,8 @@
 //   output(entityIds, { publicOnly }) → { [entityId]: Daten }  für öffentliche Ansicht und API
 //   isEnabled()                   → false blendet die Erweiterung aus (ausgeschaltetes Modul)
 //   publicView                    EJS-Partial für die öffentliche Detailseite, bekommt { ext: Daten }
+//   badges(data)                  → [{ text, b: { bg, fg } | null }]  Badges für Listen, aus der Ausgabe von output()
+//   filter(query)                 → IDs, auf die eine Liste eingeschränkt wird (z. B. ?category=…), oder null
 
 /**
  * reserved: Namen, die eine Erweiterung nicht tragen darf, weil sie in der API-Ausgabe
@@ -73,6 +75,29 @@ function create({ reserved = [] } = {}) {
     return out;
   }
 
+  /**
+   * Einschränkung einer Liste über Abfrageparameter (z. B. /api/events?category=…).
+   * → Set erlaubter IDs, oder null, wenn kein Filter greift. Mehrere Filter gelten gemeinsam (UND).
+   */
+  async function filterIds(query) {
+    let ids = null;
+    for (const ext of active()) {
+      if (!ext.filter) continue;
+      const r = await ext.filter(query || {});
+      if (r == null) continue;
+      const set = new Set(r);
+      ids = ids ? new Set([...ids].filter((x) => set.has(x))) : set;
+    }
+    return ids;
+  }
+
+  /** Badges aller Erweiterungen für einen Eintrag in Listen; data = Ausgabe von output() für diesen Eintrag. */
+  function listBadges(data = {}) {
+    return active()
+      .filter((ext) => ext.badges && data[ext.name] !== undefined)
+      .flatMap((ext) => ext.badges(data[ext.name]));
+  }
+
   /** Abschnitte für die öffentliche Detailseite aus der Ausgabe einer Veranstaltung. */
   function publicSections(data = {}) {
     return active()
@@ -80,7 +105,7 @@ function create({ reserved = [] } = {}) {
       .map((ext) => ({ name: ext.name, view: ext.publicView, data: data[ext.name] }));
   }
 
-  return { extend, formSections, read, save, publishErrors, output, publicSections };
+  return { extend, formSections, read, save, publishErrors, output, publicSections, filterIds, listBadges };
 }
 
 module.exports = { create };

@@ -1,0 +1,19 @@
+<%# Abschnitt im Formular eines Eintrags. ext: { target, items: [{ id, label, is_active, badge, checked }] } %>
+<% const tgt = ext.target; %>
+<h2>Kategorien</h2>
+<%# Marker: ohne ihn bleiben die Zuordnungen beim Speichern unverändert %>
+<input type="hidden" name="categories_present" value="1">
+<% if (!ext.items.length) { %>
+<p class="muted small">Es sind keine Kategorien angelegt. <a href="/admin/categories/<%= tgt.type %>">Kategorien verwalten</a></p>
+<% } else { %>
+<div class="field wide<%= errors.categories ? ' err' : '' %>">
+  <div class="catpick">
+    <% ext.items.forEach((c) => { %>
+    <label class="check"><input type="checkbox" name="categories" value="<%= c.id %>"<%= c.checked ? ' checked' : '' %>>
+      <%- include('partials/badge', { b: c.badge, text: c.label }) %><% if (!c.is_active) { %> <span class="small muted">(deaktiviert)</span><% } %></label>
+    <% }) %>
+  </div>
+  <small class="hint">Mehrere möglich.<% if (tgt.children) { %> <%= tgt.children.label %> übernehmen die Kategorien.<% } %> <a href="/admin/categories/<%= tgt.type %>">Kategorien verwalten</a></small>
+  <% if (errors.categories) { %><small class="errmsg"><%= errors.categories %></small><% } %>
+</div>
+<% } %>

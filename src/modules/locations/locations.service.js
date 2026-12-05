@@ -7,6 +7,7 @@ const extensions = require('./extensions');
 const { text, int, toKey, lengthErrors, KEY_RE } = require('../../lib/input');
 const { richText, toPlainText } = require('../../lib/richtext');
 const { HttpError, ValidationError } = require('../../lib/errors');
+const color = require('../../lib/color');
 
 /* ---------- Verweise anderer Module (z. B. Termine) ---------- */
 
@@ -46,7 +47,9 @@ function effectiveOf(n, ancestors) {
   const timezone = pick((x) => x.timezone, (x) => x.timezone)
     || { value: config.timezone, source: 'instance', from: null };
   const directions = pick((x) => x.directions, (x) => x.directions) || { value: null, source: null, from: null };
-  return { address, timezone, directions };
+  // Farbe als Paar: Hintergrund und Textfarbe kommen immer vom selben Ort
+  const badge = pick((x) => x.badge_bg, (x) => color.badge(x.badge_bg, x.badge_fg)) || { value: null, source: null, from: null };
+  return { address, timezone, directions, badge };
 }
 
 /** Lädt alle Orte als Baum: { byId, roots, flat } mit path, depth, ancestors und effective je Ort. */
@@ -149,6 +152,11 @@ async function readInput(body, { node = null, tree }) {
   if (cap.error) errors.capacity = cap.error;
   v.capacity = cap.value;
 
+  const b = color.readBadge(body);
+  v.badge_bg = b.values.bg;
+  v.badge_fg = b.values.fg;
+  Object.assign(errors, b.errors);
+
   Object.assign(errors, lengthErrors(v, { name: 255, street: 255, postal_code: 20, city: 120, country: 100, online_url: 500 }));
 
   // Aktiv/inaktiv nur beim Bearbeiten; neue Orte sind aktiv
@@ -168,6 +176,7 @@ function toForm(n) {
     street: s(n.street), postal_code: s(n.postal_code), city: s(n.city), country: s(n.country),
     timezone: s(n.timezone), directions: s(n.directions), capacity: s(n.capacity),
     online_url: s(n.online_url), is_active: n.is_active ? '1' : '',
+    ...color.badgeToForm(n.badge_bg, n.badge_fg),
   };
 }
 
@@ -287,6 +296,8 @@ function toApi(n, ext = {}) {
     directions: e.directions.value, // HTML (bereinigt)
     directions_text: toPlainText(e.directions.value),
     capacity: n.capacity,
+    badge: color.badgeApi(e.badge.value), // { bg, fg } oder null, ggf. geerbt
+    badge_from: e.badge.from,
     ...ext,
   };
 }

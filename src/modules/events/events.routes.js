@@ -73,9 +73,10 @@ admin.get('/', asyncHandler(async (req, res) => {
   const status = service.STATUSES.includes(req.query.status) ? req.query.status : null;
   const events = await repo.list({ status });
   const covers = await service.coversFor(events.map((e) => e.id));
+  const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: false });
   res.render('events/admin/list', {
     title: 'Veranstaltungen',
-    events: events.map((e) => ({ ...e, cover: covers[e.id] || null })),
+    events: events.map((e) => ({ ...e, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]) })),
     counts: await repo.countByStatus(),
     status,
     notice: NOTICES[req.query.notice] || null,
@@ -126,12 +127,19 @@ admin.post('/:id/files/:fileId', action(
 
 const pub = express.Router();
 
+/** Liste über Filter der Erweiterungen einschränken, z. B. ?category=technik,vertrieb */
+async function filtered(events, query) {
+  const ids = await service.extensions.filterIds(query);
+  return ids ? events.filter((e) => ids.has(e.id)) : events;
+}
+
 pub.get('/', asyncHandler(async (req, res) => {
-  const events = await repo.listPublished();
+  const events = await filtered(await repo.listPublished(), req.query);
   const covers = await service.coversFor(events.map((e) => e.id));
+  const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: true });
   res.render('events/public/list', {
     title: 'Veranstaltungen',
-    events: events.map((e) => ({ ...e, cover: covers[e.id] || null })),
+    events: events.map((e) => ({ ...e, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]) })),
   });
 }));
 
@@ -150,7 +158,7 @@ pub.get('/:slug', asyncHandler(async (req, res, next) => {
 const api = express.Router();
 
 api.get('/', asyncHandler(async (req, res) => {
-  const events = await repo.listPublished();
+  const events = await filtered(await repo.listPublished(), req.query);
   const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: true });
   const out = [];
   for (const e of events) out.push(service.toApi(e, await service.listImages(e.id), ext[e.id]));

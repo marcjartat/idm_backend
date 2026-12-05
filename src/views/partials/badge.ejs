@@ -1,0 +1,1 @@
+<%# Badge für die Ausgabe. b: { bg, fg } oder null (dann neutral), text %><span class="badge<%= locals.b ? '' : ' plain' %>"<% if (locals.b) { %> style="<%= badgeStyle(b) %>"<% } %>><%= text %></span>

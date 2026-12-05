@@ -15,13 +15,14 @@
 <% } else { %>
 <div class="scroll">
 <table class="table tree">
-  <thead><tr><th>Ort</th><th>Art</th><th>Adresse</th><th>Zeitzone</th><th>Plätze</th><th></th></tr></thead>
+  <thead><tr><th>Ort</th><th>Badge</th><th>Art</th><th>Adresse</th><th>Zeitzone</th><th>Plätze</th><th></th></tr></thead>
   <tbody>
   <% locations.forEach((n) => { const a = n.effective.address; const tz = n.effective.timezone; %>
   <tr<%= n.is_active ? '' : ' class="inactive"' %>>
     <td><span class="indent" style="--depth: <%= n.depth %>"></span><% if (n.depth) { %><span class="branch">└</span><% } %>
       <a href="/admin/locations/<%= n.id %>"><b><%= n.name %></b></a>
       <% if (!n.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td class="small"><% if (n.effective.badge.value) { %><%- include('partials/badge', { b: n.effective.badge.value, text: n.name }) %><% if (n.effective.badge.source === 'inherited') { %> <span class="muted">geerbt</span><% } %><% } else { %><span class="muted">–</span><% } %></td>
     <td><span class="pill gallery"><%= n.type_label %></span></td>
     <td class="small">
       <% if (n.is_online) { %><span class="muted">online</span>

@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Kategorien</h1>
+  <% if (target) { %><a class="btn" href="/admin/categories/<%= target.type %>/new">+ Neue Kategorie</a><% } %>
+</div>
+<p class="muted">Kategorien mit Farbe. Ein Eintrag kann mehrere haben; die Reihenfolge hier bestimmt, welche Farbe vorne steht. In der API filterbar über das Kürzel.</p>
+<% if (!target) { %>
+<p class="panel muted">Kein aktives Modul bietet Kategorien an.</p>
+<% } else { %>
+<% if (targets.length > 1) { %>
+<nav class="chips" aria-label="Entität">
+  <% targets.forEach((t) => { %><a class="chip" href="/admin/categories/<%= t.type %>"<%= t.type === target.type ? ' aria-current="true"' : '' %>><%= t.label %></a><% }) %>
+</nav>
+<% } %>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (!categories.length) { %>
+<p class="panel muted">Noch keine Kategorien angelegt.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Reihenfolge</th><th>Kategorie</th><th>Kürzel (Filter)</th><th>Verwendet</th></tr></thead>
+  <tbody>
+  <% categories.forEach((c) => { %>
+  <tr<%= c.is_active ? '' : ' class="inactive"' %>>
+    <td><%= c.sort_order %></td>
+    <td><a href="/admin/categories/<%= target.type %>/<%= c.id %>"><%- include('partials/badge', { b: c.badge, text: c.label }) %></a>
+      <% if (!c.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %>
+      <% if (c.badge && !c.badge.readable) { %> <span class="small contrast-warn">schwer lesbar</span><% } %></td>
+    <td><code><%= c.slug %></code></td>
+    <td><%= c.usage_count %> <%= c.usage_count === 1 ? target.singular : target.label %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% if (target.children) { %><p class="small muted"><%= target.children.label %> übernehmen die Kategorien ihrer <%= target.singular %>.</p><% } %>
+<% } %>
+<% } %>
+<%- include('partials/foot') %>

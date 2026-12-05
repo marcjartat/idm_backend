@@ -94,6 +94,19 @@ figcaption{font-size:.85rem;color:var(--muted);margin-top:.3rem}
 .field .check input{width:auto;margin:0}
 tr.inactive td{color:var(--muted)}
 code{font:.85rem ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:.05rem .35rem}
+/* Badges (Farbe aus Orten, Kategorien) */
+.badge{display:inline-block;padding:.1rem .6rem;border-radius:999px;font-size:.8rem;font-weight:600;white-space:nowrap;line-height:1.5}
+.badge.plain{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.badges{display:flex;gap:.3rem;flex-wrap:wrap}
+.colorrow{display:flex;gap:1.2rem;flex-wrap:wrap;align-items:center;margin:.3rem 0}
+.colorrow[hidden],.colorpick input[hidden]{display:none}
+.colorpick{display:flex;gap:.4rem;align-items:center;font-size:.9rem}
+.colorpick input[type=color]{width:2.6rem;height:2rem;padding:0 .15rem;border:1px solid var(--line);border-radius:6px;background:var(--paper);cursor:pointer}
+.colorpreview{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.9rem;margin-top:.3rem}
+.contrast-warn{color:var(--warn)}
+.catpick{display:flex;gap:.4rem 1.2rem;flex-wrap:wrap}.catpick .check{margin:0}
+.contrast-warn[hidden]{display:none}
+
 /* Baum (Orte) */
 .tree .indent{display:inline-block;width:calc(var(--depth) * 1.4rem)}
 .tree .branch{color:var(--muted);margin-right:.3rem}

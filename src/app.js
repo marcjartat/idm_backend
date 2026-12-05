@@ -9,7 +9,8 @@ const modules = [
   require('./modules/files'),
   require('./modules/locations'),
   require('./modules/events'),
-  require('./modules/custom-fields'), // optional, nach den Modulen, die es als Ziel nutzen
+  require('./modules/categories'), // optional, nach den Modulen, die es als Ziel nutzen
+  require('./modules/custom-fields'), // optional, ebenso
   require('./modules/system'),
 ];
 for (const m of modules) registry.define(m);
@@ -19,7 +20,10 @@ const app = express();
 app.set('view engine', 'ejs');
 app.set('views', [path.join(__dirname, 'views'), ...modules.map((m) => m.viewsDir).filter(Boolean)]);
 app.disable('x-powered-by');
-Object.assign(app.locals, format, { toPlainText: require('./lib/richtext').toPlainText });
+Object.assign(app.locals, format, {
+  toPlainText: require('./lib/richtext').toPlainText,
+  badgeStyle: require('./lib/color').badgeStyle,
+});
 // Menüpunkte tragen die Module selbst ein: { href, label, order, module? }.
 // Mit module verschwindet der Punkt, wenn das Modul ausgeschaltet ist.
 app.locals.nav = [];
