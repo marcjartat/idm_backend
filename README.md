@@ -45,6 +45,7 @@ src/
     bookings/    Buchungsart je Veranstaltung/Termin, Buchungen und Anfragen (optional)
     requirements/ Voraussetzungen je Veranstaltung und Nachweise je teilnehmender Person (optional)
     messages/    E-Mails nach Vorlagen, PDF der Buchung, Versandprotokoll (optional, standardmäßig an)
+    invoices/    Rechnungen und Storno-Rechnungen als PDF, Mail, CSV-Export (optional, standardmäßig an)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -144,3 +145,16 @@ Modul `messages` (optional, standardmäßig an, braucht `bookings`). Menü *Nach
 - **Erinnerung** an fehlende Nachweise einmal je Nachweis, n Tage vor der Frist (Einstellung; stündlich geprüft).
 - Konfiguration: `PUBLIC_URL` (Links in Mails und PDF), `MAIL_TRANSPORT` (`file` = nur nach `MAIL_DIR` schreiben, nichts geht hinaus; `smtp` = verschicken), `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`.
 - Hinweis: `nodemailer` 6 ist die letzte Version für Node 16 und hat bekannte Schwachstellen beim Zerlegen von Adressen. Darum nur einzelne, streng geprüfte Adressen (auch schon im Buchungsformular) und kein Datei- oder URL-Zugriff. Mit dem Wechsel auf Node 24 auf die aktuelle Version gehen.
+
+## Rechnungen
+
+Modul `invoices` (optional, standardmäßig an, braucht `bookings` und `messages`). Menü *Rechnungen*.
+
+- **Entsteht** mit der Bestätigung: direkte Buchung sofort, Anfrage oder Warteliste beim Bestätigen in der Verwaltung (Ereignisse `booking.created`, `booking.confirmed`). Nur bei Preis über 0 und ohne offene Preise. In der Buchung auch von Hand („Rechnung erstellen“).
+- **Pflichtangaben:** Name und Absenderzeilen aus *Nachrichten → Absender und Layout*, UID-Nummer und IBAN aus *Rechnungen → Einstellungen*. Fehlt etwas, entsteht keine Rechnung (Hinweis in Liste und Buchung, Eintrag im Log).
+- **Unveränderlich:** Empfänger, Absender, Bankverbindung und Positionen stehen als Abschrift in `invoices` und `invoice_items`; das PDF wird beim Ausstellen erzeugt und als private Datei gespeichert. Nummern lückenlos je Jahr (`INVOICE_NUMBER_PREFIX`, z. B. R-2026-00001), eigener Nummernkreis, gezogen in der Transaktion.
+- **Storno:** Wird eine Buchung storniert, entsteht zu jeder gültigen Rechnung eine Storno-Rechnung (negative Beträge, Verweis aufs Original). Beim Stornieren lässt sich eine Stornogebühr (brutto, mit USt.-Satz) eintragen, dafür entsteht eine eigene Rechnung und die Zahlung der Buchung steht wieder auf „offen“. Alles in der Transaktion der Stornierung (Erweiterung `onCancel` der Buchungen). Eine Rechnung lässt sich auch allein stornieren (Korrektur) und neu erstellen.
+- **Versand** als eigene Mail mit der Rechnung als Anhang: Vorlagen „Rechnung“ und „Storno-Rechnung“ im Modul `messages` (Platzhalter `{{rechnungsnummer}}`, `{{rechnungsbetrag}}`, `{{faellig_am}}`, `{{zahlungsinfo}}`). Richtet sich nach „Person per E-Mail benachrichtigen“; „Senden“ in der Buchung schickt eine Rechnung (nochmals).
+- **Buchende** sehen ihre Rechnungen auf der Seite der Buchung (`/buchung/:token/rechnung/:id`).
+- **Export:** *Rechnungen → CSV für die Buchhaltung*, Zeitraum nach Rechnungsdatum, eine Zeile je Rechnung und Steuersatz (Semikolon, Dezimalkomma, UTF-8 für Excel).
+- Bezahlt wird weiter an der Buchung („Als bezahlt markieren“); Mahnungen, Zahlungsanbieter und Anbindungen an BMD, DATEV oder SAP kommen später.

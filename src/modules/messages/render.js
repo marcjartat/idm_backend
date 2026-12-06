@@ -38,7 +38,11 @@ async function bookingData(bookingId) {
 
 const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };
 
-/** Werte der Platzhalter. extra: { nachweis, person, grund } */
+// Werte, die der Auslöser mitbringt (nicht aus der Buchung): Text bzw. HTML-Blöcke
+const EXTRA_TEXT = ['nachweis', 'person', 'grund', 'rechnungsnummer', 'rechnungsbetrag', 'faellig_am'];
+const EXTRA_HTML = ['zahlungsinfo'];
+
+/** Werte der Platzhalter. extra: { nachweis, person, grund, rechnungsnummer, …, html: { zahlungsinfo } } */
 function values(data, settings, extra = {}) {
   const b = data.booking;
   const participantName = (id) => {
@@ -55,7 +59,7 @@ function values(data, settings, extra = {}) {
       ort: data.locations.join(', '), anzahl: String(b.quantity),
       summe: b.total_cents == null ? 'Preis offen' : money(b.total_cents),
       absender: settings.sender_name || '',
-      nachweis: extra.nachweis || '', person: extra.person || '', grund: extra.grund || '',
+      ...Object.fromEntries(EXTRA_TEXT.map((k) => [k, extra[k] || ''])),
     },
     html: {
       zeiten: data.sessions.length
@@ -70,6 +74,7 @@ function values(data, settings, extra = {}) {
       nachweise: openProofs.length
         ? `<ul>${openProofs.map((p) => `<li>${escapeHtml(p.label)} – ${escapeHtml(participantName(p.participant_id))}${p.due_date ? ', bis ' + escapeHtml(time.formatDate(p.due_date)) : ''}${p.status === 'rejected' ? ' (abgelehnt)' : ''}</li>`).join('')}</ul>`
         : '',
+      ...Object.fromEntries(EXTRA_HTML.map((k) => [k, (extra.html && extra.html[k]) || ''])),
     },
   };
 }

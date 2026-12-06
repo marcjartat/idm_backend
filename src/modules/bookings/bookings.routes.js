@@ -117,7 +117,7 @@ const admin = express.Router();
 const NOTICES = {
   proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
   payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.',
-  message: 'Nachricht eingereiht.', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
+  message: 'Nachricht eingereiht.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
 };
 
 /** „Person benachrichtigen“: nur wenn das Kästchen im Formular stand und abgehakt wurde, nicht benachrichtigen */
@@ -144,6 +144,7 @@ async function renderDetail(req, res, { errors = {}, status = 200, id = req.para
     title: `${b.kind === 'request' ? 'Anfrage' : 'Buchung'} ${b.number}`,
     ...d, errors,
     sections: await service.extensions.adminSections(b, d.participants),
+    cancelSections: ['pending', 'confirmed'].includes(b.status) ? await service.extensions.cancelSections(b) : [],
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     notice: NOTICES[req.query.notice] || null,
   });
@@ -163,7 +164,7 @@ const action = (fn, notice) => asyncHandler(async (req, res) => {
 
 admin.post('/:id/confirm', action((req) => service.confirm(req.params.id, { allowOverbooking: req.body.overbook === '1', notify: notifyOf(req) }, req.user), 'confirmed'));
 admin.post('/:id/decline', action((req) => service.decline(req.params.id, req.user, { notify: notifyOf(req) }), 'declined'));
-admin.post('/:id/cancel', action((req) => service.cancel(req.params.id, req.user, { notify: notifyOf(req) }), 'cancelled'));
+admin.post('/:id/cancel', action((req) => service.cancel(req.params.id, req.user, { notify: notifyOf(req), body: req.body }), 'cancelled'));
 admin.post('/:id/payment', action((req) => service.setPayment(req.params.id, String(req.body.payment_status || ''), req.user), 'payment'));
 admin.post('/:id/note', action((req) => service.saveNote(req.params.id, req.body.internal_note, req.user), 'note'));
 

@@ -16,6 +16,7 @@ const modules = [
   require('./modules/bookings'), // optional, erweitert Veranstaltungen und Termine, nutzt pricing
   require('./modules/requirements'), // optional, erweitert Veranstaltungen und Buchungen
   require('./modules/messages'), // optional, Nachrichten und PDF zu Buchungen
+  require('./modules/invoices'), // optional, Rechnungen zu Buchungen (braucht messages)
   require('./modules/system'),
 ];
 for (const m of modules) registry.define(m);

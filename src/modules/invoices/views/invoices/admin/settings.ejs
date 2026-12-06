@@ -1,0 +1,31 @@
+<%- include('partials/head') %>
+<% const f = form; %>
+<p class="crumb"><a href="/admin/invoices">‹ Rechnungen</a></p>
+<div class="pagehead"><h1>Einstellungen für Rechnungen</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<% if (missing.length) { %><p class="notice warn">Für gültige Rechnungen fehlen noch: <%= missing.join(', ') %>.</p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="/admin/invoices/settings">
+    <h2>Absender</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'vat_id', label: 'UID-Nummer', value: f.vat_id, error: errors.vat_id, placeholder: 'z. B. ATU12345678', hint: 'Pflichtangabe auf Rechnungen.' }) %>
+    </div>
+    <h2>Zahlung</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'iban', label: 'IBAN', value: f.iban, error: errors.iban }) %>
+      <%- include('partials/field', { name: 'bic', label: 'BIC', value: f.bic, error: errors.bic }) %>
+      <%- include('partials/field', { name: 'bank_name', label: 'Bank', value: f.bank_name, error: errors.bank_name }) %>
+      <%- include('partials/field', { name: 'due_days', label: 'Zahlungsziel in Tagen', type: 'number', value: f.due_days, error: errors.due_days, hint: '0 = zahlbar sofort nach Erhalt.' }) %>
+      <%- include('partials/field', { name: 'note', label: 'Zusatztext auf der Rechnung', type: 'textarea', rows: 3, value: f.note, error: errors.note, wide: true, placeholder: 'z. B. Hinweis auf die Teilnahmebedingungen' }) %>
+    </div>
+    <div class="actions"><button class="btn" type="submit">Speichern</button></div>
+  </form>
+  <aside class="panel side">
+    <h2>Gut zu wissen</h2>
+    <p class="small">Name, Anschrift, Logo und Fußzeile kommen aus <a href="/admin/messages/settings">Nachrichten → Absender und Layout</a>.</p>
+    <p class="small">Eine ausgestellte Rechnung ändert sich nicht mehr, auch wenn Sie hier etwas ändern. Korrigiert wird über eine Storno-Rechnung.</p>
+    <p class="small">Den Text der Mail mit der Rechnung ändern Sie unter <a href="/admin/messages">Nachrichten</a> (Vorlagen „Rechnung“ und „Storno-Rechnung“).</p>
+  </aside>
+</div>
+<%- include('partials/foot') %>

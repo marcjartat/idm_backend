@@ -1,0 +1,9 @@
+<%# Felder im Formular „Stornieren“ der Buchung. ext: { numbers, total, rates, defaultRate } %>
+<div class="stack small">
+  <span>Die Rechnung <%= ext.numbers.join(', ') %> wird storniert (Storno-Rechnung).</span>
+  <label class="field"><span class="lbl">Stornogebühr (brutto, optional)</span>
+    <input name="cancel_fee" inputmode="decimal" placeholder="z. B. 50,00" size="10"></label>
+  <label class="field"><span class="lbl">USt.-Satz der Gebühr</span>
+    <select name="cancel_fee_rate"><% ext.rates.forEach((r) => { %><option value="<%= r %>"<%= r === ext.defaultRate ? ' selected' : '' %>><%= String(r).replace('.', ',') %> %</option><% }) %></select></label>
+  <small class="hint">Höchstens <%= formatMoneyBooking(ext.total) %>. Für die Gebühr entsteht eine eigene Rechnung.</small>
+</div>

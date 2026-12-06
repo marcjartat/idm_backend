@@ -121,9 +121,10 @@ async function saveSettings(body, upload, user) {
 /**
  * Nachricht nach Vorlage in die Warteschlange stellen. Nichts passiert, wenn das Modul aus ist,
  * die Vorlage abgeschaltet ist oder es keinen Empfänger gibt. → id des Eintrags oder null
- * opts: { extra: { nachweis, person, grund }, userId, force: auch abgeschaltete Vorlage }
+ * opts: { extra: Werte für Platzhalter (siehe render.values), userId, force: auch abgeschaltete Vorlage,
+ *         invoiceIds: Rechnungen als Anhang (Vorlagen mit pdf: 'invoice') }
  */
-async function queueForBooking(key, bookingId, { extra = {}, userId = null, force = false } = {}) {
+async function queueForBooking(key, bookingId, { extra = {}, userId = null, force = false, invoiceIds = [] } = {}) {
   if (!isEnabled()) return null;
   const def = byKey[key];
   if (!def || (def.requires && !modules.isEnabled(def.requires))) return null;
@@ -135,12 +136,16 @@ async function queueForBooking(key, bookingId, { extra = {}, userId = null, forc
   const to = def.recipient === 'staff' ? settings.staff_email : data.booking.email;
   if (!to) return null;
   const m = render.renderTemplate(tpl, data, settings, extra);
-  const attach = tpl.attach_pdf && def.recipient === 'booker' && data.booking.status !== 'declined';
+  let attachments = [];
+  if (tpl.attach_pdf && def.recipient === 'booker') {
+    if (def.pdf === 'invoice') attachments = invoiceIds.map((id) => ({ type: 'invoice_pdf', invoice_id: id }));
+    else if (data.booking.status !== 'declined') attachments = [{ type: 'booking_pdf', booking_id: bookingId }];
+  }
   return outbox.enqueue({
     channel: 'email', label: key, refType: 'booking', refId: bookingId, userId,
     payload: {
       to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo: settings.reply_to || null,
-      attachments: attach ? [{ type: 'booking_pdf', booking_id: bookingId }] : [],
+      attachments,
     },
   });
 }
@@ -158,6 +163,11 @@ async function deliverEmail(p) {
   for (const a of p.attachments || []) {
     if (a.type === 'booking_pdf') {
       const f = await bookingPdf(a.booking_id);
+      attachments.push({ filename: f.filename, content: f.content, contentType: 'application/pdf' });
+    } else if (a.type === 'invoice_pdf') {
+      // Gespeichertes PDF der Rechnung (Modul invoices); fehlt es, ist das ein dauerhafter Fehler
+      const f = await require('../invoices/invoices.service').pdfFile(a.invoice_id).catch(() => null);
+      if (!f) throw Object.assign(new Error('Rechnung für den Anhang nicht gefunden.'), { permanent: true });
       attachments.push({ filename: f.filename, content: f.content, contentType: 'application/pdf' });
     }
   }
@@ -202,7 +212,11 @@ const SAMPLE = {
   proofs: [{ label: 'Kälteschein Kategorie A', participant_id: 'p2', due_date: '2027-03-02', status: 'open' }],
   url: '(Link zur Buchung)',
 };
-const SAMPLE_EXTRA = { nachweis: 'Kälteschein Kategorie A', person: 'Max Beispiel', grund: 'Die Datei ist nicht lesbar.' };
+const SAMPLE_EXTRA = {
+  nachweis: 'Kälteschein Kategorie A', person: 'Max Beispiel', grund: 'Die Datei ist nicht lesbar.',
+  rechnungsnummer: 'R-2026-00042', rechnungsbetrag: '€ 480,00', faellig_am: '20.12.2026',
+  html: { zahlungsinfo: '<p>Bitte überweisen Sie <b>€ 480,00</b> bis <b>20.12.2026</b> auf das Konto IBAN AT00 0000 0000 0000 0000 (BIC XXXXATWW), Zahlungsreferenz <b>R-2026-00042</b>.</p>' },
+};
 
 /** Vorschau einer Vorlage (optional mit ungespeicherten Formularwerten) → { subject, html, source } */
 async function preview(key, form = null) {
@@ -214,6 +228,12 @@ async function preview(key, form = null) {
   const m = render.renderTemplate(t, data, settings, SAMPLE_EXTRA);
   return { subject: m.subject, html: m.html, source: latest ? `mit der letzten Buchung ${data.booking.number}` : 'mit Beispieldaten' };
 }
+
+/** Vorlagen, die sich in der Buchung von Hand senden lassen (ohne die, die einen Anlass brauchen) */
+const manualKeys = (key) => {
+  const def = byKey[key];
+  return !!def && def.recipient === 'booker' && key !== 'proof_rejected' && def.pdf !== 'invoice';
+};
 
 /* ---------- Auslöser ---------- */
 
@@ -262,5 +282,5 @@ async function remindProofs() {
 module.exports = {
   isEnabled, listTemplates, getTemplate, toForm, readTemplate, saveTemplate, resetTemplate,
   getSettings, settingsToForm, saveSettings, queueForBooking, bookingPdf, deliverEmail, sendTest, preview,
-  handlers, remindProofs, placeholdersFor,
+  handlers, remindProofs, placeholdersFor, manualKeys,
 };

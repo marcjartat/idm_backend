@@ -2,6 +2,7 @@
 // Nachricht verschickt wird; „Zurücksetzen“ stellt den Text hier wieder her.
 //
 // recipient: booker = buchende Person, staff = Adresse fürs Team (Einstellungen)
+// pdf: 'invoice' = als Anhang die Rechnung(en) statt der Buchungsbestätigung; nur über das Modul invoices
 // when: wann die Nachricht ausgelöst wird (Anzeige in der Verwaltung)
 
 const TEMPLATES = [
@@ -88,6 +89,24 @@ const TEMPLATES = [
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
+    key: 'invoice', label: 'Rechnung', recipient: 'booker', attachPdf: true, pdf: 'invoice', requires: 'invoices',
+    when: 'Eine Rechnung wurde erstellt (bei der Bestätigung oder von Hand). PDF anhängen = die Rechnung.',
+    subject: 'Rechnung {{rechnungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>anbei erhalten Sie die Rechnung {{rechnungsnummer}} zu Ihrer Buchung {{buchungsnummer}} für <b>{{veranstaltung}}</b> am {{termin}}.</p>
+<p>{{zahlungsinfo}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'invoice_cancellation', label: 'Storno-Rechnung', recipient: 'booker', attachPdf: true, pdf: 'invoice', requires: 'invoices',
+    when: 'Eine Rechnung wurde storniert, z. B. weil die Buchung storniert wurde. Im Anhang auch die Rechnung über eine Stornogebühr.',
+    subject: 'Storno-Rechnung {{rechnungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>anbei erhalten Sie die Storno-Rechnung {{rechnungsnummer}} zu Ihrer Buchung {{buchungsnummer}} für <b>{{veranstaltung}}</b>.</p>
+<p>{{zahlungsinfo}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
     key: 'staff_new_booking', label: 'Hinweis ans Team: neue Buchung', recipient: 'staff', attachPdf: false,
     when: 'Jede neue Buchung oder Anfrage, an die Team-Adresse aus den Einstellungen.',
     subject: '{{status}}: {{buchungsnummer}} – {{veranstaltung}}',
@@ -120,6 +139,10 @@ const PLACEHOLDERS = [
   { key: 'nachweis', label: 'Bezeichnung des Nachweises', only: ['proof_rejected'] },
   { key: 'person', label: 'Person, zu der der Nachweis gehört', only: ['proof_rejected'] },
   { key: 'grund', label: 'Begründung der Ablehnung', only: ['proof_rejected'] },
+  { key: 'rechnungsnummer', label: 'Nummer der Rechnung bzw. Storno-Rechnung', only: ['invoice', 'invoice_cancellation'] },
+  { key: 'rechnungsbetrag', label: 'Betrag der Rechnung', only: ['invoice', 'invoice_cancellation'] },
+  { key: 'faellig_am', label: 'Zahlbar bis (Datum)', only: ['invoice'] },
+  { key: 'zahlungsinfo', label: 'Bitte um Überweisung mit Betrag, Frist, Bankverbindung und Zahlungsreferenz (leer, wenn nichts zu zahlen ist)', block: true, only: ['invoice', 'invoice_cancellation'] },
   { key: 'link_verwaltung', label: 'Link zur Buchung in der Verwaltung', block: true, only: ['staff_new_booking'] },
   { key: 'absender', label: 'Name des Absenders (Einstellungen)' },
 ];

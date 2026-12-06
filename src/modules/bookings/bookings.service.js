@@ -380,12 +380,16 @@ async function decline(id, user, { notify = true } = {}) {
   await events.emit('booking.declined', { id, notify, userId: user.id });
 }
 
-async function cancel(id, user, { notify = true } = {}) {
+/** opts.body: Formular (Felder der Erweiterungen, z. B. Stornogebühr) */
+async function cancel(id, user, { notify = true, body = {} } = {}) {
   const b = await getOr404(id);
   if (['declined', 'cancelled'].includes(b.status)) throw new ValidationError({ action: 'Die Buchung ist bereits beendet.' });
   const v = { status: 'cancelled', cancelled_at: new Date() };
   if (b.payment_status === 'open') v.payment_status = 'none';
-  await withTransaction((conn) => repo.update(conn, id, v, user.id));
+  await withTransaction(async (conn) => {
+    await repo.update(conn, id, v, user.id);
+    await extensions.onCancel(conn, { ...b, ...v }, body || {}, user);
+  });
   await events.emit('booking.cancelled', { id, notify, userId: user.id });
 }
 

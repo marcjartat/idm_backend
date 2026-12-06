@@ -36,7 +36,7 @@ module.exports = {
         return {
           bookingId: booking.id,
           entries: await outbox.list({ refType: 'booking', refId: booking.id, limit: 50 }),
-          templates: (await service.listTemplates()).filter((t) => t.recipient === 'booker' && t.key !== 'proof_rejected'),
+          templates: (await service.listTemplates()).filter((t) => service.manualKeys(t.key)),
           statuses: outbox.STATUSES,
         };
       },

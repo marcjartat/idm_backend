@@ -12,6 +12,8 @@
 //   adminView                  EJS-Partial: { ext, booking }
 //   publicData(booking, participants) → Daten für publicView (Seite der Buchenden, z. B. Nachweise nachreichen)
 //   publicView                 EJS-Partial: { ext, booking, token }
+//   cancelData(booking)        → Daten für cancelView oder null; cancelView: Felder im Formular „Stornieren“ { ext, booking }
+//   onCancel(conn, booking, body, user)  in der Transaktion der Stornierung (darf mit ValidationError abbrechen)
 const list = [];
 const active = () => list.filter((e) => !e.isEnabled || e.isEnabled());
 
@@ -70,4 +72,19 @@ async function publicSections(booking, participants) {
   return out;
 }
 
-module.exports = { extend, formSections, read, save, adminSections, publicSections };
+/** [{ name, view, data }] für das Formular „Stornieren“ in der Verwaltung */
+async function cancelSections(booking) {
+  const out = [];
+  for (const ext of active()) {
+    if (!ext.cancelView || !ext.cancelData) continue;
+    const data = await ext.cancelData(booking);
+    if (data) out.push({ name: ext.name, view: ext.cancelView, data });
+  }
+  return out;
+}
+
+async function onCancel(conn, booking, body, user) {
+  for (const ext of active()) if (ext.onCancel) await ext.onCancel(conn, booking, body, user);
+}
+
+module.exports = { extend, formSections, read, save, adminSections, publicSections, cancelSections, onCancel };

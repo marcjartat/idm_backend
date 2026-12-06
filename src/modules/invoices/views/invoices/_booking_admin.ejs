@@ -1,0 +1,36 @@
+<%# Abschnitt Rechnungen auf der Detailseite einer Buchung. ext: { bookingId, invoices, canCreate, problem, mail } %>
+<h2 id="rechnungen">Rechnungen</h2>
+<% const sendBox = ext.mail ? '<label class="check small"><input type="checkbox" name="send" value="1" checked> per E-Mail senden</label>' : ''; %>
+<% if (ext.invoices.length) { %>
+<div class="scroll">
+<table class="table small">
+  <tbody>
+  <% ext.invoices.forEach((i) => { %>
+  <tr>
+    <td><a href="/admin/invoices/<%= i.id %>/pdf" target="_blank" rel="noopener"><b><%= i.number %></b></a><div class="muted"><%= formatDate(i.invoice_date) %></div></td>
+    <td><%= i.kind === 'cancellation' ? 'Storno-Rechnung zu ' + i.cancels_number : i.purpose === 'fee' ? 'Stornogebühr' : 'Rechnung' %>
+      <% if (i.cancelled_by_id) { %><div><span class="pill warn">storniert</span> <span class="muted">durch <%= i.cancelled_by_number %></span></div><% } %>
+      <div class="muted"><%= i.mailed_at ? 'per E-Mail gesendet' : 'nicht per E-Mail gesendet' %></div></td>
+    <td class="num"><%= formatMoneyBooking(i.gross_cents) %></td>
+    <td>
+      <% if (ext.mail) { %><form method="post" action="/admin/invoices/<%= i.id %>/send" onsubmit="return confirm('Diese Rechnung per E-Mail senden?')"><button class="btn ghost sm">Senden</button></form><% } %>
+      <% if (i.kind === 'invoice' && !i.cancelled_by_id) { %>
+      <form method="post" action="/admin/invoices/<%= i.id %>/cancel" class="stack" onsubmit="return confirm('Rechnung <%= i.number %> stornieren? Es entsteht eine Storno-Rechnung. Die Buchung bleibt bestehen.')">
+        <button class="btn ghost sm danger">Stornieren</button><%- sendBox %>
+      </form>
+      <% } %>
+    </td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } else { %><p class="small muted">Noch keine Rechnung.</p><% } %>
+<% if (ext.canCreate) { %>
+  <% if (ext.problem) { %><p class="small muted"><%= ext.problem %></p>
+  <% } else { %>
+  <form method="post" action="/admin/invoices/bookings/<%= ext.bookingId %>/create" class="inline-form small">
+    <button class="btn ghost sm">Rechnung erstellen</button><%- sendBox %>
+  </form>
+  <% } %>
+<% } %>

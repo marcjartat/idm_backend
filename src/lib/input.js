@@ -1,7 +1,7 @@
-/** Getrimmter Text oder null, wenn leer. */
+/** Getrimmter Text oder null, wenn leer. Zeilenumbrüche einheitlich als \n (Browser senden \r\n). */
 function text(value) {
   if (value == null) return null;
-  const s = String(value).trim();
+  const s = String(value).replace(/\r\n?/g, '\n').trim();
   return s === '' ? null : s;
 }
 

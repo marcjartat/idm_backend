@@ -45,7 +45,7 @@
       <form method="post" action="/admin/bookings/<%= b.id %>/decline" class="stack" onsubmit="return confirm('Diese Anfrage ablehnen?')"><button class="btn ghost danger">Ablehnen</button><%- notifyBox %></form>
       <% } %>
       <% if (['pending', 'confirmed'].includes(b.status)) { %>
-      <form method="post" action="/admin/bookings/<%= b.id %>/cancel" class="stack" onsubmit="return confirm('Diese Buchung stornieren? Die Plätze werden frei.')"><button class="btn ghost danger">Stornieren</button><%- notifyBox %></form>
+      <form method="post" action="/admin/bookings/<%= b.id %>/cancel" class="stack" onsubmit="return confirm('Diese Buchung stornieren? Die Plätze werden frei.')"><% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b }) %><% }) %><button class="btn ghost danger">Stornieren</button><%- notifyBox %></form>
       <% } %>
     </div>
     <h2>Zahlung</h2>

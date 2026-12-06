@@ -139,8 +139,7 @@ admin.get('/bookings/:id/pdf', asyncHandler(async (req, res) => {
 /** Nachricht zu einer Buchung von Hand senden (Vorlage wählen) */
 admin.post('/bookings/:id/send', asyncHandler(async (req, res) => {
   const key = String(req.body.template || '');
-  const def = byKey[key];
-  if (!def || def.recipient !== 'booker' || key === 'proof_rejected') throw new HttpError(400, 'Unbekannte Vorlage');
+  if (!service.manualKeys(key)) throw new HttpError(400, 'Unbekannte Vorlage');
   await service.queueForBooking(key, req.params.id, { userId: req.user.id, force: true });
   res.redirect(`/admin/bookings/${req.params.id}?notice=message#nachrichten`);
 }));

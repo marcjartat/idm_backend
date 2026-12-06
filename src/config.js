@@ -31,6 +31,10 @@ module.exports = {
     // Länder oben in der Auswahl, durch Komma getrennt
     topCountries: (process.env.BOOKING_TOP_COUNTRIES || 'AT,DE,CH,IT,LI').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
   },
+  // Rechnungen (Modul invoices): Präfix der Rechnungsnummer, z. B. R-2026-00001
+  invoice: {
+    numberPrefix: process.env.INVOICE_NUMBER_PREFIX || 'R',
+  },
   // Öffentliche Adresse der App, für Links in E-Mails und PDF (ohne / am Ende)
   publicUrl: (process.env.PUBLIC_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/+$/, ''),
   // E-Mail-Versand: file = nur in einen Ordner schreiben (Entwicklung), smtp = wirklich verschicken
