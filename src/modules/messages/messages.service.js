@@ -240,11 +240,12 @@ const manualKeys = (key) => {
 const CREATED = { confirmed: 'booking_confirmed', requested: 'request_received', waitlisted: 'waitlisted' };
 
 const handlers = {
-  async 'booking.created'({ id, status }) {
+  async 'booking.created'({ id, status, source, notify, userId }) {
     // Wartet auf die Online-Zahlung: Mails erst, wenn bezahlt ist (booking.confirmed mit via: 'payment')
     if (status === 'pending') return;
-    if (CREATED[status]) await queueForBooking(CREATED[status], id);
-    await queueForBooking('staff_new_booking', id);
+    if (CREATED[status] && notify !== false) await queueForBooking(CREATED[status], id, userId ? { userId } : undefined);
+    // In der Verwaltung angelegt: das Team weiß es schon
+    if (source !== 'admin') await queueForBooking('staff_new_booking', id);
   },
   async 'booking.confirmed'({ id, from, notify, userId, via }) {
     const paidNow = via === 'payment' && ['pending', 'expired'].includes(from);

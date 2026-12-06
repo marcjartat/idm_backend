@@ -239,3 +239,6 @@ td.overdue{color:var(--bad);font-weight:600}
 .filterbar .fb-grow{flex:1 1 14rem}
 .filterbar .fb-actions{display:flex;gap:.5rem;flex-wrap:wrap}
 .filterbar .fb-actions .btn{padding:.45rem .9rem}
+/* Nur ansehen (public/js/access.js) */
+.ro-form input:disabled,.ro-form select:disabled,.ro-form textarea:disabled{background:var(--soft);color:var(--ink);opacity:1;cursor:default}
+.notice.ro-note{background:var(--infobg);color:var(--info)}

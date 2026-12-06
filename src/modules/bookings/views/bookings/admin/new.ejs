@@ -1,0 +1,18 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/bookings">‹ Buchungen</a></p>
+<div class="pagehead"><h1>Buchung anlegen</h1></div>
+<% const stLabel = { draft: 'Entwurf', published: 'veröffentlicht' }; %>
+<% if (!occurrences.length) { %>
+<p class="panel muted">Es gibt keine kommenden Termine.</p>
+<% } else { %>
+<form method="get" action="/admin/bookings/neu" class="panel filterbar">
+  <label class="fb-grow"><span class="lbl">Termin</span>
+    <select name="occurrence" required>
+      <option value="">– bitte wählen –</option>
+      <% occurrences.forEach((o) => { %><option value="<%= o.id %>"><%= o.event_title %> · <%= o.first_date ? formatDateRange(o.first_date, o.last_date) : 'ohne Datum' %><%= o.status !== 'published' ? ' (' + (stLabel[o.status] || o.status) + ')' : '' %></option><% }) %>
+    </select></label>
+  <div class="fb-actions"><button class="btn">Weiter</button></div>
+</form>
+<p class="small muted">Angelegt wird immer eine bestätigte Buchung, auch für Termine mit Anfrage, ohne öffentliche Buchung oder außerhalb der Anmeldefrist. Bezahlt wird auf Rechnung.</p>
+<% } %>
+<%- include('partials/foot') %>

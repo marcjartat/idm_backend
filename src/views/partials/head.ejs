@@ -11,8 +11,9 @@
 <% } %>
 <link rel="stylesheet" href="/static/css/app.css">
 <script src="/static/js/color.js" defer></script>
+<% if (locals.writePaths) { %><script src="/static/js/access.js" defer></script><% } %>
 </head>
-<body>
+<body<% if (locals.writePaths) { %> data-write="<%= JSON.stringify(writePaths) %>"<% } %>>
 <header class="top">
   <div class="wrap top-in">
     <% const me = locals.currentUser; %>

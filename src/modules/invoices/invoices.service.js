@@ -336,8 +336,8 @@ async function autoCreate(bookingId, { notify = true, userId = null } = {}) {
 }
 
 const handlers = {
-  async 'booking.created'({ id, status }) {
-    if (status === 'confirmed') await autoCreate(id);
+  async 'booking.created'({ id, status, notify, userId }) {
+    if (status === 'confirmed') await autoCreate(id, { notify, userId });
   },
   async 'booking.confirmed'({ id, notify, userId }) {
     await autoCreate(id, { notify, userId });

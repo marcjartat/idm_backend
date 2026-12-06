@@ -71,6 +71,9 @@ const loadSession = asyncHandler(async (req, res, next) => {
   }
   res.locals.can = (area, level) => access.can(req.user, area, level);
   res.locals.canPath = (path, method) => access.canPath(req.user, path, method);
+  // Für die Seite: wo diese Person ändern darf (Präfixe); null = Admin oder nicht angemeldet. public/js/access.js sperrt damit die übrigen Formulare.
+  res.locals.writePaths = req.user && !req.user.is_admin
+    ? [...access.list().filter((x) => access.can(req.user, x.key, 'write')).flatMap((x) => x.prefixes), '/admin/profil'] : null;
   next();
 });
 

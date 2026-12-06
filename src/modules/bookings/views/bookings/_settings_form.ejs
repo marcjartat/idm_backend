@@ -8,6 +8,7 @@
   <p class="small">Bisher: <b><%= s.taken %></b> Teilnehmende gebucht<%= s.requested ? ', ' + s.requested + ' angefragt' : '' %><%= s.waitlisted ? ', ' + s.waitlisted + ' auf der Warteliste' : '' %>
     <% if (s.total) { %> · <a href="/admin/bookings?occurrence=<%= ext.occurrenceId %>">Buchungen ansehen</a><% } %></p>
   <% } %>
+  <% if (ext.occurrenceId && (!locals.can || can('bookings', 'write'))) { %><p><a class="btn ghost sm" href="/admin/bookings/neu?occurrence=<%= ext.occurrenceId %>">+ Buchung anlegen</a></p><% } %>
   <p class="small muted">Von der Veranstaltung: <%= ext.inherited %></p>
   <label class="check"><input type="checkbox" name="booking_own" value="1" data-bk-own<%= ext.own ? ' checked' : '' %>> Eigene Buchungsart für diesen Termin</label>
 <% } %>

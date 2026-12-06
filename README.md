@@ -1,6 +1,6 @@
 # Veranstaltungs-Backend (Prototyp)
 
-Generisches Backend für Veranstaltungen mit Anmeldung. Dieser Prototyp enthält **Veranstaltungen** mit Bildern und **Terminen**, **Orte** sowie die optionalen Module **Kategorien**, **Referent:innen** und **Inhaltsfelder**. Preise, Buchungen und weitere Module folgen.
+Generisches Backend für Veranstaltungen mit Buchung, gedacht als eine Instanz je Kunde. Der Kern enthält **Veranstaltungen** mit Bildern und **Terminen**, **Orte** sowie **Anmeldung und Benutzer** mit Rechten je Bereich. Optionale Module, zur Laufzeit ein- und ausschaltbar: **Kategorien**, **Referent:innen**, **Inhaltsfelder**, **Preise**, **Buchungen und Anfragen**, **Voraussetzungen und Nachweise**, **Nachrichten** (E-Mail, PDF), **Rechnungen** und **Online-Zahlung** mit Stripe, PayPal, Mollie und Unzer.
 
 Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8.
 
@@ -70,6 +70,7 @@ Ausgeschaltet heißt: Routen antworten mit 404 (`modules.gate(name, router)`), M
 ### Anmeldung und Benutzer
 
 - **Rechte je Bereich:** Jede Person hat je Bereich *kein Zugriff*, *ansehen* oder *bearbeiten*; Admins dürfen alles, auch Benutzer:innen und Module verwalten. Module melden ihre Verwaltungsseiten mit `require('../../lib/access').registerArea({ key, label, prefixes, module, hint })` als Bereich an. Ansehen heißt GET, bearbeiten alles andere. `/admin`-Pfade ohne Bereich sind nur für Admins. Im Code: `access.can(req.user, bereich, 'read'|'write')`, in Vorlagen `can(…)` und `canPath(pfad)`.
+- **Nur ansehen:** Die Seite bekommt die Pfade mit, unter denen die Person ändern darf (`writePaths`). `public/js/access.js` sperrt alle anderen Formulare (Felder grau, Knöpfe weg, reine Aktionsformulare ganz weg) und blendet Links zum Anlegen aus (`…/new`, `…/neu`). Das gilt ohne Anpassung auch für neue Module. Geprüft wird immer auf dem Server.
 - **Abschnitte anderer Module** in der Buchung (Rechnungen, Online-Zahlungen, Nachweise) erscheinen nur mit Recht auf deren Bereich. Erstattung oder Stornogebühr beim Stornieren brauchen zusätzlich *bearbeiten* bei Online-Zahlungen bzw. Rechnungen. Test/Produktiv bei Zahlungsanbietern umschalten dürfen nur Admins.
 - **Passwörter** setzt jede Person selbst über einen Link per E-Mail: Einladung (7 Tage) oder „Passwort vergessen“ (60 Minuten), jeweils nur einmal gültig. Gespeichert wird nur ein scrypt-Hash; mindestens 10 Zeichen. Wer einen Link einlöst oder das Passwort ändert, wird auf anderen Geräten abgemeldet.
 - **Sperre:** Nach 5 Fehlversuchen ist das Konto 15 Minuten gesperrt (Admins können entsperren), dazu höchstens 20 Versuche je IP-Adresse in 15 Minuten. Die Fehlermeldung verrät nicht, ob es die Adresse gibt.
@@ -141,7 +142,8 @@ Modul `bookings` (optional). Erweitert Veranstaltungen und Termine; andere Modul
 - **Seiten:** Formular `/buchen/:terminId` (multipart, mit Falle für Bots), Seite der Buchenden `/buchung/:token` (geheimer Link, druckbar als Bestätigung), Verwaltung `/admin/bookings` mit Bestätigen, Ablehnen, Stornieren, Zahlung, interner Notiz. Termine mit Buchungen lassen sich nicht löschen (`deleteErrors` in den Erweiterungen).
 - **API:** Termine liefern `booking: { mode, state, seats_left, label, url, can_book }`. `GET /api/occurrences/:id/bookings/options` nennt die wählbaren Preise, `POST /api/occurrences/:id/bookings` legt eine Buchung an (JSON: `booker`, `participants`, `message`, `terms_accepted`).
 - Konfiguration: `BOOKING_TERMS_URL` (gesetzt = Zustimmung zu den Teilnahmebedingungen verpflichtend), `BOOKING_DEFAULT_COUNTRY`, `BOOKING_TOP_COUNTRIES` (Länder oben in der Auswahl, Vorgabe `AT,DE,CH,IT,LI`). Das Land ist eine Auswahl nach ISO 3166-1, Namen auf Deutsch aus `Intl`.
-- Noch nicht: Anlegen und Ändern von Buchungen in der Verwaltung. E-Mails, Rechnungen und Online-Zahlung sind eigene Module (siehe unten).
+- **In der Verwaltung anlegen** (`/admin/bookings/neu`, auch vom Termin aus): dasselbe Formular wie öffentlich, aber immer als bestätigte Buchung, auch bei Anfrage-Terminen, ohne öffentliche Buchung, außerhalb der Anmeldefrist oder für nicht veröffentlichte Termine (nicht für abgesagte). Nicht öffentliche Preise sind wählbar, bezahlt wird auf Rechnung, ohne Zustimmung zu den Bedingungen. Optionen: Überbuchung zulassen, Bestätigung (und Rechnung) per E-Mail schicken, interne Notiz. `source = admin`; die Mail ans Team entfällt.
+- Noch nicht: Ändern einer bestehenden Buchung (Personen, Preise). E-Mails, Rechnungen und Online-Zahlung sind eigene Module (siehe unten).
 
 ## Voraussetzungen
 

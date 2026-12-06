@@ -1,5 +1,5 @@
 <%- include('partials/head') %>
-<div class="pagehead"><h1>Buchungen</h1></div>
+<div class="pagehead"><h1>Buchungen</h1><% if (can('bookings', 'write')) { %><a class="btn" href="/admin/bookings/neu<%= query.occurrence ? '?occurrence=' + encodeURIComponent(query.occurrence) : '' %>">+ Buchung anlegen</a><% } %></div>
 <nav class="chips" aria-label="Status">
   <a class="chip" href="?<%= new URLSearchParams({ ...query, status: '' }).toString() %>" aria-current="<%= !status %>">Alle</a>
   <% Object.entries(statuses).forEach(([k, label]) => { %>

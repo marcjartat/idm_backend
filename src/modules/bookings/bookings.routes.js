@@ -124,7 +124,7 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
 const admin = express.Router();
 
 const NOTICES = {
-  proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
+  created: 'Buchung angelegt.', proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
   payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.', payment_checked: 'Status beim Zahlungsanbieter abgefragt.', refund: 'Erstattung eingereiht, sie wird beim Anbieter ausgeführt.',
   message: 'Nachricht eingereiht.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
 };
@@ -143,6 +143,40 @@ admin.get('/', asyncHandler(async (req, res) => {
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES,
     filterOccurrence: occurrenceId && bookings[0] ? bookings[0] : null,
   });
+}));
+
+/* Buchung in der Verwaltung anlegen: erst Termin wählen, dann dasselbe Formular wie öffentlich */
+
+admin.get('/neu', asyncHandler(async (req, res) => {
+  if (req.query.occurrence) return res.redirect(`/admin/bookings/neu/${encodeURIComponent(String(req.query.occurrence))}`);
+  const occurrences = (await require('../events/occurrences.repository').list({ when: 'upcoming' })).filter((o) => o.status !== 'cancelled');
+  res.render('bookings/admin/new', { title: 'Buchung anlegen', occurrences });
+}));
+
+async function renderAdminForm(req, res, ctx, { form, errors = {}, status = 200 }) {
+  res.status(status).render('bookings/public/form', {
+    title: `Buchung anlegen: ${ctx.occurrence.event_title}`, ctx, o: ctx.occurrence, form, errors, qtyField: service.qtyField,
+  });
+}
+
+admin.get('/neu/:occurrenceId', asyncHandler(async (req, res) => {
+  const ctx = await service.formContext(req.params.occurrenceId, { admin: true });
+  await renderAdminForm(req, res, ctx, { form: { ...service.emptyForm(ctx), notify: '1' } });
+}));
+
+admin.post('/neu/:occurrenceId', parseForm, asyncHandler(async (req, res) => {
+  try {
+    if (req.uploadError) throw new ValidationError({ booking: req.uploadError });
+    const r = await service.create(req.params.occurrenceId, req.body, {
+      source: 'admin', files: req.files || [], user: req.user,
+      allowOverbooking: req.body.overbook === '1', notify: req.body.notify === '1', note: String(req.body.internal_note || '').trim() || null,
+    });
+    res.redirect(303, `/admin/bookings/${r.id}?notice=created`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    const ctx = await service.formContext(req.params.occurrenceId, { admin: true });
+    await renderAdminForm(req, res, ctx, { form: service.echo(req.body), errors: err.errors, status: 422 });
+  }
 }));
 
 /** Detailseite; auch für Aktionen anderer Module (z. B. Nachweis prüfen) mit Fehlern. id: Buchung */

@@ -59,12 +59,12 @@ const money = (cents) => new Intl.NumberFormat('de-AT', { style: 'currency', cur
 /* ---------- Termin und Preise ---------- */
 
 /** Preise eines Termins für die Buchung (alle öffentlichen Einzelpreise, nicht zusammengefasst) */
-async function pricingFor(occurrenceId) {
+async function pricingFor(occurrenceId, { publicOnly = true } = {}) {
   if (!modules.isEnabled('pricing')) return { mode: null, options: [] };
   const pricing = modules.all().find((m) => m.name === 'pricing');
   const ext = pricing && pricing.extensionsFor('event');
   if (!ext) return { mode: null, options: [] };
-  const p = (await ext.childPricing([occurrenceId], { publicOnly: true, summarize: false }))[occurrenceId];
+  const p = (await ext.childPricing([occurrenceId], { publicOnly, summarize: false }))[occurrenceId];
   if (!p) return { mode: null, options: [] };
   const options = p.mode === 'prices' ? p.prices.map((x) => ({
     key: `${x.group.key}|${x.location ? x.location.id : ''}`,
@@ -77,28 +77,33 @@ async function pricingFor(occurrenceId) {
 /**
  * Alles, was das Buchungsformular eines Termins braucht. Wirft 404, wenn der Termin nicht
  * öffentlich ist oder nicht in dieser App gebucht wird.
+ * admin: Buchung durch die Verwaltung. Auch für Termine, die nicht öffentlich oder nicht (mehr) buchbar sind,
+ * immer als bestätigte Buchung, mit allen Preisen (auch nicht öffentlichen), ohne Online-Zahlung und Zustimmung.
  */
-async function formContext(occurrenceId) {
+async function formContext(occurrenceId, { admin = false } = {}) {
   const o = await occRepo.findById(occurrenceId);
-  if (!o || !['published', 'cancelled'].includes(o.status) || o.event_status !== 'published') throw new HttpError(404, 'Termin nicht gefunden');
+  if (!o) throw new HttpError(404, 'Termin nicht gefunden');
+  if (!admin && (!['published', 'cancelled'].includes(o.status) || o.event_status !== 'published')) throw new HttpError(404, 'Termin nicht gefunden');
   await occService.hydrate([o]);
   const s = (await settings.resolve([o.id]))[o.id];
-  if (!['direct', 'request'].includes(s.mode)) throw new HttpError(404, 'Dieser Termin wird hier nicht gebucht.');
+  if (!admin && !['direct', 'request'].includes(s.mode)) throw new HttpError(404, 'Dieser Termin wird hier nicht gebucht.');
   const counts = (await repo.seatCounts([o.id]))[o.id];
   const availability = settings.availability(o, counts);
-  const isRequest = s.mode === 'request';
+  const isRequest = !admin && s.mode === 'request';
   const quantity = s.participant_mode === 'quantity';
-  const open = isRequest ? !['cancelled', 'past', 'unpublished', 'closed', 'not_yet_open'].includes(availability.state) : availability.can_book;
-  const pricing = await pricingFor(o.id);
+  const open = admin ? o.status !== 'cancelled'
+    : isRequest ? !['cancelled', 'past', 'unpublished', 'closed', 'not_yet_open'].includes(availability.state) : availability.can_book;
+  const pricing = await pricingFor(o.id, { publicOnly: !admin });
   return {
-    occurrence: o, setting: s, isRequest, quantity, availability, open,
+    occurrence: o, setting: s, isRequest, quantity, availability, open, admin,
+    counts,
     pricing,
-    payment: availability.state === 'waitlist' ? null : paymentChoices(s, pricing),
+    payment: admin || availability.state === 'waitlist' ? null : paymentChoices(s, pricing),
     holdMinutes: (paymentHook && paymentHook.holdMinutes) || 30,
     // Nur Anzahl: keine Personen, also auch keine Abfragen je Person
     sections: quantity ? [] : await extensions.formSections(o),
     countries: countries.options(config.booking.topCountries),
-    termsUrl: config.booking.termsUrl,
+    termsUrl: admin ? null : config.booking.termsUrl,
     currency: config.currency,
     defaultCountry: config.booking.defaultCountry,
   };
@@ -294,10 +299,13 @@ const newToken = () => crypto.randomBytes(32).toString('base64url');
 
 /**
  * Buchung oder Anfrage anlegen. → { id, token, status }
- * opts: { source: 'public' | 'api', files: Uploads (multer) }
+ * opts: { source: 'public' | 'api' | 'admin', files: Uploads (multer) }
+ * Verwaltung (source admin): user, allowOverbooking, notify (Bestätigung an die Person), note (interne Notiz)
  */
-async function create(occurrenceId, body, { source = 'public', files = [] } = {}) {
-  const ctx = await formContext(occurrenceId);
+async function create(occurrenceId, body, { source = 'public', files = [], user = null, allowOverbooking = false, notify = true, note = null } = {}) {
+  const admin = source === 'admin';
+  const ctx = await formContext(occurrenceId, { admin });
+  if (!ctx.open && admin) throw new ValidationError({ booking: 'Der Termin ist abgesagt.' });
   if (!ctx.open) {
     const msg = ctx.availability.state === 'full' ? 'Der Termin ist leider ausgebucht.'
       : ctx.isRequest ? 'Für diesen Termin sind keine Anfragen mehr möglich.' : 'Dieser Termin ist nicht (mehr) buchbar.';
@@ -324,7 +332,8 @@ async function create(occurrenceId, body, { source = 'public', files = [] } = {}
     if (ctx.isRequest) status = 'requested';
     else {
       const left = o.capacity ? o.capacity - counts.taken : Infinity;
-      if (need <= left) status = 'confirmed';
+      if (need <= left || (admin && allowOverbooking)) status = 'confirmed';
+      else if (admin) throw new ValidationError({ booking: `Nicht genug Plätze frei (${Math.max(0, left)} frei, ${need} benötigt). Zum Überbuchen „Überbuchung zulassen“ anhaken.` });
       else if (o.waitlist_enabled && left <= 0) status = 'waitlisted';
       else if (left > 0) throw new ValidationError({ participants: `Es ${left === 1 ? 'ist nur noch 1 Platz' : `sind nur noch ${left} Plätze`} frei.` });
       else throw new ValidationError({ booking: 'Der Termin ist leider ausgebucht.' });
@@ -349,9 +358,10 @@ async function create(occurrenceId, body, { source = 'public', files = [] } = {}
     await repo.insertParticipants(conn, id, r.participants.map((p, i) => ({ ...p, id: participantIds[i] })));
     await repo.replaceItems(conn, id, items);
     await extensions.save(conn, { id, ...booking, occurrence: o }, participantIds, ext.values);
+    if (admin) await repo.update(conn, id, { internal_note: note ? note.slice(0, 5000) : null }, user ? user.id : null);
     return { id, token, status, number: booking.number, provider: booking.payment_provider };
   });
-  await events.emit('booking.created', { id: result.id, status: result.status });
+  await events.emit('booking.created', { id: result.id, status: result.status, source, notify, userId: user ? user.id : null });
   return result;
 }
 
