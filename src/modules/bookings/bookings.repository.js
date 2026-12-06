@@ -1,0 +1,177 @@
+const db = require('../../db/pool');
+
+/* ---------- Buchungsart ---------- */
+
+const SETTING_COLS = 'mode, external_url, external_label, price_fixed_at, participant_mode';
+
+/** { eventId: Einstellung } */
+async function eventSettings(ids) {
+  if (!ids.length) return {};
+  const [rows] = await db.query(`SELECT event_id AS id, ${SETTING_COLS} FROM event_booking WHERE event_id IN (?)`, [ids]);
+  return Object.fromEntries(rows.map((r) => [r.id, r]));
+}
+
+/** { occurrenceId: eigene Einstellung } */
+async function occurrenceSettings(ids) {
+  if (!ids.length) return {};
+  const [rows] = await db.query(`SELECT occurrence_id AS id, ${SETTING_COLS} FROM event_occurrence_booking WHERE occurrence_id IN (?)`, [ids]);
+  return Object.fromEntries(rows.map((r) => [r.id, r]));
+}
+
+/** Einstellung speichern; s null = entfernen (Veranstaltung: keine Buchung, Termin: geerbt) */
+async function saveSettings(conn, table, fk, id, s) {
+  if (!s) {
+    await conn.query(`DELETE FROM \`${table}\` WHERE \`${fk}\` = ?`, [id]);
+    return;
+  }
+  await conn.query(
+    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_url, external_label, price_fixed_at, participant_mode) VALUES (?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_url = VALUES(external_url),
+       external_label = VALUES(external_label), price_fixed_at = VALUES(price_fixed_at),
+       participant_mode = VALUES(participant_mode)`,
+    [id, s.mode, s.external_url, s.external_label, s.price_fixed_at, s.participant_mode]);
+}
+
+async function copySettings(conn, table, fk, fromId, toId) {
+  await conn.query(
+    `INSERT INTO \`${table}\` (\`${fk}\`, ${SETTING_COLS}) SELECT ?, ${SETTING_COLS} FROM \`${table}\` WHERE \`${fk}\` = ?`,
+    [toId, fromId]);
+}
+
+/* ---------- Nummern ---------- */
+
+/** Nächste Nummer eines Nummernkreises je Zeitraum, in der Transaktion conn (lückenlos bei Commit) */
+async function nextNumber(conn, name, period) {
+  await conn.query(
+    `INSERT INTO number_sequences (name, period, value) VALUES (?, ?, LAST_INSERT_ID(1))
+     ON DUPLICATE KEY UPDATE value = LAST_INSERT_ID(value + 1)`, [name, period]);
+  const [[r]] = await conn.query('SELECT LAST_INSERT_ID() AS n');
+  return Number(r.n);
+}
+
+/* ---------- Buchungen ---------- */
+
+// Zählen als belegte Plätze
+const HOLDING = ['pending', 'confirmed'];
+
+/** Belegte Plätze und offene Anfragen/Warteliste je Termin: { id: { taken, requested, waitlisted } } */
+async function seatCounts(occurrenceIds, conn = db) {
+  if (!occurrenceIds.length) return {};
+  const [rows] = await conn.query(
+    `SELECT b.occurrence_id, b.status, SUM(b.quantity) AS n
+       FROM bookings b
+      WHERE b.occurrence_id IN (?) AND b.status IN ('pending', 'confirmed', 'requested', 'waitlisted')
+      GROUP BY b.occurrence_id, b.status`, [occurrenceIds]);
+  const out = Object.fromEntries(occurrenceIds.map((id) => [id, { taken: 0, requested: 0, waitlisted: 0 }]));
+  for (const r of rows) {
+    const c = out[r.occurrence_id];
+    if (HOLDING.includes(r.status)) c.taken += Number(r.n);
+    else c[r.status] += Number(r.n);
+  }
+  return out;
+}
+
+/** Termin für die Dauer der Transaktion sperren (Platzvergabe nacheinander) */
+async function lockOccurrence(conn, id) {
+  await conn.query('SELECT id FROM event_occurrences WHERE id = ? FOR UPDATE', [id]);
+}
+
+const BOOKING_FIELDS = [
+  'number', 'access_token', 'occurrence_id', 'kind', 'status', 'quantity', 'price_fixed_at',
+  'first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id',
+  'message', 'user_id', 'currency', 'total_cents', 'payment_method', 'payment_status', 'terms_accepted_at', 'source', 'confirmed_at',
+];
+
+async function insert(conn, id, v) {
+  const cols = ['id', ...BOOKING_FIELDS];
+  await conn.query(`INSERT INTO bookings (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+    [id, ...BOOKING_FIELDS.map((f) => (v[f] === undefined ? null : v[f]))]);
+}
+
+async function insertParticipants(conn, bookingId, list) {
+  if (!list.length) return;
+  await conn.query(
+    `INSERT INTO booking_participants (id, booking_id, first_name, last_name, email, is_booker, sort_order) VALUES ?`,
+    [list.map((p, i) => [p.id, bookingId, p.first_name, p.last_name, p.email, p.is_booker ? 1 : 0, i])]);
+}
+
+const ITEM_FIELDS = [
+  'participant_id', 'kind', 'label', 'price_option', 'price_group_key', 'price_group_label', 'location_id', 'location_name',
+  'unit', 'quantity', 'persons', 'unit_amount_cents', 'total_cents', 'tax_rate',
+];
+
+async function replaceItems(conn, bookingId, items) {
+  await conn.query('DELETE FROM booking_items WHERE booking_id = ?', [bookingId]);
+  if (!items.length) return;
+  await conn.query(
+    `INSERT INTO booking_items (id, booking_id, ${ITEM_FIELDS.join(', ')}, sort_order) VALUES ?`,
+    [items.map((it, i) => [it.id, bookingId, ...ITEM_FIELDS.map((f) => (it[f] === undefined ? null : it[f])), i])]);
+}
+
+const LIST_COLS = `b.*, o.event_id, DATE_FORMAT(o.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(o.last_date, '%Y-%m-%d') AS last_date,
+  o.timezone, o.starts_at, o.capacity, o.status AS occurrence_status, e.title AS event_title, e.slug AS event_slug,
+  uu.name AS updated_by_name`;
+const LIST_FROM = `FROM bookings b JOIN event_occurrences o ON o.id = b.occurrence_id JOIN events e ON e.id = o.event_id
+  LEFT JOIN users uu ON uu.id = b.updated_by_user_id`;
+
+/** Buchungen, neueste zuerst. Filter: status, occurrenceId, eventId, q (Nummer, Name, E-Mail, Firma) */
+async function list({ status = null, occurrenceId = null, eventId = null, q = null, limit = 500 } = {}) {
+  const where = [];
+  const params = [];
+  if (status) { where.push('b.status = ?'); params.push(status); }
+  if (occurrenceId) { where.push('b.occurrence_id = ?'); params.push(occurrenceId); }
+  if (eventId) { where.push('o.event_id = ?'); params.push(eventId); }
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+    where.push(`(b.number LIKE ? OR b.email LIKE ? OR b.company LIKE ? OR CONCAT(b.first_name, ' ', b.last_name) LIKE ?
+      OR b.id IN (SELECT booking_id FROM booking_participants WHERE CONCAT(first_name, ' ', last_name) LIKE ? OR email LIKE ?))`);
+    params.push(like, like, like, like, like, like);
+  }
+  const [rows] = await db.query(
+    `SELECT ${LIST_COLS} ${LIST_FROM} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY b.created_at DESC LIMIT ?`,
+    [...params, limit]);
+  return rows;
+}
+
+async function countByStatus() {
+  const [rows] = await db.query('SELECT status, COUNT(*) AS n FROM bookings GROUP BY status');
+  return Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
+}
+
+async function findById(id) {
+  const [rows] = await db.query(`SELECT ${LIST_COLS} ${LIST_FROM} WHERE b.id = ?`, [id]);
+  return rows[0] || null;
+}
+
+async function findByToken(token) {
+  const [rows] = await db.query(`SELECT ${LIST_COLS} ${LIST_FROM} WHERE b.access_token = ?`, [token]);
+  return rows[0] || null;
+}
+
+async function participantsFor(bookingId) {
+  const [rows] = await db.query('SELECT * FROM booking_participants WHERE booking_id = ? ORDER BY sort_order', [bookingId]);
+  return rows.map((p) => ({ ...p, is_booker: !!p.is_booker }));
+}
+
+async function itemsFor(bookingId) {
+  const [rows] = await db.query('SELECT * FROM booking_items WHERE booking_id = ? ORDER BY sort_order', [bookingId]);
+  return rows.map((it) => ({ ...it, quantity: Number(it.quantity), tax_rate: it.tax_rate == null ? null : Number(it.tax_rate) }));
+}
+
+/** Einzelne Spalten ändern (Status, Zahlung, Notiz, Summe) */
+async function update(conn, id, v, userId) {
+  const keys = Object.keys(v);
+  await conn.query(`UPDATE bookings SET ${keys.map((k) => `\`${k}\` = ?`).join(', ')}, updated_by_user_id = ? WHERE id = ?`,
+    [...keys.map((k) => v[k]), userId, id]);
+}
+
+async function countForOccurrence(occurrenceId) {
+  const [[r]] = await db.query('SELECT COUNT(*) AS n FROM bookings WHERE occurrence_id = ?', [occurrenceId]);
+  return Number(r.n);
+}
+
+module.exports = {
+  eventSettings, occurrenceSettings, saveSettings, copySettings, nextNumber,
+  seatCounts, lockOccurrence, insert, insertParticipants, replaceItems,
+  list, countByStatus, findById, findByToken, participantsFor, itemsFor, update, countForOccurrence,
+};

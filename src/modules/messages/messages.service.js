@@ -1,0 +1,266 @@
+const modules = require('../../lib/modules');
+const outbox = require('../../lib/outbox');
+const mailer = require('../../lib/mailer');
+const { richText } = require('../../lib/richtext');
+const { text } = require('../../lib/input');
+const { HttpError, ValidationError } = require('../../lib/errors');
+const files = require('../files');
+const repo = require('./messages.repository');
+const render = require('./render');
+const pdf = require('./pdf');
+const { TEMPLATES, byKey, placeholdersFor } = require('./templates');
+
+const isEnabled = () => modules.isEnabled('messages');
+
+/* ---------- Vorlagen ---------- */
+
+/** Vorlage samt Standard: { ...Definition, subject, body, attach_pdf, is_active, edited } */
+function merge(def, own) {
+  return {
+    ...def,
+    subject: own ? own.subject : def.subject,
+    body: own ? own.body : def.body,
+    attach_pdf: own ? own.attach_pdf : def.attachPdf,
+    is_active: own ? own.is_active : true,
+    edited: !!own,
+    updated_at: own ? own.updated_at : null,
+    updated_by_name: own ? own.updated_by_name : null,
+  };
+}
+
+/** Vorlagen, die gerade gelten (ohne die von ausgeschalteten Modulen) */
+async function listTemplates() {
+  const own = await repo.templates();
+  return TEMPLATES.filter((t) => !t.requires || modules.isEnabled(t.requires)).map((t) => merge(t, own[t.key]));
+}
+
+async function getTemplate(key) {
+  const def = byKey[key];
+  if (!def || (def.requires && !modules.isEnabled(def.requires))) throw new HttpError(404, 'Vorlage nicht gefunden');
+  const own = await repo.templates();
+  return merge(def, own[key]);
+}
+
+const toForm = (t) => ({ subject: t.subject, body: t.body, attach_pdf: t.attach_pdf ? '1' : '', is_active: t.is_active ? '1' : '' });
+
+function readTemplate(key, body) {
+  const errors = {};
+  const v = {
+    subject: text(body.subject), body: richText(body.body),
+    attach_pdf: body.attach_pdf === '1', is_active: body.is_active === '1',
+  };
+  if (!v.subject) errors.subject = 'Bitte einen Betreff angeben.';
+  else if (v.subject.length > 255) errors.subject = 'Höchstens 255 Zeichen.';
+  if (!v.body) errors.body = 'Bitte einen Text angeben.';
+  else if (v.body.length > 100000) errors.body = 'Der Text ist zu lang.';
+  const allowed = new Set(placeholdersFor(key).map((p) => p.key));
+  const unknown = [...render.unknownPlaceholders(v.subject), ...render.unknownPlaceholders(v.body)];
+  const wrong = [...new Set([...unknown, ...[...`${v.subject || ''} ${v.body || ''}`.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !allowed.has(k) && !unknown.includes(k))])];
+  if (wrong.length) errors.placeholders = `Unbekannte oder hier nicht verfügbare Platzhalter: ${wrong.map((k) => `{{${k}}}`).join(', ')}`;
+  return { values: v, errors };
+}
+
+async function saveTemplate(key, body, user) {
+  await getTemplate(key);
+  const r = readTemplate(key, body);
+  if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
+  await repo.saveTemplate(key, r.values, user.id);
+}
+
+async function resetTemplate(key) {
+  await getTemplate(key);
+  await repo.deleteTemplate(key);
+}
+
+/* ---------- Einstellungen ---------- */
+
+const getSettings = () => repo.settings();
+
+const settingsToForm = (s) => ({
+  sender_name: s.sender_name || '', reply_to: s.reply_to || '', staff_email: s.staff_email || '',
+  reminder_days: s.reminder_days == null ? '' : String(s.reminder_days), address: s.address || '', footer: s.footer || '',
+});
+
+/** body: Formular; upload: Logo (multer) oder undefined */
+async function saveSettings(body, upload, user) {
+  const errors = {};
+  const v = {
+    sender_name: text(body.sender_name), reply_to: text(body.reply_to), staff_email: text(body.staff_email),
+    address: text(body.address), footer: richText(body.footer),
+  };
+  if (v.sender_name && v.sender_name.length > 100) errors.sender_name = 'Höchstens 100 Zeichen.';
+  for (const k of ['reply_to', 'staff_email']) if (v[k] && !mailer.isAddress(v[k])) errors[k] = 'Bitte eine einzelne gültige E-Mail-Adresse angeben.';
+  if (v.address && v.address.length > 1000) errors.address = 'Höchstens 1000 Zeichen.';
+  if (v.footer && v.footer.length > 5000) errors.footer = 'Die Fußzeile ist zu lang.';
+  const days = text(body.reminder_days);
+  if (!days) v.reminder_days = null;
+  else if (!/^\d+$/.test(days) || Number(days) > 60) errors.reminder_days = 'Bitte eine Zahl von 0 bis 60 angeben oder leer lassen.';
+  else v.reminder_days = Number(days);
+  if (upload && !['image/png', 'image/jpeg'].includes(upload.mimetype) && !/\.(png|jpe?g)$/i.test(upload.originalname)) errors.logo = 'Das Logo bitte als PNG oder JPG.';
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+
+  const old = await repo.settings();
+  if (upload) {
+    const id = await files.createImage(upload, user.id, { title: 'Logo' }).catch((err) => {
+      if (err instanceof ValidationError) throw new ValidationError({ logo: err.errors.upload || 'Das Bild ließ sich nicht lesen.' });
+      throw err;
+    });
+    const f = await files.findById(id);
+    if (!['image/png', 'image/jpeg'].includes(f.mime_type)) {
+      await files.deleteIfUnreferenced(id);
+      throw new ValidationError({ logo: 'Das Logo bitte als PNG oder JPG.' });
+    }
+    v.logo_file_id = id;
+  } else if (body.remove_logo === '1') v.logo_file_id = null;
+  await repo.saveSettings(v, user.id);
+  if (v.logo_file_id !== undefined && old.logo_file_id && old.logo_file_id !== v.logo_file_id) await files.deleteIfUnreferenced(old.logo_file_id);
+}
+
+/* ---------- Nachrichten zu Buchungen ---------- */
+
+/**
+ * Nachricht nach Vorlage in die Warteschlange stellen. Nichts passiert, wenn das Modul aus ist,
+ * die Vorlage abgeschaltet ist oder es keinen Empfänger gibt. → id des Eintrags oder null
+ * opts: { extra: { nachweis, person, grund }, userId, force: auch abgeschaltete Vorlage }
+ */
+async function queueForBooking(key, bookingId, { extra = {}, userId = null, force = false } = {}) {
+  if (!isEnabled()) return null;
+  const def = byKey[key];
+  if (!def || (def.requires && !modules.isEnabled(def.requires))) return null;
+  const tpl = merge(def, (await repo.templates())[key]);
+  if (!tpl.is_active && !force) return null;
+  const settings = await repo.settings();
+  const data = await render.bookingData(bookingId);
+  if (!data) return null;
+  const to = def.recipient === 'staff' ? settings.staff_email : data.booking.email;
+  if (!to) return null;
+  const m = render.renderTemplate(tpl, data, settings, extra);
+  const attach = tpl.attach_pdf && def.recipient === 'booker' && data.booking.status !== 'declined';
+  return outbox.enqueue({
+    channel: 'email', label: key, refType: 'booking', refId: bookingId, userId,
+    payload: {
+      to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo: settings.reply_to || null,
+      attachments: attach ? [{ type: 'booking_pdf', booking_id: bookingId }] : [],
+    },
+  });
+}
+
+/** PDF einer Buchung → { filename, content } */
+async function bookingPdf(bookingId) {
+  const data = await render.bookingData(bookingId);
+  if (!data) throw new HttpError(404, 'Buchung nicht gefunden');
+  return { filename: pdf.pdfFilename(data.booking), content: await pdf.bookingPdf(data, await repo.settings()) };
+}
+
+/** Zusteller für den Kanal email. Anhänge werden beim Versand erzeugt. */
+async function deliverEmail(p) {
+  const attachments = [];
+  for (const a of p.attachments || []) {
+    if (a.type === 'booking_pdf') {
+      const f = await bookingPdf(a.booking_id);
+      attachments.push({ filename: f.filename, content: f.content, contentType: 'application/pdf' });
+    }
+  }
+  await mailer.send({ ...p, attachments });
+}
+
+/** Testmail an eine Adresse (direkt, ohne Warteschlange) */
+async function sendTest(to) {
+  const addr = text(to);
+  if (!mailer.isAddress(addr)) throw new ValidationError({ test_to: 'Bitte eine gültige E-Mail-Adresse angeben.' });
+  const settings = await repo.settings();
+  const body = '<p>Das ist eine Testnachricht aus der Verwaltung. Wenn Sie sie lesen, funktioniert der Versand.</p>';
+  try {
+    await mailer.send({ to: addr, subject: 'Testnachricht', html: render.wrapMail(body, settings), text: render.htmlToText(body), fromName: settings.sender_name, replyTo: settings.reply_to });
+  } catch (err) {
+    throw new ValidationError({ test_to: `Versand fehlgeschlagen: ${String(err.message).slice(0, 300)}` });
+  }
+}
+
+/* ---------- Vorschau ---------- */
+
+// Beispieldaten, solange es keine Buchung gibt
+const SAMPLE = {
+  booking: {
+    id: '00000000-0000-4000-8000-000000000000', number: 'B-2026-00042', status: 'confirmed', kind: 'booking', quantity: 2,
+    first_name: 'Maria', last_name: 'Muster', company: 'Muster GmbH', email: 'maria@example.com',
+    street: 'Musterstraße 1', postal_code: '1010', city: 'Wien', country: 'AT', created_at: new Date(),
+    event_title: 'Beispielveranstaltung', first_date: '2027-03-09', last_date: '2027-03-10',
+    total_cents: 48000, payment_status: 'open', access_token: 'beispiel',
+  },
+  participants: [{ id: 'p1', first_name: 'Maria', last_name: 'Muster' }, { id: 'p2', first_name: 'Max', last_name: 'Beispiel' }],
+  items: [
+    { label: 'Teilnahme Maria Muster', persons: 1, unit: 'piece', quantity: 1, total_cents: 24000 },
+    { label: 'Teilnahme Max Beispiel', persons: 1, unit: 'piece', quantity: 1, total_cents: 24000 },
+  ],
+  taxes: [{ rate: 20, gross: 48000, tax: 8000 }],
+  sessions: [
+    { session_date: '2027-03-09', time_mode: 'timed', start_time: '09:00', end_time: '17:00' },
+    { session_date: '2027-03-10', time_mode: 'timed', start_time: '09:00', end_time: '13:00' },
+  ],
+  locations: ['Schulungszentrum Wien'],
+  proofs: [{ label: 'Kälteschein Kategorie A', participant_id: 'p2', due_date: '2027-03-02', status: 'open' }],
+  url: '(Link zur Buchung)',
+};
+const SAMPLE_EXTRA = { nachweis: 'Kälteschein Kategorie A', person: 'Max Beispiel', grund: 'Die Datei ist nicht lesbar.' };
+
+/** Vorschau einer Vorlage (optional mit ungespeicherten Formularwerten) → { subject, html, source } */
+async function preview(key, form = null) {
+  const tpl = await getTemplate(key);
+  const t = form ? { subject: text(form.subject) || '', body: richText(form.body) || '' } : tpl;
+  const settings = await repo.settings();
+  const latest = await repo.latestBookingId();
+  const data = latest ? await render.bookingData(latest) : SAMPLE;
+  const m = render.renderTemplate(t, data, settings, SAMPLE_EXTRA);
+  return { subject: m.subject, html: m.html, source: latest ? `mit der letzten Buchung ${data.booking.number}` : 'mit Beispieldaten' };
+}
+
+/* ---------- Auslöser ---------- */
+
+const CREATED = { confirmed: 'booking_confirmed', requested: 'request_received', waitlisted: 'waitlisted' };
+
+const handlers = {
+  async 'booking.created'({ id, status }) {
+    if (CREATED[status]) await queueForBooking(CREATED[status], id);
+    await queueForBooking('staff_new_booking', id);
+  },
+  async 'booking.confirmed'({ id, from, notify, userId }) {
+    if (notify === false) return;
+    await queueForBooking(['requested', 'waitlisted'].includes(from) ? 'request_confirmed' : 'booking_confirmed', id, { userId });
+  },
+  async 'booking.declined'({ id, notify, userId }) {
+    if (notify !== false) await queueForBooking('request_declined', id, { userId });
+  },
+  async 'booking.cancelled'({ id, notify, userId }) {
+    if (notify !== false) await queueForBooking('booking_cancelled', id, { userId });
+  },
+  async 'proof.rejected'({ id, bookingId, notify, userId }) {
+    if (notify === false || !modules.isEnabled('requirements')) return;
+    const proof = await require('../requirements/requirements.repository').findProof(id);
+    if (!proof) return;
+    const data = await render.bookingData(bookingId);
+    const p = data && data.participants.find((x) => x.id === proof.participant_id);
+    await queueForBooking('proof_rejected', bookingId, {
+      userId, extra: { nachweis: proof.label, person: p ? `${p.first_name} ${p.last_name}` : '', grund: proof.review_note || '' },
+    });
+  },
+};
+
+/** Aufgabe: an fehlende Nachweise erinnern (einmal je Nachweis) */
+async function remindProofs() {
+  if (!isEnabled() || !modules.isEnabled('requirements') || !modules.isEnabled('bookings')) return;
+  const settings = await repo.settings();
+  if (settings.reminder_days == null) return;
+  const def = merge(byKey.proof_reminder, (await repo.templates()).proof_reminder);
+  if (!def.is_active) return;
+  for (const g of await repo.proofsToRemind(settings.reminder_days)) {
+    await queueForBooking('proof_reminder', g.booking_id);
+    await repo.markReminded(g.ids);
+  }
+}
+
+module.exports = {
+  isEnabled, listTemplates, getTemplate, toForm, readTemplate, saveTemplate, resetTemplate,
+  getSettings, settingsToForm, saveSettings, queueForBooking, bookingPdf, deliverEmail, sendTest, preview,
+  handlers, remindProofs, placeholdersFor,
+};

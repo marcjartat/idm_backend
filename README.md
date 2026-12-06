@@ -42,6 +42,9 @@ src/
     categories/  Kategorien mit Farbe für Veranstaltungen und andere Entitäten (optional)
     custom-fields/ Inhaltsfelder für Veranstaltungen und andere Entitäten (optional)
     pricing/     Preisgruppen und Preislisten für Veranstaltungen und Termine (optional)
+    bookings/    Buchungsart je Veranstaltung/Termin, Buchungen und Anfragen (optional)
+    requirements/ Voraussetzungen je Veranstaltung und Nachweise je teilnehmender Person (optional)
+    messages/    E-Mails nach Vorlagen, PDF der Buchung, Versandprotokoll (optional, standardmäßig an)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -103,4 +106,41 @@ Modul `pricing` (optional), generisch über `priceTarget` wie Kategorien und Inh
 - Die wirksamen Preise werden erst bei der Ausgabe ermittelt. Die API liefert an Terminen `pricing: { mode, inherited, currency, prices, from }` (nur öffentliche Zeilen), an Veranstaltungen `pricing: { mode, from }` mit dem günstigsten Preis der kommenden Termine. Beträge in Cent, dazu `net_amount`, `total` (für eine Person) und `valid_until` (letzter Buchungstag zu diesem Preis).
 - **„ab“-Preise:** Eine Zeile kann als „ab“-Preis markiert werden (Betrag erscheint als „ab 40 €“). Zusätzlich kann eine Preisliste öffentlich je Preisgruppe nur den günstigsten Preis als „ab …“ zeigen, z. B. bei vielen Tisch- oder Bereichspreisen; die Verwaltung zeigt weiter alle. Die API liefert dafür `display` (`all`/`from`) und je Preis `is_from`.
 - Konfiguration: `CURRENCY` (Vorgabe EUR) und `DEFAULT_TAX_RATE` (Vorgabe 20) für neue Zeilen.
-- Später: Buchungen frieren den Preis ein; Rabatte, Gutscheine, Zahlung und Rechnung werden eigene Module.
+- Buchungen frieren den Preis ein (siehe unten). Rabatte, Gutscheine, Zahlungsanbieter und Rechnung werden eigene Module.
+
+## Buchungen
+
+Modul `bookings` (optional). Erweitert Veranstaltungen und Termine; andere Module hängen sich über `extendBooking(…)` an das Buchungsformular und die Buchungsseiten (`src/modules/bookings/booking-extensions.js`).
+
+- **Buchungsart** an der Veranstaltung, Termine erben sie oder haben eine eigene: *direkt buchen*, *nur Anfrage*, *externes Buchungssystem* (Link mit Platzhaltern `{occurrence_id}`, `{event_slug}`, `{date}`) oder *keine Buchung*. Ohne Einstellung gilt „keine Buchung“.
+- **Abgefragt wird** (direkt und Anfrage): *Namen aller Teilnehmenden* oder *nur die Anzahl* (z. B. Ballkarten: je Preis eine Anzahl, keine Namen, keine Voraussetzungen je Person). `bookings.quantity` hält die belegten Plätze in beiden Fällen; die API meldet den Fall in `participant_mode` und nimmt dann `quantity` bzw. `tickets: [{ price, quantity }]`.
+- **Buchung und Anfrage** liegen in derselben Tabelle `bookings` und unterscheiden sich im Status: `requested` (Anfrage), `waitlisted`, `pending` (später: wartet auf Online-Zahlung), `confirmed`, `declined`, `cancelled`. Nummer je Jahr fortlaufend (`number_sequences`, Präfix `BOOKING_NUMBER_PREFIX`).
+- **Wer bucht:** jede:r, als Gast (später mit Konto vorausgefüllt, Spalte `user_id`). Eine buchende Person meldet sich selbst und/oder weitere Personen an. Personendaten stehen vorerst in der Buchung (später Personen/CRM).
+- **Plätze:** Direkte Buchungen prüfen die Plätze des Termins unter Sperre; ausgebucht mit Warteliste → `waitlisted`. Anfragen belegen keinen Platz; beim Bestätigen wird geprüft (Überbuchen nur mit Häkchen). Bei „extern“ zählt die App keine Plätze.
+- **Preise** kommen aus dem Modul `pricing` (alle öffentlichen Einzelpreise, auch bei „ab“-Anzeige). Je Person wird ein Preis gewählt, pauschale Preise zählen einmal je Buchung. Positionen speichern Betrag, Steuersatz, Gruppe und Ort als Text (eingefroren). Bei Anfragen gilt der Preis je nach Einstellung *bei der Anfrage* oder *bei der Bestätigung* (dann neu berechnet; Vorgabe `BOOKING_PRICE_FIXED_AT`).
+- **Zahlung:** vorerst nur auf Rechnung; Zahlungsstatus `none`/`open`/`paid`/`refunded`, in der Verwaltung von Hand gesetzt.
+- **Seiten:** Formular `/buchen/:terminId` (multipart, mit Falle für Bots), Seite der Buchenden `/buchung/:token` (geheimer Link, druckbar als Bestätigung), Verwaltung `/admin/bookings` mit Bestätigen, Ablehnen, Stornieren, Zahlung, interner Notiz. Termine mit Buchungen lassen sich nicht löschen (`deleteErrors` in den Erweiterungen).
+- **API:** Termine liefern `booking: { mode, state, seats_left, label, url, can_book }`. `GET /api/occurrences/:id/bookings/options` nennt die wählbaren Preise, `POST /api/occurrences/:id/bookings` legt eine Buchung an (JSON: `booker`, `participants`, `message`, `terms_accepted`).
+- Konfiguration: `BOOKING_TERMS_URL` (gesetzt = Zustimmung zu den Teilnahmebedingungen verpflichtend), `BOOKING_DEFAULT_COUNTRY`, `BOOKING_TOP_COUNTRIES` (Länder oben in der Auswahl, Vorgabe `AT,DE,CH,IT,LI`). Das Land ist eine Auswahl nach ISO 3166-1, Namen auf Deutsch aus `Intl`.
+- Noch nicht: E-Mails (kommen mit der Ereignis-Warteschlange), Rechnungen (eigenes Modul), Online-Zahlung, Anlegen und Ändern von Buchungen in der Verwaltung.
+
+## Voraussetzungen
+
+Modul `requirements` (optional).
+
+- **Liste** (`requirements`, Menü *Voraussetzungen*) für die ganze Instanz, z. B. „Kälteschein Kategorie A“. Je Eintrag: was abgefragt wird – Bestätigung „erfülle ich“, eine Angabe (z. B. Nummer) und/oder eine Datei.
+- **An der Veranstaltung** ausgewählt, je mit Zeitpunkt *beim Buchen verpflichtend* oder *nachreichen bis n Tage vor Beginn*; Termine übernehmen sie. Dazu „Weitere Hinweise“ als freier Text. Das frühere Inhaltsfeld „Voraussetzungen“ wurde dabei übernommen und deaktiviert (Migration 023; die alten Werte bleiben im Feld erhalten).
+- **Beim Buchen** je teilnehmender Person abgefragt. Nachweise haben den Status offen, eingereicht, geprüft oder abgelehnt (mit Begründung, die die Person sieht). Nachreichen über den Link der Buchung; Prüfen in der Buchung oder gesammelt unter *Nachweise* (`/admin/requirements/proofs`, nach Frist sortiert).
+- **Dateien** sind privat (`files.is_private`): nicht über `/files/:id`, nur über die Verwaltung bzw. den Link der Buchung.
+
+## Nachrichten (E-Mails und PDF)
+
+Modul `messages` (optional, standardmäßig an, braucht `bookings`). Menü *Nachrichten*.
+
+- **Vorlagen** je Anlass: Buchung bestätigt, Anfrage eingegangen, Warteliste, Anfrage bzw. Warteliste bestätigt, Anfrage abgelehnt, Buchung storniert, Nachweis abgelehnt, Erinnerung an fehlende Nachweise, Hinweis ans Team. Standardtexte in `src/modules/messages/templates.js`; geänderte Texte in `message_templates` (keine Zeile = Standard, „Zurücksetzen“ löscht die Zeile). Je Vorlage: Betreff, formatierter Text mit Platzhaltern (`{{vorname}}`, `{{positionen}}`, `{{link}}` …), PDF anhängen, an/aus. Unbekannte Platzhalter werden beim Speichern abgelehnt. Vorschau mit der letzten Buchung oder Beispieldaten.
+- **Ausgelöst** über Ereignisse (`src/lib/events.js`: `booking.created`, `booking.confirmed`, `booking.declined`, `booking.cancelled`, `proof.rejected`), nach dem Speichern. Beim Bestätigen, Ablehnen und Stornieren lässt sich die Benachrichtigung abhaken. In der Buchung: Protokoll, „Nochmals senden“, Nachricht von Hand senden, PDF ansehen.
+- **Versand** über die Warteschlange `outbox` (`src/lib/outbox.js`), alle 5 Sekunden im Hintergrund (`src/lib/jobs.js`). Fehler werden nach 1, 5, 30, 120 und 360 Minuten neu versucht, danach „fehlgeschlagen“ (erneut anstoßbar). Ungültige Adressen scheitern sofort. Die Warteschlange ist für spätere Webhooks und Anbindungen gedacht (`outbox.registerChannel`).
+- **PDF** der Buchung (pdfkit): Bestätigung, Anfrage, Warteliste oder Storno je nach Status, mit Logo, Absenderzeilen und Fußzeile aus *Absender und Layout*. Anhang der Mail (beim Versand erzeugt) und auf der Seite der Buchenden (`/buchung/:token/pdf`).
+- **Erinnerung** an fehlende Nachweise einmal je Nachweis, n Tage vor der Frist (Einstellung; stündlich geprüft).
+- Konfiguration: `PUBLIC_URL` (Links in Mails und PDF), `MAIL_TRANSPORT` (`file` = nur nach `MAIL_DIR` schreiben, nichts geht hinaus; `smtp` = verschicken), `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`.
+- Hinweis: `nodemailer` 6 ist die letzte Version für Node 16 und hat bekannte Schwachstellen beim Zerlegen von Adressen. Darum nur einzelne, streng geprüfte Adressen (auch schon im Buchungsformular) und kein Datei- oder URL-Zugriff. Mit dem Wechsel auf Node 24 auf die aktuelle Version gehen.

@@ -1,0 +1,106 @@
+<%- include('partials/head') %>
+<% const f = form; const opts = ctx.pricing.options; const a = ctx.availability; const hasPrices = ctx.pricing.mode === 'prices'; %>
+<p class="crumb"><a href="/veranstaltungen/<%= o.event_slug %>">‹ <%= o.event_title %></a></p>
+<article class="public booking-form">
+  <h1><%= ctx.isRequest ? 'Anfrage' : 'Buchung' %>: <%= o.event_title %></h1>
+  <p><b><%= formatDateRange(o.first_date, o.last_date) %></b></p>
+  <ul class="plain small">
+    <% o.sessions.forEach((s) => { %><li><%= formatDate(s.session_date, { weekday: true }) %>, <%= formatSessionTime(s) %></li><% }) %>
+  </ul>
+
+  <% if (!ctx.open) { %>
+  <p class="notice warn"><% if (a.state === 'full') { %>Dieser Termin ist leider ausgebucht.<% } else if (a.state === 'not_yet_open') { %>Die Anmeldung ist noch nicht geöffnet.<% } else if (a.state === 'cancelled') { %>Dieser Termin wurde abgesagt.<% } else { %>Für diesen Termin ist keine <%= ctx.isRequest ? 'Anfrage' : 'Buchung' %> mehr möglich.<% } %></p>
+  <% } else { %>
+  <% if (ctx.isRequest) { %><p class="notice ok">Unverbindliche Anfrage: Wir prüfen sie und melden uns. Erst mit unserer Bestätigung ist der Platz fix.</p>
+  <% } else if (a.state === 'waitlist') { %><p class="notice warn">Dieser Termin ist ausgebucht. Sie kommen auf die Warteliste und wir melden uns, sobald ein Platz frei wird.</p>
+  <% } else if (a.seats_left != null) { %><p class="small muted">Noch <%= a.seats_left %> <%= a.seats_left === 1 ? 'Platz' : 'Plätze' %> frei.</p><% } %>
+
+  <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% ['booking', 'participants', 'terms'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
+
+  <% if (hasPrices && opts.length) { %>
+  <h2>Preise</h2>
+  <ul class="plain small"><% opts.forEach((x) => { %><li><%= x.label %><% if (x.price.unit === 'day' || x.price.unit === 'hour') { %> <span class="muted">(gesamt <%= x.price.is_from ? 'ab ' : '' %><%= x.price.total_text %>)</span><% } %><% if (x.price.valid_until) { %> <span class="muted">· bei Buchung bis <%= formatDate(x.price.valid_until) %></span><% } %></li><% }) %></ul>
+  <% } else if (ctx.pricing.mode === 'free') { %><p class="small"><b>Kostenlos</b></p>
+  <% } else if (ctx.pricing.mode === 'on_request') { %><p class="small"><b>Preis auf Anfrage</b></p><% } %>
+
+  <form method="post" action="/buchen/<%= o.id %>" enctype="multipart/form-data" class="panel" data-booking-form data-currency="<%= ctx.currency %>" novalidate>
+    <h2>Ihre Angaben</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'first_name', label: 'Vorname', value: f.first_name, error: errors.first_name, required: true }) %>
+      <%- include('partials/field', { name: 'last_name', label: 'Nachname', value: f.last_name, error: errors.last_name, required: true }) %>
+      <%- include('partials/field', { name: 'email', label: 'E-Mail', type: 'email', value: f.email, error: errors.email, required: true, hint: 'Hierher schicken wir die Bestätigung.' }) %>
+      <%- include('partials/field', { name: 'phone', label: 'Telefon', value: f.phone, error: errors.phone }) %>
+      <%- include('partials/field', { name: 'company', label: 'Firma bzw. Organisation', value: f.company, error: errors.company, wide: true }) %>
+    </div>
+    <% if (hasPrices) { %>
+    <h3>Rechnungsadresse</h3>
+    <div class="grid">
+      <%- include('partials/field', { name: 'street', label: 'Straße und Hausnummer', value: f.street, error: errors.street, required: true, wide: true }) %>
+      <%- include('partials/field', { name: 'postal_code', label: 'PLZ', value: f.postal_code, error: errors.postal_code, required: true }) %>
+      <%- include('partials/field', { name: 'city', label: 'Ort', value: f.city, error: errors.city, required: true }) %>
+      <label class="field<%= errors.country ? ' err' : '' %>"><span class="lbl">Land</span>
+        <select name="country" autocomplete="country">
+          <option value="">– bitte wählen –</option>
+          <% ctx.countries.top.forEach((c) => { %><option value="<%= c.value %>"<%= f.country === c.value ? ' selected' : '' %>><%= c.label %></option><% }) %>
+          <% if (ctx.countries.top.length) { %><option disabled>──────────</option><% } %>
+          <% ctx.countries.rest.forEach((c) => { %><option value="<%= c.value %>"<%= f.country === c.value ? ' selected' : '' %>><%= c.label %></option><% }) %>
+        </select>
+        <% if (errors.country) { %><small class="errmsg"><%= errors.country %></small><% } %></label>
+      <%- include('partials/field', { name: 'vat_id', label: 'UID-Nummer', value: f.vat_id, error: errors.vat_id, hint: 'Nur für Firmen' }) %>
+    </div>
+    <% } %>
+
+    <% if (ctx.quantity) { %>
+    <h2>Anzahl</h2>
+    <div class="bk-qty<%= errors.quantity ? ' err' : '' %>" data-bk-qty>
+      <% if (opts.length > 1) { %>
+      <% opts.forEach((x) => { const n = qtyField(ctx, x.key); %>
+      <label class="bk-qty-row"><input type="number" name="<%= n %>" min="0" max="50" step="1" value="<%= f[n] || '' %>" inputmode="numeric" data-total="<%= x.price.total %>" data-flat="<%= x.price.unit === 'flat' ? 1 : 0 %>"> <span><%= x.label %></span></label>
+      <% }) %>
+      <% } else { %>
+      <label class="bk-qty-row"><input type="number" name="quantity" min="1" max="50" step="1" value="<%= f.quantity || '1' %>" inputmode="numeric"<% if (opts.length) { %> data-total="<%= opts[0].price.total %>" data-flat="<%= opts[0].price.unit === 'flat' ? 1 : 0 %>"<% } %>> <span><%= opts.length ? opts[0].label : 'Plätze' %></span></label>
+      <% } %>
+      <% if (errors.quantity) { %><small class="errmsg"><%= errors.quantity %></small><% } %>
+    </div>
+    <% if (hasPrices && opts.length) { %><p class="bk-total" data-bk-total hidden>Gesamt: <b data-bk-sum></b> <span class="small muted">inkl. USt.</span></p><% } %>
+    <% } else { %>
+    <h2>Teilnehmende</h2>
+    <div class="bk-person bk-self<%= errors.self_price || errors.pself ? ' err' : '' %>">
+      <label class="check"><input type="checkbox" name="self" value="1" data-bk-self<%= f.self === '1' ? ' checked' : '' %>> Ich nehme selbst teil</label>
+      <div data-bk-self-fields<%= f.self === '1' ? '' : ' hidden' %>>
+        <% if (opts.length > 1) { %>
+        <label class="field<%= errors.self_price ? ' err' : '' %>"><span class="lbl">Preis für mich *</span>
+          <select name="self_price" data-bk-price>
+            <option value="">– bitte wählen –</option>
+            <% opts.forEach((x) => { %><option value="<%= x.key %>" data-total="<%= x.price.total %>" data-flat="<%= x.price.unit === 'flat' ? 1 : 0 %>"<%= f.self_price === x.key ? ' selected' : '' %>><%= x.label %></option><% }) %>
+          </select>
+          <% if (errors.self_price) { %><small class="errmsg"><%= errors.self_price %></small><% } %></label>
+        <% } %>
+        <% ctx.sections.forEach((s) => { %><%- include(s.view, { ext: s.data, i: 'self', form: f, errors }) %><% }) %>
+        <% if (errors.pself) { %><small class="errmsg"><%= errors.pself %></small><% } %>
+      </div>
+    </div>
+    <div class="bk-people" data-bk-people>
+      <% f.participantRows.forEach((r) => { %><%- include('_participant', { r, i: r.index, ctx, form: f, errors }) %><% }) %>
+    </div>
+    <template data-bk-template><%- include('_participant', { r: { first: '', last: '', email: '', price: '' }, i: '__i__', ctx, form: {}, errors: {} }) %></template>
+    <p><button type="button" class="btn ghost sm" data-bk-add>+ Weitere Person anmelden</button></p>
+    <% if (opts.length === 1) { %><p class="small muted">Preis je Person: <%= opts[0].label %></p><% } %>
+    <% if (hasPrices && opts.length) { %><p class="bk-total" data-bk-total data-single="<%= opts.length === 1 ? opts[0].price.total : '' %>" data-single-flat="<%= opts.length === 1 && opts[0].price.unit === 'flat' ? 1 : 0 %>" hidden>Gesamt: <b data-bk-sum></b> <span class="small muted">inkl. USt.</span></p><% } %>
+    <% } %>
+
+    <h2>Nachricht</h2>
+    <%- include('partials/field', { name: 'message', label: 'Anmerkungen (optional)', type: 'textarea', rows: 3, value: f.message, error: errors.message }) %>
+    <% if (ctx.termsUrl) { %>
+    <label class="check<%= errors.terms ? ' err' : '' %>"><input type="checkbox" name="terms" value="1"<%= f.terms === '1' ? ' checked' : '' %>> Ich habe die <a href="<%= ctx.termsUrl %>" target="_blank" rel="noopener">Teilnahmebedingungen</a> gelesen und stimme zu.</label>
+    <% } %>
+    <%# Falle für Bots: bleibt für Menschen unsichtbar und leer %>
+    <%# Kein Name wie „website“: den füllt das automatische Ausfüllen des Browsers sonst mit aus %>
+    <div class="hp" aria-hidden="true"><label>Dieses Feld bitte leer lassen <input name="bk_hp" tabindex="-1" autocomplete="off"></label></div>
+    <div class="actions"><button class="btn" type="submit"><%= ctx.isRequest ? 'Anfrage senden' : a.state === 'waitlist' ? 'Auf die Warteliste setzen' : (hasPrices ? 'Verbindlich buchen' : 'Anmelden') %></button></div>
+    <% if (!ctx.isRequest && hasPrices) { %><p class="small muted">Bezahlung auf Rechnung. Die Rechnung erhalten Sie nach der Buchung.</p><% } %>
+  </form>
+  <% } %>
+</article>
+<script src="/static/js/booking.js" defer></script>
+<%- include('partials/foot') %>

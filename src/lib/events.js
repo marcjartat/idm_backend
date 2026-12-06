@@ -1,0 +1,28 @@
+// Ereignisse im Ablauf (z. B. „Buchung bestätigt“), auf die andere Module reagieren, ohne dass der
+// Auslöser sie kennt. Ausgelöst wird nach dem Speichern (nach dem Commit). Ein Fehler in einem
+// Empfänger wird protokolliert und bricht weder den Auslöser noch andere Empfänger ab.
+//
+// Bekannte Ereignisse:
+//   booking.created    { id, status }                 Buchung oder Anfrage angelegt
+//   booking.confirmed  { id, from, notify, userId }  from: vorheriger Status
+//   booking.declined   { id, notify, userId }
+//   booking.cancelled  { id, notify, userId }
+//   proof.rejected     { id, bookingId, notify, userId }  Nachweis abgelehnt
+const handlers = new Map();
+
+function on(name, fn) {
+  if (!handlers.has(name)) handlers.set(name, []);
+  handlers.get(name).push(fn);
+}
+
+async function emit(name, payload) {
+  for (const fn of handlers.get(name) || []) {
+    try {
+      await fn(payload);
+    } catch (err) {
+      console.error(`Ereignis ${name}: Empfänger fehlgeschlagen:`, err);
+    }
+  }
+}
+
+module.exports = { on, emit };

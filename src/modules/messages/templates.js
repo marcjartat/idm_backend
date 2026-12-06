@@ -1,0 +1,130 @@
+// Mitgelieferte Vorlagen und Platzhalter. Der Kunde ändert Betreff, Text, PDF-Anhang und ob die
+// Nachricht verschickt wird; „Zurücksetzen“ stellt den Text hier wieder her.
+//
+// recipient: booker = buchende Person, staff = Adresse fürs Team (Einstellungen)
+// when: wann die Nachricht ausgelöst wird (Anzeige in der Verwaltung)
+
+const TEMPLATES = [
+  {
+    key: 'booking_confirmed', label: 'Buchung bestätigt', recipient: 'booker', attachPdf: true,
+    when: 'Direkt gebucht, oder eine offene Buchung wird in der Verwaltung bestätigt.',
+    subject: 'Ihre Buchung {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>vielen Dank für Ihre Buchung. Hiermit bestätigen wir Ihre Teilnahme:</p>
+<p><b>{{veranstaltung}}</b><br>{{termin}}<br>{{ort}}</p>
+<p>{{zeiten}}</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>Die Buchungsbestätigung finden Sie auch im Anhang. Ihre Buchung können Sie jederzeit hier ansehen: {{link}}</p>
+<p>Wir freuen uns auf Sie!</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'request_received', label: 'Anfrage eingegangen', recipient: 'booker', attachPdf: false,
+    when: 'Eine Anfrage wurde gesendet (Buchungsart „Nur Anfrage“).',
+    subject: 'Ihre Anfrage {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>vielen Dank für Ihre Anfrage zu <b>{{veranstaltung}}</b> am {{termin}}. Wir prüfen sie und melden uns so bald wie möglich. Erst mit unserer Bestätigung ist der Platz fix.</p>
+<p>{{teilnehmende}}</p>
+<p>Ihre Anfrage können Sie hier ansehen: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'waitlisted', label: 'Auf der Warteliste', recipient: 'booker', attachPdf: false,
+    when: 'Der Termin war ausgebucht, die Buchung steht auf der Warteliste.',
+    subject: 'Warteliste: {{veranstaltung}} ({{buchungsnummer}})',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>der Termin <b>{{veranstaltung}}</b> am {{termin}} ist derzeit ausgebucht. Sie stehen auf der Warteliste. Sobald ein Platz frei wird, melden wir uns.</p>
+<p>Ihre Buchung: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'request_confirmed', label: 'Anfrage bzw. Warteliste bestätigt', recipient: 'booker', attachPdf: true,
+    when: 'Eine Anfrage oder ein Platz auf der Warteliste wird in der Verwaltung bestätigt.',
+    subject: 'Bestätigt: {{veranstaltung}} ({{buchungsnummer}})',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>gute Nachricht: Wir bestätigen Ihre Teilnahme an <b>{{veranstaltung}}</b>.</p>
+<p>{{termin}}<br>{{ort}}</p>
+<p>{{zeiten}}</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>Die Bestätigung finden Sie auch im Anhang. Ihre Buchung: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'request_declined', label: 'Anfrage abgelehnt', recipient: 'booker', attachPdf: false,
+    when: 'Eine Anfrage oder ein Platz auf der Warteliste wird abgelehnt.',
+    subject: 'Ihre Anfrage {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>leider können wir Ihre Anfrage zu <b>{{veranstaltung}}</b> am {{termin}} nicht bestätigen. Gerne beraten wir Sie zu anderen Terminen.</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'booking_cancelled', label: 'Buchung storniert', recipient: 'booker', attachPdf: false,
+    when: 'Eine Buchung wird in der Verwaltung storniert.',
+    subject: 'Stornierung {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>Ihre Buchung {{buchungsnummer}} für <b>{{veranstaltung}}</b> am {{termin}} ist storniert.</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'proof_rejected', label: 'Nachweis abgelehnt', recipient: 'booker', attachPdf: false, requires: 'requirements',
+    when: 'Ein Nachweis wird in der Verwaltung abgelehnt.',
+    subject: 'Nachweis für {{veranstaltung}} bitte erneut einreichen',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>den Nachweis „{{nachweis}}“ für {{person}} konnten wir leider nicht annehmen:</p>
+<p><i>{{grund}}</i></p>
+<p>Bitte reichen Sie ihn über diesen Link erneut ein: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'proof_reminder', label: 'Erinnerung: Nachweise fehlen', recipient: 'booker', attachPdf: false, requires: 'requirements',
+    when: 'Einmal, wenn eine Frist für Nachweise näher rückt (Tage vorher: siehe Einstellungen).',
+    subject: 'Erinnerung: Nachweise für {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>für Ihre Buchung zu <b>{{veranstaltung}}</b> am {{termin}} fehlen uns noch diese Nachweise:</p>
+<p>{{nachweise}}</p>
+<p>Bitte reichen Sie sie über diesen Link ein: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'staff_new_booking', label: 'Hinweis ans Team: neue Buchung', recipient: 'staff', attachPdf: false,
+    when: 'Jede neue Buchung oder Anfrage, an die Team-Adresse aus den Einstellungen.',
+    subject: '{{status}}: {{buchungsnummer}} – {{veranstaltung}}',
+    body: `<p>Neu: <b>{{status}}</b> {{buchungsnummer}}</p>
+<p>{{veranstaltung}}, {{termin}}</p>
+<p>Gebucht von {{vorname}} {{nachname}} {{firma}} ({{email}}), Anzahl: {{anzahl}}, Summe: {{summe}}</p>
+<p>In der Verwaltung: {{link_verwaltung}}</p>`,
+  },
+];
+
+// Platzhalter. block: liefert HTML (Liste, Tabelle, Link) und gehört auf eine eigene Zeile.
+// only: nur in diesen Vorlagen sinnvoll
+const PLACEHOLDERS = [
+  { key: 'vorname', label: 'Vorname der buchenden Person' },
+  { key: 'nachname', label: 'Nachname der buchenden Person' },
+  { key: 'firma', label: 'Firma bzw. Organisation' },
+  { key: 'email', label: 'E-Mail der buchenden Person' },
+  { key: 'buchungsnummer', label: 'z. B. B-2026-00012' },
+  { key: 'status', label: 'Status der Buchung, z. B. „Bestätigt“' },
+  { key: 'veranstaltung', label: 'Titel der Veranstaltung' },
+  { key: 'termin', label: 'Datum bzw. Zeitraum des Termins' },
+  { key: 'ort', label: 'Ort(e) des Termins' },
+  { key: 'zeiten', label: 'Tage und Uhrzeiten als Liste', block: true },
+  { key: 'anzahl', label: 'Anzahl Personen bzw. Plätze' },
+  { key: 'teilnehmende', label: 'Teilnehmende als Liste (bei „nur Anzahl“: die Anzahl)', block: true },
+  { key: 'positionen', label: 'Positionen mit Preisen und Summe als Tabelle', block: true },
+  { key: 'summe', label: 'Gesamtbetrag' },
+  { key: 'link', label: 'Link zur Seite der Buchung', block: true },
+  { key: 'nachweise', label: 'Fehlende Nachweise mit Frist als Liste', block: true },
+  { key: 'nachweis', label: 'Bezeichnung des Nachweises', only: ['proof_rejected'] },
+  { key: 'person', label: 'Person, zu der der Nachweis gehört', only: ['proof_rejected'] },
+  { key: 'grund', label: 'Begründung der Ablehnung', only: ['proof_rejected'] },
+  { key: 'link_verwaltung', label: 'Link zur Buchung in der Verwaltung', block: true, only: ['staff_new_booking'] },
+  { key: 'absender', label: 'Name des Absenders (Einstellungen)' },
+];
+
+const byKey = Object.fromEntries(TEMPLATES.map((t) => [t.key, t]));
+const placeholdersFor = (key) => PLACEHOLDERS.filter((p) => !p.only || p.only.includes(key));
+
+module.exports = { TEMPLATES, PLACEHOLDERS, byKey, placeholdersFor };

@@ -1,0 +1,13 @@
+<%# Öffentlich je Termin: Knopf zur Buchung bzw. Anfrage oder zum externen System. ext: bookings.settings output() %>
+<% if (ext.mode !== 'none') { %>
+<div class="occ-booking">
+  <% if (ext.can_book) { %>
+  <a class="btn sm" href="<%= ext.url %>"<%= ext.mode === 'external' ? ' target="_blank" rel="noopener"' : '' %>><%= ext.label %><%= ext.mode === 'external' ? ' ↗' : '' %></a>
+  <% if (ext.state === 'waitlist') { %><span class="small muted">Ausgebucht, Warteliste möglich</span>
+  <% } else if (ext.state === 'full') { %><span class="small muted">Derzeit ausgebucht, Anfrage trotzdem möglich</span>
+  <% } else if (ext.seats_left != null && ext.mode !== 'external') { %><span class="small muted">noch <%= ext.seats_left %> <%= ext.seats_left === 1 ? 'Platz' : 'Plätze' %> frei</span><% } %>
+  <% } else if (ext.state === 'full') { %><span class="pill warn">ausgebucht</span>
+  <% } else if (ext.state === 'not_yet_open') { %><span class="small muted">Buchung noch nicht möglich</span>
+  <% } else if (ext.state === 'closed') { %><span class="small muted">Anmeldefrist abgelaufen</span><% } %>
+</div>
+<% } %>

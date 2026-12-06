@@ -1,0 +1,26 @@
+<%- include('partials/head') %>
+<% const b = booking; const isReq = b.kind === 'request'; %>
+<article class="public booking-doc">
+  <% if (isNew) { %>
+  <p class="notice ok"><% if (b.status === 'requested') { %>Danke, Ihre Anfrage ist bei uns eingegangen. Wir melden uns.<% } else if (b.status === 'waitlisted') { %>Danke, Sie stehen auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.<% } else { %>Danke, Ihre Buchung ist bestätigt.<% } %>
+    Bitte bewahren Sie den Link zu dieser Seite auf.</p>
+  <% } %>
+  <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+  <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+  <div class="pagehead">
+    <h1><%= b.status === 'confirmed' ? 'Buchungsbestätigung' : isReq ? 'Anfrage' : 'Buchung' %> <%= b.number %></h1>
+    <span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span>
+  </div>
+  <p><b><%= b.event_title %></b><br><%= formatDateRange(b.first_date, b.last_date) %></p>
+  <dl class="meta two">
+    <dt>Gebucht von</dt><dd><%= b.first_name %> <%= b.last_name %><%= b.company ? ', ' + b.company : '' %><br><%= b.email %></dd>
+    <% if (b.street) { %><dt>Rechnungsadresse</dt><dd><%= b.street %><br><%= b.postal_code %> <%= b.city %><%= b.country ? ', ' + countryName(b.country) : '' %><%= b.vat_id ? ' · UID ' + b.vat_id : '' %></dd><% } %>
+    <dt><%= isReq ? 'Angefragt am' : 'Gebucht am' %></dt><dd><%= formatDateTime(b.created_at) %></dd>
+    <% if (b.total_cents > 0) { %><dt>Zahlung</dt><dd><%= paymentMethods[b.payment_method] || b.payment_method %>: <%= paymentStatuses[b.payment_status] %></dd><% } %>
+  </dl>
+  <%- include('../_summary') %>
+  <% if (b.message) { %><h2>Ihre Nachricht</h2><p class="small pre"><%= b.message %></p><% } %>
+  <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b, token }) %><% }) %>
+  <p class="small muted noprint"><a href="#" onclick="window.print();return false">Drucken bzw. als PDF speichern</a> · <a href="/veranstaltungen/<%= b.event_slug %>">zur Veranstaltung</a></p>
+</article>
+<%- include('partials/foot') %>

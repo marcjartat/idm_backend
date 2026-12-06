@@ -1,0 +1,42 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/requirements">‹ Voraussetzungen</a></p>
+<div class="pagehead"><h1>Nachweise</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+<nav class="chips" aria-label="Status">
+  <a class="chip" href="?" aria-current="<%= !status %>">Alle offenen</a>
+  <% ['submitted', 'open', 'rejected'].forEach((k) => { %>
+  <a class="chip" href="?status=<%= k %>" aria-current="<%= status === k %>"><%= { submitted: 'Zu prüfen', open: 'Fehlen noch', rejected: 'Abgelehnt' }[k] %><span class="cnt"><%= counts[k] || 0 %></span></a>
+  <% }) %>
+</nav>
+<p class="muted small">Nachweise aus laufenden Buchungen für kommende Termine, nach Frist sortiert. Geprüfte sind ausgeblendet.</p>
+<% if (!proofs.length) { %>
+<p class="panel muted">Nichts zu tun.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Frist</th><th>Person</th><th>Voraussetzung</th><th>Angaben</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  <% proofs.forEach((x) => { const overdue = x.status !== 'submitted' && x.due_date && x.due_date < new Date().toISOString().slice(0, 10); %>
+  <tr>
+    <td class="small<%= overdue ? ' overdue' : '' %>"><%= x.due_date ? formatDate(x.due_date) : (x.timing === 'booking' ? 'beim Buchen' : '–') %><%= overdue ? ' (überfällig)' : '' %></td>
+    <td><%= x.first_name %> <%= x.last_name %><div class="small muted"><a href="/admin/bookings/<%= x.booking_id %>#nachweise"><%= x.number %></a> · <%= x.event_title %>, <%= formatDateRange(x.first_date, x.last_date) %></div></td>
+    <td><%= x.label %></td>
+    <td class="small">
+      <% if (x.ask_confirm) { %><%= x.confirmed ? '✓ bestätigt' : '✗' %><% } %>
+      <% if (x.ask_value) { %> · <%= x.value || '–' %><% } %>
+      <% if (x.ask_file) { %> · <% if (x.file_id) { %><a href="/admin/requirements/proofs/<%= x.id %>/file" target="_blank" rel="noopener">Datei</a><% } else { %>keine Datei<% } %><% } %>
+    </td>
+    <td><span class="pill rq-<%= x.status %>"><%= statuses[x.status] %></span></td>
+    <td>
+      <% if (x.status === 'submitted') { %>
+      <form method="post" action="/admin/requirements/proofs/<%= x.id %>"><input type="hidden" name="back" value="list"><button class="btn ok sm" name="action" value="approve">Geprüft</button></form>
+      <% } %>
+    </td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

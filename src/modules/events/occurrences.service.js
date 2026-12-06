@@ -311,6 +311,8 @@ async function changeStatus(id, status, user) {
 
 async function remove(id) {
   await getOr404(id);
+  const blocked = await extensions.deleteErrors(id);
+  if (blocked.length) throw new ValidationError({ status: blocked.join(' ') });
   await repo.remove(id);
 }
 

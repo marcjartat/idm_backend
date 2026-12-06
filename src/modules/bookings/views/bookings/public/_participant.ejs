@@ -1,0 +1,19 @@
+<%# Eine teilnehmende Person. r: { first, last, email, price }, i: Index oder __i__, ctx, form, errors %>
+<% const err = errors['p' + i]; const opts = ctx.pricing.options; %>
+<div class="bk-person<%= err ? ' err' : '' %>" data-bk-person>
+  <div class="bk-person-main">
+    <label class="field"><span class="lbl">Vorname *</span><input name="p<%= i %>_first" value="<%= r.first %>" autocomplete="off"></label>
+    <label class="field"><span class="lbl">Nachname *</span><input name="p<%= i %>_last" value="<%= r.last %>" autocomplete="off"></label>
+    <label class="field"><span class="lbl">E-Mail</span><input type="email" name="p<%= i %>_email" value="<%= r.email %>" autocomplete="off"></label>
+    <% if (opts.length > 1) { %>
+    <label class="field"><span class="lbl">Preis *</span>
+      <select name="p<%= i %>_price" data-bk-price>
+        <option value="">– bitte wählen –</option>
+        <% opts.forEach((o) => { %><option value="<%= o.key %>" data-total="<%= o.price.total %>" data-flat="<%= o.price.unit === 'flat' ? 1 : 0 %>"<%= r.price === o.key ? ' selected' : '' %>><%= o.label %></option><% }) %>
+      </select></label>
+    <% } %>
+  </div>
+  <button type="button" class="btn ghost sm danger bk-remove" data-bk-remove title="Person entfernen" aria-label="Person entfernen">✕</button>
+  <% ctx.sections.forEach((s) => { %><%- include(s.view, { ext: s.data, i, form, errors }) %><% }) %>
+  <% if (err) { %><small class="errmsg"><%= err %></small><% } %>
+</div>

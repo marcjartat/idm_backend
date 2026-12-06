@@ -20,7 +20,7 @@ function locationOptions(tree, used) {
  * Anzeige „ab“: je Preisgruppe nur der günstigste Preis. Hat eine Gruppe mehrere Preise
  * (z. B. je Tisch oder Bereich), wird er als „ab …“ ohne Ort gezeigt.
  */
-function summarize(prices) {
+function summarizeFrom(prices) {
   const byGroup = new Map();
   for (const p of prices) (byGroup.get(p.group.key) || byGroup.set(p.group.key, []).get(p.group.key)).push(p);
   return [...byGroup.values()].map((list) => {
@@ -61,9 +61,10 @@ function makeExtensions(target, isEnabled) {
   /**
    * Wirksame Preise von Kindern (Terminen): eigene Liste oder die geerbte.
    * Öffentlich mit Anzeige „ab“ zusammengefasst, sonst alle (z. B. Vorschau in der Verwaltung).
+   * summarize: false liefert auch öffentlich jeden einzelnen Preis (z. B. Auswahl beim Buchen).
    * → { [id]: { mode, display, inherited, currency, prices: [...], from, from_text } }
    */
-  async function childPricing(ids, { publicOnly }) {
+  async function childPricing(ids, { publicOnly, summarize = publicOnly }) {
     if (!child || !ids.length) return {};
     const ctxs = await target.children.contexts(ids);
     const present = ids.filter((id) => ctxs[id]);
@@ -82,7 +83,7 @@ function makeExtensions(target, isEnabled) {
       let prices = st.mode === 'prices'
         ? calc.effective(rows, ctx, { publicOnly, tree }).map((h) => service.priceOut(h, { tree, unitLabels }))
         : [];
-      if (publicOnly && st.display === 'from') prices = summarize(prices);
+      if (summarize && st.display === 'from') prices = summarizeFrom(prices);
       const from = prices.length ? Math.min(...prices.map((p) => p.total)) : null;
       out[id] = {
         mode: st.mode, display: st.display, inherited: !own, currency: config.currency,

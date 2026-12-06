@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Voraussetzungen</h1>
+  <a class="btn" href="/admin/requirements/new">+ Neue Voraussetzung</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% const todo = (openCounts.open || 0) + (openCounts.submitted || 0) + (openCounts.rejected || 0); %>
+<p class="panel small"><a href="/admin/requirements/proofs"><b>Nachweise bearbeiten</b></a>: <%= openCounts.submitted || 0 %> zu prüfen, <%= openCounts.open || 0 %> noch offen, <%= openCounts.rejected || 0 %> abgelehnt<%= todo ? '' : ' – alles erledigt' %>.</p>
+<p class="muted small">Auswahl je Veranstaltung im Formular der Veranstaltung. Beim Buchen wird je teilnehmender Person abgefragt, was hier eingestellt ist.</p>
+<% if (!requirements.length) { %>
+<p class="panel muted">Noch keine Voraussetzungen.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Bezeichnung</th><th>Abgefragt wird</th><th>Veranstaltungen</th></tr></thead>
+  <tbody>
+  <% requirements.forEach((r) => { %>
+  <tr<%= r.is_active ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/requirements/<%= r.id %>"><b><%= r.label %></b></a><% if (!r.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %>
+      <% if (r.description) { %><div class="small muted"><%= r.description %></div><% } %></td>
+    <td class="small"><%= asksText(r) %></td>
+    <td class="small"><%= r.usage_count %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

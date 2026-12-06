@@ -1,0 +1,30 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/messages">‹ Nachrichten</a></p>
+<div class="pagehead"><h1>Versandprotokoll</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<nav class="chips" aria-label="Status">
+  <a class="chip" href="?" aria-current="<%= !status %>">Alle</a>
+  <% Object.entries(statuses).forEach(([k, l]) => { %><a class="chip" href="?status=<%= k %>" aria-current="<%= status === k %>"><%= l %><span class="cnt"><%= counts[k] || 0 %></span></a><% }) %>
+</nav>
+<% if (!entries.length) { %>
+<p class="panel muted">Keine Nachrichten.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Erstellt</th><th>An</th><th>Betreff</th><th>Anlass</th><th>Status</th></tr></thead>
+  <tbody>
+  <% entries.forEach((e) => { %>
+  <tr>
+    <td class="small"><%= formatDateTime(e.created_at) %></td>
+    <td class="small"><%= e.payload.to %></td>
+    <td><a href="/admin/messages/outbox/<%= e.id %>"><%= e.payload.subject %></a><% if (e.payload.attachments && e.payload.attachments.length) { %> <span class="small muted">+ PDF</span><% } %>
+      <% if (e.ref_type === 'booking') { %><div class="small muted"><a href="/admin/bookings/<%= e.ref_id %>">zur Buchung</a></div><% } %></td>
+    <td class="small"><%= labels[e.label] || e.label || '' %></td>
+    <td><span class="pill ob-<%= e.status %>"><%= statuses[e.status] %></span><% if (e.status === 'sent') { %><div class="small muted"><%= formatDateTime(e.sent_at) %></div><% } else if (e.last_error) { %><div class="small bad"><%= e.last_error.slice(0, 120) %></div><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

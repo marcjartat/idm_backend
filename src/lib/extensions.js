@@ -11,6 +11,7 @@
 //   save(conn, entityId, values)  gelesene Werte in der Transaktion der Entität speichern
 //   copy(conn, fromId, toId)      eigene Daten beim Duplizieren eines Eintrags mitkopieren
 //   publishErrors(entityId)       → string[]  Gründe, warum nicht veröffentlicht werden darf
+//   deleteErrors(entityId)        → string[]  Gründe, warum nicht gelöscht werden darf (z. B. Buchungen vorhanden)
 //   output(entityIds, { publicOnly }) → { [entityId]: Daten }  für öffentliche Ansicht und API
 //   isEnabled()                   → false blendet die Erweiterung aus (ausgeschaltetes Modul)
 //   publicView                    EJS-Partial für die öffentliche Detailseite, bekommt { ext: Daten }
@@ -69,6 +70,12 @@ function create({ reserved = [] } = {}) {
     return out;
   }
 
+  async function deleteErrors(id) {
+    const out = [];
+    for (const ext of active()) if (ext.deleteErrors) out.push(...(await ext.deleteErrors(id)));
+    return out;
+  }
+
   /** { [eventId]: { [Erweiterung]: Daten } } */
   async function output(eventIds, opts) {
     const out = Object.fromEntries(eventIds.map((id) => [id, {}]));
@@ -110,7 +117,7 @@ function create({ reserved = [] } = {}) {
       .map((ext) => ({ name: ext.name, view: ext.publicView, data: data[ext.name] }));
   }
 
-  return { extend, formSections, read, save, copy, publishErrors, output, publicSections, filterIds, listBadges };
+  return { extend, formSections, read, save, copy, publishErrors, deleteErrors, output, publicSections, filterIds, listBadges };
 }
 
 module.exports = { create };

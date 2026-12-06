@@ -1,0 +1,40 @@
+<%- include('partials/head') %>
+<% const f = form; %>
+<p class="crumb"><a href="/admin/messages">‹ Nachrichten</a></p>
+<div class="pagehead"><h1>Absender und Layout</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% ['logo', 'test_to'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="/admin/messages/settings" enctype="multipart/form-data">
+    <h2>E-Mails</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'sender_name', label: 'Name des Absenders', value: f.sender_name, error: errors.sender_name, placeholder: 'z. B. Akademie Muster GmbH', hint: 'Erscheint als Absender, im Kopf der Mail und als {{absender}}.' }) %>
+      <%- include('partials/field', { name: 'reply_to', label: 'Antworten an', type: 'email', value: f.reply_to, error: errors.reply_to, hint: 'Leer: Antworten gehen an die Absenderadresse.' }) %>
+      <%- include('partials/field', { name: 'staff_email', label: 'Team-Adresse für neue Buchungen', type: 'email', value: f.staff_email, error: errors.staff_email, hint: 'Leer: kein Hinweis ans Team.' }) %>
+      <%- include('partials/field', { name: 'reminder_days', label: 'Erinnerung an fehlende Nachweise', type: 'number', value: f.reminder_days, error: errors.reminder_days, hint: 'Tage vor der Frist. Leer: keine Erinnerung.' }) %>
+    </div>
+    <h2>PDF und Fußzeile</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'address', label: 'Absenderzeilen im PDF', type: 'textarea', rows: 4, value: f.address, error: errors.address, wide: true, placeholder: 'Straße, PLZ Ort · Telefon · E-Mail · UID' }) %>
+      <%- include('partials/field', { name: 'footer', label: 'Fußzeile (E-Mails und PDF)', type: 'richtext', rows: 3, value: f.footer, error: errors.footer, wide: true }) %>
+    </div>
+    <div class="field<%= errors.logo ? ' err' : '' %>">
+      <span class="lbl">Logo (PNG oder JPG, rechts oben im PDF)</span>
+      <% if (sender.logo_file_id) { %><p><img src="/files/<%= sender.logo_file_id %>" alt="Logo" class="logo-preview"></p>
+      <label class="check small"><input type="checkbox" name="remove_logo" value="1"> Logo entfernen</label><% } %>
+      <input type="file" name="logo" accept="image/png,image/jpeg">
+      <% if (errors.logo) { %><small class="errmsg"><%= errors.logo %></small><% } %>
+    </div>
+    <div class="actions"><button class="btn" type="submit">Speichern</button></div>
+  </form>
+  <aside class="panel side">
+    <h2>Versand</h2>
+    <p class="small"><%= transport.text %><br>Absenderadresse: <b><%= transport.from %></b></p>
+    <p class="small muted">Server und Absenderadresse stehen in der Konfiguration (MAIL_TRANSPORT, MAIL_FROM, SMTP_…).</p>
+    <form method="post" action="/admin/messages/settings/test" class="stack">
+      <label class="field<%= errors.test_to ? ' err' : '' %>"><span class="lbl">Testnachricht an</span><input type="email" name="test_to"></label>
+      <button class="btn ghost sm">Testnachricht senden</button>
+    </form>
+  </aside>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,40 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Buchungen</h1></div>
+<nav class="chips" aria-label="Status">
+  <a class="chip" href="?<%= new URLSearchParams({ ...query, status: '' }).toString() %>" aria-current="<%= !status %>">Alle</a>
+  <% Object.entries(statuses).forEach(([k, label]) => { %>
+  <a class="chip" href="?<%= new URLSearchParams({ ...query, status: k }).toString() %>" aria-current="<%= status === k %>"><%= label %><span class="cnt"><%= counts[k] || 0 %></span></a>
+  <% }) %>
+</nav>
+<form class="filters" method="get">
+  <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
+  <% if (query.occurrence) { %><input type="hidden" name="occurrence" value="<%= query.occurrence %>"><% } %>
+  <label>Suche <input name="q" value="<%= q || '' %>" placeholder="Nummer, Name, E-Mail, Firma" size="28"></label>
+  <button class="btn ghost sm">Suchen</button>
+  <% if (q || query.occurrence || query.event) { %><a class="small" href="?<%= status ? 'status=' + status : '' %>">alle Termine, ohne Suche</a><% } %>
+</form>
+<% if (filterOccurrence) { %><p class="small">Termin: <a href="/admin/occurrences/<%= filterOccurrence.occurrence_id %>"><b><%= filterOccurrence.event_title %></b>, <%= formatDateRange(filterOccurrence.first_date, filterOccurrence.last_date) %></a></p><% } %>
+
+<% if (!bookings.length) { %>
+<p class="panel muted">Keine Buchungen gefunden.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Nummer</th><th>Termin</th><th>Gebucht von</th><th class="num">Pers.</th><th class="num">Summe</th><th>Status</th><th>Zahlung</th></tr></thead>
+  <tbody>
+  <% bookings.forEach((b) => { %>
+  <tr>
+    <td><a href="/admin/bookings/<%= b.id %>"><b><%= b.number %></b></a><div class="small muted"><%= formatDateTime(b.created_at) %><%= b.kind === 'request' ? ' · Anfrage' : '' %></div></td>
+    <td><a href="/admin/occurrences/<%= b.occurrence_id %>"><%= b.event_title %></a><div class="small muted"><%= formatDateRange(b.first_date, b.last_date) %></div></td>
+    <td><%= b.first_name %> <%= b.last_name %><div class="small muted"><%= b.company || b.email %></div></td>
+    <td class="num"><%= b.quantity %></td>
+    <td class="num"><%= b.total_cents == null ? 'offen' : formatMoneyBooking(b.total_cents) %></td>
+    <td><span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span></td>
+    <td class="small"><%= b.payment_status === 'none' ? '–' : paymentStatuses[b.payment_status] %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

@@ -27,6 +27,16 @@ function detectImageType(buf) {
   return null;
 }
 
+// Dokumente (z. B. Nachweise): PDF und die üblichen Bildformate
+const DOCUMENT_TYPES = { pdf: ['application/pdf', '.pdf'], jpg: IMAGE_TYPES.jpg, png: IMAGE_TYPES.png, webp: IMAGE_TYPES.webp };
+
+/** Dokumenttyp an den ersten Bytes oder null */
+function detectDocumentType(buf) {
+  if (buf.length >= 5 && buf.toString('ascii', 0, 5) === '%PDF-') return 'pdf';
+  const img = detectImageType(buf);
+  return DOCUMENT_TYPES[img] ? img : null;
+}
+
 // Höchstlängen der Spalten in files (und gleichlautend in Verknüpfungen wie event_images)
 const META_LIMITS = { title: 255, copyright: 255, alt_text: 500, caption: 500 };
 
@@ -87,6 +97,43 @@ async function createImage(upload, userId, meta = {}) {
   return id;
 }
 
+/**
+ * Legt ein privates Dokument an (PDF, JPG, PNG, WebP), z. B. einen Nachweis. Private Dateien sind nicht
+ * über /files/:id abrufbar; das Modul, das sie verwendet, liefert sie mit eigener Prüfung aus (sendFile).
+ * conn: optional die Transaktion des aufrufenden Moduls.
+ */
+async function createDocument(upload, userId, { conn = db } = {}) {
+  const kind = detectDocumentType(upload.buffer);
+  if (!kind) throw new ValidationError({ upload: 'Erlaubt sind PDF, JPG, PNG und WebP.' });
+  const type = DOCUMENT_TYPES[kind];
+  const id = crypto.randomUUID();
+  const checksum = crypto.createHash('sha256').update(upload.buffer).digest('hex');
+  const storageKey = await storage.save(upload.buffer, type[1]);
+  try {
+    await conn.query(
+      `INSERT INTO files (id, storage_key, original_name, mime_type, size_bytes, checksum, is_private, created_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+      [id, storageKey, upload.originalname.slice(0, 255), type[0], upload.size, checksum, userId]);
+  } catch (err) {
+    await storage.remove(storageKey);
+    throw err;
+  }
+  return id;
+}
+
+/** Datei an die Antwort schicken (nach der Zugriffsprüfung des Moduls). Private Dateien als Download. */
+async function sendFile(res, id) {
+  const file = await findById(id);
+  if (!file) throw new HttpError(404, 'Datei nicht gefunden');
+  res.type(file.mime_type);
+  res.set('X-Content-Type-Options', 'nosniff');
+  if (file.is_private) {
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(file.original_name)}`);
+  }
+  res.sendFile(storage.absolutePath(file.storage_key));
+}
+
 /** Ändert die Metadaten an der Datei. Sie gelten überall, wo die Datei verwendet wird. */
 async function updateMeta(id, meta) {
   const m = readMeta(meta);
@@ -114,11 +161,11 @@ async function deleteIfUnreferenced(id) {
 }
 
 const router = express.Router();
-// Hinweis Prototyp: Dateien sind ohne Anmeldung abrufbar. Sobald Nachweise hier liegen,
-// braucht es eine Zugriffsprüfung (öffentlich nur Bilder veröffentlichter Veranstaltungen).
+// Hinweis Prototyp: Öffentliche Dateien (Bilder) sind ohne Anmeldung abrufbar. Private Dateien
+// (Nachweise) nie über diesen Weg, sondern nur über die Seiten des Moduls, das sie verwendet.
 router.get('/files/:id', asyncHandler(async (req, res) => {
   const file = await findById(req.params.id);
-  if (!file) throw new HttpError(404, 'Datei nicht gefunden');
+  if (!file || file.is_private) throw new HttpError(404, 'Datei nicht gefunden');
   res.type(file.mime_type);
   res.set('Cache-Control', 'public, max-age=86400');
   res.set('X-Content-Type-Options', 'nosniff');
@@ -136,6 +183,9 @@ module.exports = {
   readMeta,
   findById,
   createImage,
+  createDocument,
+  detectDocumentType,
+  sendFile,
   updateMeta,
   deleteIfUnreferenced,
 };

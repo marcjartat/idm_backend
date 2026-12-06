@@ -1,0 +1,26 @@
+<%# Nachweise auf der Detailseite einer Buchung (Verwaltung). ext: [{ participant, proofs }] %>
+<h2 id="nachweise">Nachweise</h2>
+<% ext.forEach((g) => { %>
+<h3><%= g.participant.first_name %> <%= g.participant.last_name %></h3>
+<div class="rq-review-list">
+  <% g.proofs.forEach((x) => { %>
+  <div class="rq-review">
+    <div>
+      <b><%= x.label %></b> <span class="pill rq-<%= x.status %>"><%= proofStatuses[x.status] %></span>
+      <div class="small">
+        <% if (x.ask_confirm) { %><%= x.confirmed ? '✓ bestätigt' : '✗ nicht bestätigt' %><% } %>
+        <% if (x.ask_value) { %> · <%= x.value_label || 'Angabe' %>: <b><%= x.value || '–' %></b><% } %>
+        <% if (x.ask_file) { %> · <% if (x.file_id) { %><a href="/admin/requirements/proofs/<%= x.id %>/file" target="_blank" rel="noopener"><%= x.file_name %></a> <span class="muted">(<%= formatBytes(x.file_size) %>)</span><% } else { %>keine Datei<% } %><% } %>
+      </div>
+      <div class="small muted"><%= x.timing === 'booking' ? 'beim Buchen' : 'nachreichen' + (x.due_date ? ' bis ' + formatDate(x.due_date) : '') %><%= x.submitted_at ? ' · eingereicht ' + formatDateTime(x.submitted_at) : '' %><%= x.reviewed_at ? ' · geprüft ' + formatDateTime(x.reviewed_at) + ' (' + (x.reviewed_by_name || '–') + ')' : '' %></div>
+      <% if (x.review_note) { %><div class="small">Begründung: <%= x.review_note %></div><% } %>
+    </div>
+    <form method="post" action="/admin/requirements/proofs/<%= x.id %>" class="rq-review-form">
+      <% if (x.status !== 'approved') { %><button class="btn ok sm" name="action" value="approve">Geprüft</button><% } %>
+      <% if (x.status !== 'rejected') { %><input name="note" placeholder="Grund bei Ablehnung" maxlength="500"><button class="btn ghost danger sm" name="action" value="reject">Ablehnen</button><% } %>
+      <% if (x.status === 'approved' || x.status === 'rejected') { %><button class="btn ghost sm" name="action" value="reopen">Zurücksetzen</button><% } %>
+    </form>
+  </div>
+  <% }) %>
+</div>
+<% }) %>

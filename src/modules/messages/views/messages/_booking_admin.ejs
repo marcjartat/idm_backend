@@ -1,0 +1,28 @@
+<%# Abschnitt Nachrichten auf der Detailseite einer Buchung. ext: { bookingId, entries, templates, statuses } %>
+<h2 id="nachrichten">Nachrichten</h2>
+<p class="small"><a href="/admin/messages/bookings/<%= ext.bookingId %>/pdf" target="_blank" rel="noopener">PDF der Buchung ansehen ↗</a></p>
+<% if (ext.entries.length) { %>
+<div class="scroll">
+<table class="table small">
+  <tbody>
+  <% ext.entries.forEach((e) => { %>
+  <tr>
+    <td><%= formatDateTime(e.created_at) %></td>
+    <td><a href="/admin/messages/outbox/<%= e.id %>"><%= e.payload.subject %></a><div class="muted">an <%= e.payload.to %><%= e.payload.attachments && e.payload.attachments.length ? ' · mit PDF' : '' %></div></td>
+    <td><span class="pill ob-<%= e.status %>"><%= ext.statuses[e.status] %></span><% if (e.last_error && e.status !== 'sent') { %><div class="bad"><%= e.last_error.slice(0, 100) %></div><% } %></td>
+    <td>
+      <% if (e.status === 'failed') { %><form method="post" action="/admin/messages/outbox/<%= e.id %>/retry"><input type="hidden" name="back" value="booking"><button class="btn ghost sm">Erneut versuchen</button></form><% } %>
+      <% if (e.status === 'sent') { %><form method="post" action="/admin/messages/outbox/<%= e.id %>/resend" onsubmit="return confirm('Diese Nachricht nochmals senden?')"><input type="hidden" name="back" value="booking"><button class="btn ghost sm">Nochmals senden</button></form><% } %>
+    </td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } else { %><p class="small muted">Noch keine Nachrichten.</p><% } %>
+<form method="post" action="/admin/messages/bookings/<%= ext.bookingId %>/send" class="inline-form small" onsubmit="return confirm('Diese Nachricht an die buchende Person senden?')">
+  <label>Nachricht senden: <select name="template">
+    <% ext.templates.forEach((t) => { %><option value="<%= t.key %>"><%= t.label %><%= t.is_active ? '' : ' (sonst aus)' %></option><% }) %>
+  </select></label>
+  <button class="btn ghost sm">Senden</button>
+</form>

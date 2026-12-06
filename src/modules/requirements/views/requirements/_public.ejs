@@ -1,0 +1,12 @@
+<%# Öffentlich je Veranstaltung. ext: { items: [{ label, description, timing, timing_text, due_days_before, asks }], note } %>
+<h2>Voraussetzungen</h2>
+<% if (ext.items.length) { %>
+<ul class="rq-list">
+  <% ext.items.forEach((r) => { %>
+  <li><b><%= r.label %></b><% if (r.description) { %> – <%= r.description %><% } %>
+    <span class="small muted">· Nachweis <%= r.timing === 'later' ? (r.due_days_before ? 'bis ' + r.due_days_before + ' Tage vor Beginn' : 'bis Beginn') + ' nachreichbar' : 'beim Buchen' %></span></li>
+  <% }) %>
+</ul>
+<% } %>
+<%# note ist beim Speichern bereinigtes HTML %>
+<% if (ext.note) { %><div class="prose"><%- ext.note %></div><% } %>

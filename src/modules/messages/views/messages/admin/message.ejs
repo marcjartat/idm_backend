@@ -1,0 +1,31 @@
+<%- include('partials/head') %>
+<% const p = entry.payload; %>
+<p class="crumb"><a href="/admin/messages/outbox">‹ Versandprotokoll</a></p>
+<div class="pagehead"><h1><%= p.subject %></h1><span class="pill ob-<%= entry.status %>"><%= statuses[entry.status] %></span></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<div class="layout">
+  <div>
+    <dl class="meta two">
+      <dt>An</dt><dd><%= p.to %></dd>
+      <% if (p.replyTo) { %><dt>Antworten an</dt><dd><%= p.replyTo %></dd><% } %>
+      <dt>Anlass</dt><dd><%= label || '–' %></dd>
+      <% if (p.attachments && p.attachments.length) { %><dt>Anhang</dt><dd>PDF der Buchung<% if (entry.ref_type === 'booking') { %> (<a href="/admin/messages/bookings/<%= entry.ref_id %>/pdf" target="_blank" rel="noopener">aktuellen Stand ansehen</a>)<% } %></dd><% } %>
+    </dl>
+    <iframe class="mail-preview" sandbox srcdoc="<%= p.html %>" title="Inhalt der Nachricht"></iframe>
+  </div>
+  <aside class="panel side">
+    <dl class="meta">
+      <dt>Erstellt</dt><dd><%= formatDateTime(entry.created_at) %></dd>
+      <% if (entry.sent_at) { %><dt>Gesendet</dt><dd><%= formatDateTime(entry.sent_at) %></dd><% } %>
+      <dt>Versuche</dt><dd><%= entry.attempts %> von <%= maxAttempts %></dd>
+      <% if (entry.status === 'pending' && entry.attempts) { %><dt>Nächster Versuch</dt><dd><%= formatDateTime(entry.next_attempt_at) %></dd><% } %>
+      <% if (entry.last_error) { %><dt>Letzter Fehler</dt><dd class="bad small"><%= entry.last_error %></dd><% } %>
+    </dl>
+    <% if (entry.ref_type === 'booking') { %><p class="small"><a href="/admin/bookings/<%= entry.ref_id %>">zur Buchung</a></p><% } %>
+    <div class="stack">
+      <% if (entry.status === 'failed') { %><form method="post" action="/admin/messages/outbox/<%= entry.id %>/retry"><button class="btn sm">Erneut versuchen</button></form><% } %>
+      <% if (entry.status === 'sent') { %><form method="post" action="/admin/messages/outbox/<%= entry.id %>/resend" onsubmit="return confirm('Diese Nachricht nochmals senden?')"><button class="btn ghost sm">Nochmals senden</button></form><% } %>
+    </div>
+  </aside>
+</div>
+<%- include('partials/foot') %>

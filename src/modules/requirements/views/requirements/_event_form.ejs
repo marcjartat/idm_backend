@@ -1,0 +1,26 @@
+<%# Abschnitt Voraussetzungen im Formular einer Veranstaltung. ext: requirements.service eventForm() %>
+<h2>Voraussetzungen</h2>
+<input type="hidden" name="rq_present" value="1">
+<div class="rq-section" data-rq>
+  <% if (!ext.rows.length) { %>
+  <p class="muted small">Noch keine Voraussetzungen angelegt. <a href="/admin/requirements/new">Voraussetzung anlegen</a></p>
+  <% } else { %>
+  <div class="rq-rows">
+    <% ext.rows.forEach((r) => { const err = errors['rq_' + r.id]; %>
+    <div class="rq-row<%= err ? ' err' : '' %>" data-rq-row>
+      <label class="check"><input type="checkbox" name="rq_<%= r.id %>" value="1" data-rq-on<%= r.on ? ' checked' : '' %>> <b><%= r.label %></b> <span class="small muted">(<%= r.asks %>)</span></label>
+      <div class="rq-opts" data-rq-opts<%= r.on ? '' : ' hidden' %>>
+        <select name="rq_<%= r.id %>_timing" data-rq-timing>
+          <% Object.entries(ext.timings).forEach(([k, l]) => { %><option value="<%= k %>"<%= r.timing === k ? ' selected' : '' %>><%= l %></option><% }) %>
+        </select>
+        <label class="small" data-rq-days<%= r.timing === 'later' ? '' : ' hidden' %>>bis <input type="number" min="0" name="rq_<%= r.id %>_days" value="<%= r.days %>" placeholder="0" class="rq-days"> Tage vor Beginn</label>
+      </div>
+      <% if (err) { %><small class="errmsg"><%= err %></small><% } %>
+    </div>
+    <% }) %>
+  </div>
+  <p class="muted small">Beim Buchen fragt das Formular diese Voraussetzungen je teilnehmender Person ab. Termine übernehmen sie. <a href="/admin/requirements">Liste bearbeiten</a></p>
+  <% } %>
+  <%- include('partials/field', { name: 'rq_note', label: 'Weitere Hinweise', type: 'richtext', rows: 3, value: ext.note, error: errors.rq_note, wide: true, hint: 'Freier Text, z. B. empfohlene Vorkenntnisse. Erscheint öffentlich unter den Voraussetzungen.' }) %>
+</div>
+<script src="/static/js/requirements.js" defer></script>

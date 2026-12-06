@@ -1,0 +1,170 @@
+const express = require('express');
+const multer = require('multer');
+const config = require('../../config');
+const repo = require('./bookings.repository');
+const service = require('./bookings.service');
+const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
+
+// Öffentliches Formular als multipart, damit Erweiterungen Dateien (z. B. Nachweise) mitschicken können
+const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: config.maxUploadBytes, files: 60, fields: 2000 } });
+const parseForm = (req, res, next) => upload.any()(req, res, (err) => {
+  if (err) {
+    req.uploadError = err.code === 'LIMIT_FILE_SIZE'
+      ? `Eine Datei ist größer als ${Math.round(config.maxUploadBytes / 1024 / 1024)} MB.`
+      : 'Das Formular konnte nicht gelesen werden.';
+    req.body = req.body || {};
+  }
+  next();
+});
+
+/* ---------- Öffentlich ---------- */
+
+const pub = express.Router();
+
+async function renderForm(res, ctx, { form, errors = {}, status = 200 }) {
+  const o = ctx.occurrence;
+  res.status(status).render('bookings/public/form', {
+    title: `${ctx.isRequest ? 'Anfrage' : 'Buchung'}: ${o.event_title}`,
+    ctx, o, form, errors, qtyField: service.qtyField,
+  });
+}
+
+pub.get('/buchen/:id', asyncHandler(async (req, res) => {
+  const ctx = await service.formContext(req.params.id);
+  await renderForm(res, ctx, { form: service.emptyForm(ctx) });
+}));
+
+pub.post('/buchen/:id', parseForm, asyncHandler(async (req, res) => {
+  try {
+    if (req.uploadError) throw new ValidationError({ booking: req.uploadError });
+    const r = await service.create(req.params.id, req.body, { source: 'public', files: req.files || [] });
+    res.redirect(303, `/buchung/${r.token}?neu=1`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    const ctx = await service.formContext(req.params.id);
+    await renderForm(res, ctx, { form: service.echo(req.body), errors: err.errors, status: 422 });
+  }
+}));
+
+/** Buchung über den geheimen Link; 404 ohne Hinweis, ob es die Buchung gibt */
+async function byToken(token) {
+  const b = /^[A-Za-z0-9_-]{43}$/.test(token) ? await repo.findByToken(token) : null;
+  if (!b) throw new HttpError(404, 'Buchung nicht gefunden');
+  return b;
+}
+
+const PUBLIC_NOTICES = { proof: 'Danke, Ihr Nachweis ist eingegangen. Wir prüfen ihn.' };
+
+/** Seite der Buchenden; auch für Aktionen anderer Module (z. B. Nachweis nachreichen) mit Fehlern */
+async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
+  const b = await byToken(req.params.token);
+  const d = await service.details(b);
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.status(status).render('bookings/public/show', {
+    title: `${b.kind === 'request' ? 'Anfrage' : 'Buchung'} ${b.number}`,
+    ...d, token: req.params.token, isNew: req.query.neu === '1', errors,
+    sections: await service.extensions.publicSections(b, d.participants),
+    statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
+    notice: PUBLIC_NOTICES[req.query.notice] || null,
+  });
+}
+
+pub.get('/buchung/:token', asyncHandler((req, res) => renderBookingPage(req, res)));
+
+/* ---------- API ---------- */
+
+const api = express.Router();
+api.use(express.json({ limit: '200kb' }));
+
+/**
+ * POST /api/occurrences/:id/bookings
+ * { booker: { first_name, last_name, email, phone, company, street, postal_code, city, country, vat_id, participates, price },
+ *   participants: [{ first_name, last_name, email, price }], message, terms_accepted }
+ * Bei participant_mode quantity statt participants: quantity (ein Preis) oder tickets: [{ price, quantity }]
+ * price: Schlüssel aus GET …/bookings/options (nur nötig, wenn es mehrere Preise gibt)
+ */
+api.post('/:id/bookings', asyncHandler(async (req, res) => {
+  try {
+    const r = await service.create(req.params.id, service.bodyFromJson(req.body || {}), { source: 'api' });
+    const b = await repo.findById(r.id);
+    res.status(201).json({ data: { ...service.toApi(await service.details(b)), url: `/buchung/${r.token}` } });
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    res.status(422).json({ error: 'validation', errors: err.errors });
+  }
+}));
+
+/** Was beim Buchen gewählt bzw. angegeben werden muss: Preise, Zustimmung, Verfügbarkeit */
+api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
+  const ctx = await service.formContext(req.params.id);
+  res.json({
+    data: {
+      mode: ctx.setting.mode, open: ctx.open, state: ctx.availability.state, seats_left: ctx.availability.seats_left,
+      pricing_mode: ctx.pricing.mode,
+      prices: ctx.pricing.options.map((o) => ({ key: o.key, label: o.label, amount: o.price.amount, total: o.price.total, unit: o.price.unit, tax_rate: o.price.tax_rate, is_from: !!o.price.is_from })),
+      terms_url: ctx.termsUrl,
+      address_required: ctx.pricing.mode === 'prices',
+      participant_mode: ctx.quantity ? 'quantity' : 'names', // quantity: statt participants nur quantity bzw. tickets senden
+    },
+  });
+}));
+
+/* ---------- Verwaltung ---------- */
+
+const admin = express.Router();
+
+const NOTICES = {
+  proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
+  payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.',
+  message: 'Nachricht eingereiht.', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
+};
+
+/** „Person benachrichtigen“: nur wenn das Kästchen im Formular stand und abgehakt wurde, nicht benachrichtigen */
+const notifyOf = (req) => (req.body.notify_present === '1' ? req.body.notify === '1' : true);
+
+admin.get('/', asyncHandler(async (req, res) => {
+  const status = service.STATUSES[req.query.status] ? req.query.status : null;
+  const q = req.query.q ? String(req.query.q).trim().slice(0, 100) : null;
+  const occurrenceId = req.query.occurrence ? String(req.query.occurrence) : null;
+  const eventId = req.query.event ? String(req.query.event) : null;
+  const bookings = await repo.list({ status, q, occurrenceId, eventId });
+  res.render('bookings/admin/list', {
+    title: 'Buchungen', bookings, counts: await repo.countByStatus(), status, q, query: req.query,
+    statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES,
+    filterOccurrence: occurrenceId && bookings[0] ? bookings[0] : null,
+  });
+}));
+
+/** Detailseite; auch für Aktionen anderer Module (z. B. Nachweis prüfen) mit Fehlern. id: Buchung */
+async function renderDetail(req, res, { errors = {}, status = 200, id = req.params.id } = {}) {
+  const b = await service.getOr404(id);
+  const d = await service.details(b);
+  res.status(status).render('bookings/admin/show', {
+    title: `${b.kind === 'request' ? 'Anfrage' : 'Buchung'} ${b.number}`,
+    ...d, errors,
+    sections: await service.extensions.adminSections(b, d.participants),
+    statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
+    notice: NOTICES[req.query.notice] || null,
+  });
+}
+
+admin.get('/:id', asyncHandler((req, res) => renderDetail(req, res)));
+
+const action = (fn, notice) => asyncHandler(async (req, res) => {
+  try {
+    await fn(req);
+  } catch (err) {
+    if (err instanceof ValidationError) return renderDetail(req, res, { errors: err.errors, status: 422 });
+    throw err;
+  }
+  res.redirect(`/admin/bookings/${req.params.id}?notice=${notice}`);
+});
+
+admin.post('/:id/confirm', action((req) => service.confirm(req.params.id, { allowOverbooking: req.body.overbook === '1', notify: notifyOf(req) }, req.user), 'confirmed'));
+admin.post('/:id/decline', action((req) => service.decline(req.params.id, req.user, { notify: notifyOf(req) }), 'declined'));
+admin.post('/:id/cancel', action((req) => service.cancel(req.params.id, req.user, { notify: notifyOf(req) }), 'cancelled'));
+admin.post('/:id/payment', action((req) => service.setPayment(req.params.id, String(req.body.payment_status || ''), req.user), 'payment'));
+admin.post('/:id/note', action((req) => service.saveNote(req.params.id, req.body.internal_note, req.user), 'note'));
+
+module.exports = { pub, api, admin, byToken, parseForm, renderBookingPage, renderAdminBooking: renderDetail };

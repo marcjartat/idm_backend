@@ -1,0 +1,64 @@
+const path = require('path');
+const modules = require('../../lib/modules');
+const files = require('../files');
+const routes = require('./requirements.routes');
+const service = require('./requirements.service');
+const repo = require('./requirements.repository');
+
+// Optionales Modul: Voraussetzungen (z. B. Kälteschein Kategorie A) und Nachweise.
+// Die Liste der Voraussetzungen gilt für die ganze Instanz. Je Eintrag wird festgelegt, was abgefragt
+// wird: Bestätigung, eine Angabe (z. B. Nummer) und/oder eine Datei. An der Veranstaltung werden
+// Voraussetzungen ausgewählt, je mit Zeitpunkt: beim Buchen verpflichtend oder nachreichen bis n Tage
+// vor Beginn. Termine übernehmen sie. Dazu kommt ein freier Text „Weitere Hinweise“.
+//
+// Mit dem Modul bookings fragt das Buchungsformular die Nachweise je teilnehmender Person ab.
+// Nachweise lassen sich über den Link der Buchung nachreichen und in der Verwaltung prüfen.
+// Dateien sind privat (nicht über /files/:id abrufbar).
+module.exports = {
+  name: 'requirements',
+  label: 'Voraussetzungen',
+  description: 'Voraussetzungen je Veranstaltung (z. B. Scheine, Ausbildungen), Nachweise beim Buchen oder später, Prüfung in der Verwaltung.',
+  optional: true,
+  viewsDir: path.join(__dirname, 'views'),
+  register(app) {
+    const isEnabled = () => modules.isEnabled('requirements');
+    const events = modules.all().find((m) => m.name === 'events');
+    events.extend({
+      name: 'requirements',
+      isEnabled,
+      formView: 'requirements/_event_form',
+      publicView: 'requirements/_public',
+      form: service.eventForm,
+      read: service.readEvent,
+      async save(conn, id, values) {
+        if (values) await repo.saveForEvent(conn, id, values.items, values.note);
+      },
+      async copy(conn, fromId, toId) {
+        await repo.copyForEvent(conn, fromId, toId);
+      },
+      output: service.eventOutput,
+    });
+    files.registerReference('booking_participant_requirements', 'file_id');
+
+    const bookings = modules.all().find((m) => m.name === 'bookings');
+    if (bookings) {
+      const both = () => isEnabled() && modules.isEnabled('bookings');
+      bookings.extendBooking({
+        name: 'requirements',
+        isEnabled: both,
+        formData: service.bookingFormData,
+        participantView: 'requirements/_participant',
+        read: service.bookingRead,
+        save: service.bookingSave,
+        adminData: service.byParticipant,
+        adminView: 'requirements/_booking_admin',
+        publicData: service.byParticipant,
+        publicView: 'requirements/_booking_public',
+      });
+      app.use(modules.gate('requirements', modules.gate('bookings', routes.makePublic(bookings))));
+    }
+    app.locals.proofStatuses = service.PROOF_STATUSES;
+    app.use('/admin/requirements', modules.gate('requirements', routes.admin));
+    app.locals.nav.push({ href: '/admin/requirements', label: 'Voraussetzungen', order: 21, module: 'requirements' });
+  },
+};

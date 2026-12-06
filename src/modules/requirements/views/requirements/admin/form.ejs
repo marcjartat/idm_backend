@@ -1,0 +1,33 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !requirement; %>
+<p class="crumb"><a href="/admin/requirements">‹ Alle Voraussetzungen</a></p>
+<div class="pagehead"><h1><%= isNew ? 'Neue Voraussetzung' : requirement.label %></h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% ['ask', 'delete'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/requirements' : '/admin/requirements/' + requirement.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'label', label: 'Bezeichnung', value: f.label, error: errors.label, required: true, wide: true, placeholder: 'z. B. Kälteschein Kategorie A' }) %>
+      <%- include('partials/field', { name: 'slug', label: 'Kürzel', value: f.slug, error: errors.slug, hint: isNew ? 'Leer lassen: aus der Bezeichnung. Für API und Anbindungen.' : 'Ändern kann Anbindungen stören.' }) %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: 'Leer = ans Ende' }) %>
+      <%- include('partials/field', { name: 'description', label: 'Erläuterung (öffentlich)', type: 'textarea', rows: 2, value: f.description, error: errors.description, wide: true }) %>
+    </div>
+    <h2>Abfrage je teilnehmender Person</h2>
+    <label class="check"><input type="checkbox" name="ask_confirm" value="1"<%= f.ask_confirm === '1' ? ' checked' : '' %>> Bestätigung „erfülle ich“</label>
+    <label class="check"><input type="checkbox" name="ask_value" value="1"<%= f.ask_value === '1' ? ' checked' : '' %>> Angabe, z. B. Nummer des Scheins</label>
+    <div class="grid"><%- include('partials/field', { name: 'value_label', label: 'Bezeichnung der Angabe', value: f.value_label, error: errors.value_label, placeholder: 'z. B. Nummer des Kältescheins' }) %></div>
+    <label class="check"><input type="checkbox" name="ask_file" value="1"<%= f.ask_file === '1' ? ' checked' : '' %>> Nachweis als Datei (PDF oder Foto)</label>
+    <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> aktiv (deaktivierte sind nicht mehr wählbar und werden nicht mehr abgefragt)</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Verwendung</h2>
+    <p class="small"><%= requirement.usage.events %> Veranstaltung(en), <%= requirement.usage.proofs %> Nachweis(e)</p>
+    <% if (!requirement.usage.events && !requirement.usage.proofs) { %>
+    <form method="post" action="/admin/requirements/<%= requirement.id %>/delete" onsubmit="return confirm('Diese Voraussetzung löschen?')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } else { %><p class="small muted">Verwendete Einträge lassen sich nur deaktivieren.</p><% } %>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

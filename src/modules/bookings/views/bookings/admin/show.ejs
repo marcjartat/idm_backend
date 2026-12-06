@@ -1,0 +1,79 @@
+<%- include('partials/head') %>
+<% const b = booking; const isReq = b.kind === 'request'; %>
+<p class="crumb"><a href="/admin/bookings">‹ Alle Buchungen</a> · <a href="/admin/bookings?occurrence=<%= b.occurrence_id %>">Buchungen dieses Termins</a></p>
+<div class="pagehead">
+  <h1><%= isReq ? 'Anfrage' : 'Buchung' %> <%= b.number %></h1>
+  <span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+
+<div class="layout">
+  <div class="panel">
+    <h2>Termin</h2>
+    <p><a href="/admin/occurrences/<%= b.occurrence_id %>"><b><%= b.event_title %></b>, <%= formatDateRange(b.first_date, b.last_date) %></a>
+      <% if (b.occurrence_status === 'cancelled') { %> <span class="pill warn">Termin abgesagt</span><% } %></p>
+    <h2>Gebucht von</h2>
+    <dl class="meta two">
+      <dt>Name</dt><dd><%= b.first_name %> <%= b.last_name %></dd>
+      <dt>E-Mail</dt><dd><a href="mailto:<%= b.email %>"><%= b.email %></a></dd>
+      <% if (b.phone) { %><dt>Telefon</dt><dd><%= b.phone %></dd><% } %>
+      <% if (b.company) { %><dt>Firma</dt><dd><%= b.company %></dd><% } %>
+      <% if (b.street) { %><dt>Rechnungsadresse</dt><dd><%= b.street %>, <%= b.postal_code %> <%= b.city %><%= b.country ? ', ' + countryName(b.country) : '' %></dd><% } %>
+      <% if (b.vat_id) { %><dt>UID</dt><dd><%= b.vat_id %></dd><% } %>
+      <dt>Konto</dt><dd><%= b.user_id ? 'angemeldet' : 'Gast' %> · über <%= { public: 'Website', api: 'API', admin: 'Verwaltung' }[b.source] || b.source %></dd>
+    </dl>
+    <% if (b.message) { %><h2>Nachricht</h2><p class="small pre"><%= b.message %></p><% } %>
+    <%- include('../_summary') %>
+    <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b }) %><% }) %>
+  </div>
+
+  <aside class="panel side">
+    <h2>Status</h2>
+    <p><span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span></p>
+    <div class="stack">
+      <% const notifyBox = isModuleEnabled('messages') ? '<input type="hidden" name="notify_present" value="1"><label class="check small"><input type="checkbox" name="notify" value="1" checked> Person per E-Mail benachrichtigen</label>' : ''; %>
+      <% if (['requested', 'waitlisted', 'pending'].includes(b.status)) { %>
+      <form method="post" action="/admin/bookings/<%= b.id %>/confirm" class="stack">
+        <button class="btn ok">Bestätigen</button>
+        <% if (b.price_fixed_at === 'confirmation') { %><small class="hint">Der Preis wird dabei neu berechnet.</small><% } %>
+        <label class="check small"><input type="checkbox" name="overbook" value="1"> Überbuchung zulassen</label>
+        <%- notifyBox %>
+      </form>
+      <% } %>
+      <% if (['requested', 'waitlisted'].includes(b.status)) { %>
+      <form method="post" action="/admin/bookings/<%= b.id %>/decline" class="stack" onsubmit="return confirm('Diese Anfrage ablehnen?')"><button class="btn ghost danger">Ablehnen</button><%- notifyBox %></form>
+      <% } %>
+      <% if (['pending', 'confirmed'].includes(b.status)) { %>
+      <form method="post" action="/admin/bookings/<%= b.id %>/cancel" class="stack" onsubmit="return confirm('Diese Buchung stornieren? Die Plätze werden frei.')"><button class="btn ghost danger">Stornieren</button><%- notifyBox %></form>
+      <% } %>
+    </div>
+    <h2>Zahlung</h2>
+    <p class="small"><%= paymentMethods[b.payment_method] || b.payment_method %><br>
+      <b><%= paymentStatuses[b.payment_status] %></b><%= b.paid_at ? ' am ' + formatDateTime(b.paid_at) : '' %></p>
+    <% if (b.total_cents > 0 && !['declined'].includes(b.status)) { %>
+    <div class="stack">
+      <% if (b.payment_status !== 'paid') { %><form method="post" action="/admin/bookings/<%= b.id %>/payment"><input type="hidden" name="payment_status" value="paid"><button class="btn ghost sm">Als bezahlt markieren</button></form><% } %>
+      <% if (b.payment_status === 'paid') { %>
+      <form method="post" action="/admin/bookings/<%= b.id %>/payment"><input type="hidden" name="payment_status" value="open"><button class="btn ghost sm">Doch nicht bezahlt</button></form>
+      <form method="post" action="/admin/bookings/<%= b.id %>/payment"><input type="hidden" name="payment_status" value="refunded"><button class="btn ghost sm">Als erstattet markieren</button></form>
+      <% } %>
+    </div>
+    <% } %>
+    <h2>Interne Notiz</h2>
+    <form method="post" action="/admin/bookings/<%= b.id %>/note" class="stack">
+      <textarea name="internal_note" rows="4" class="note"><%= b.internal_note || '' %></textarea>
+      <button class="btn ghost sm">Notiz speichern</button>
+    </form>
+    <dl class="meta">
+      <dt><%= isReq ? 'Angefragt' : 'Gebucht' %></dt><dd><%= formatDateTime(b.created_at) %></dd>
+      <% if (b.confirmed_at) { %><dt>Bestätigt</dt><dd><%= formatDateTime(b.confirmed_at) %></dd><% } %>
+      <% if (b.cancelled_at) { %><dt><%= b.status === 'declined' ? 'Abgelehnt' : 'Storniert' %></dt><dd><%= formatDateTime(b.cancelled_at) %></dd><% } %>
+      <% if (b.price_fixed_at !== 'booking') { %><dt>Preis gilt</dt><dd><%= b.price_fixed_at === 'request' ? 'bei der Anfrage' : 'bei der Bestätigung' %></dd><% } %>
+      <% if (b.terms_accepted_at) { %><dt>Bedingungen akzeptiert</dt><dd><%= formatDateTime(b.terms_accepted_at) %></dd><% } %>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(b.updated_at) %><br><span class="muted"><%= b.updated_by_name || '–' %></span></dd>
+    </dl>
+    <p class="small"><a href="/buchung/<%= b.access_token %>" target="_blank" rel="noopener">Seite der Buchenden ansehen ↗</a></p>
+  </aside>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Nachrichten</h1>
+  <a class="btn ghost" href="/admin/messages/settings">Absender und Layout</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="panel small">
+  <b>Versand:</b> <%= transport.text %> · Absender <%= sender.sender_name ? sender.sender_name + ' ' : '' %>&lt;<%= transport.from %>&gt;<br>
+  <a href="/admin/messages/outbox"><b>Versandprotokoll</b></a>: <%= counts.sent || 0 %> gesendet<%= counts.pending ? ', ' + counts.pending + ' wartend' : '' %><% if (counts.failed) { %>, <a href="/admin/messages/outbox?status=failed" class="bad"><b><%= counts.failed %> fehlgeschlagen</b></a><% } %>
+</p>
+<p class="muted small">Diese Nachrichten verschickt die App von selbst. Betreff, Text und PDF-Anhang lassen sich je Vorlage ändern; „Zurücksetzen“ stellt den mitgelieferten Text wieder her.</p>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Vorlage</th><th>Wann</th><th>An</th><th>PDF</th><th></th></tr></thead>
+  <tbody>
+  <% templates.forEach((t) => { %>
+  <tr<%= t.is_active ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/messages/templates/<%= t.key %>"><b><%= t.label %></b></a>
+      <div class="small muted"><%= t.subject %></div></td>
+    <td class="small"><%= t.when %></td>
+    <td class="small"><%= t.recipient === 'staff' ? (sender.staff_email ? 'Team' : 'Team (keine Adresse eingestellt)') : 'buchende Person' %></td>
+    <td class="small"><%= t.attach_pdf ? 'ja' : '' %></td>
+    <td class="small"><% if (!t.is_active) { %><span class="pill st-archived">aus</span><% } else if (t.edited) { %><span class="pill">geändert</span><% } else { %><span class="muted">Standard</span><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<%- include('partials/foot') %>

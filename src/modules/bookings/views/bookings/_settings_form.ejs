@@ -1,0 +1,43 @@
+<%# Abschnitt Buchung im Formular einer Veranstaltung (child false) oder eines Termins (child true). ext: bookings.settings form() %>
+<% const v = ext.values; %>
+<h2>Buchung</h2>
+<input type="hidden" name="booking_present" value="1">
+<div class="booking-settings" data-booking-settings>
+<% if (ext.child) { %>
+  <% if (ext.summary) { const s = ext.summary; %>
+  <p class="small">Bisher: <b><%= s.taken %></b> Teilnehmende gebucht<%= s.requested ? ', ' + s.requested + ' angefragt' : '' %><%= s.waitlisted ? ', ' + s.waitlisted + ' auf der Warteliste' : '' %>
+    <% if (s.total) { %> · <a href="/admin/bookings?occurrence=<%= ext.occurrenceId %>">Buchungen ansehen</a><% } %></p>
+  <% } %>
+  <p class="small muted">Von der Veranstaltung: <%= ext.inherited %></p>
+  <label class="check"><input type="checkbox" name="booking_own" value="1" data-bk-own<%= ext.own ? ' checked' : '' %>> Eigene Buchungsart für diesen Termin</label>
+<% } %>
+  <div data-bk-editor<%= ext.child && !ext.own ? ' hidden' : '' %>>
+    <div class="grid">
+      <label class="field<%= errors.booking_mode ? ' err' : '' %>"><span class="lbl">Buchungsart</span>
+        <select name="booking_mode" data-bk-mode>
+          <% if (!ext.child) { %><option value=""<%= !v.mode ? ' selected' : '' %>>Keine Buchung (nur Information)</option><% } %>
+          <% Object.entries(ext.modes).filter(([k]) => ext.child || k !== 'none').forEach(([k, l]) => { %><option value="<%= k %>"<%= v.mode === k ? ' selected' : '' %>><%= l %></option><% }) %>
+        </select>
+        <% if (errors.booking_mode) { %><small class="errmsg"><%= errors.booking_mode %></small><% } %></label>
+      <label class="field" data-bk-show="direct request"><span class="lbl">Abgefragt wird</span>
+        <select name="booking_participant_mode">
+          <% Object.entries(ext.participantModes).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.participant_mode === k ? ' selected' : '' %>><%= l %></option><% }) %>
+        </select>
+        <small class="hint">Nur Anzahl: z. B. Ballkarten. Voraussetzungen je Person werden dann nicht abgefragt.</small></label>
+      <label class="field" data-bk-show="request"><span class="lbl">Preis gilt</span>
+        <select name="booking_price_fixed_at">
+          <% Object.entries(ext.priceFixed).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.price_fixed_at === k ? ' selected' : '' %>><%= l %></option><% }) %>
+        </select>
+        <small class="hint">Bei der Bestätigung wird der dann gültige Preis neu berechnet.</small></label>
+      <label class="field wide<%= errors.booking_external_url ? ' err' : '' %>" data-bk-show="external"><span class="lbl">Adresse des Buchungssystems</span>
+        <input name="booking_external_url" value="<%= v.external_url %>" placeholder="https://tickets.example.com/kurs/{occurrence_id}">
+        <small class="hint">Platzhalter: {occurrence_id}, {event_slug}, {date} (erster Tag)</small>
+        <% if (errors.booking_external_url) { %><small class="errmsg"><%= errors.booking_external_url %></small><% } %></label>
+      <label class="field<%= errors.booking_external_label ? ' err' : '' %>" data-bk-show="external"><span class="lbl">Beschriftung des Knopfs</span>
+        <input name="booking_external_label" value="<%= v.external_label %>" placeholder="Zur Buchung">
+        <% if (errors.booking_external_label) { %><small class="errmsg"><%= errors.booking_external_label %></small><% } %></label>
+    </div>
+    <p class="muted small">Direkt: Buchung in dieser App, bezahlt wird auf Rechnung. Anfrage: Sie bestätigen oder lehnen jede Anfrage ab.<% if (!ext.child) { %> Termine übernehmen die Buchungsart, solange sie keine eigene haben.<% } %></p>
+  </div>
+</div>
+<script src="/static/js/booking-settings.js" defer></script>

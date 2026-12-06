@@ -1,0 +1,127 @@
+const express = require('express');
+const repo = require('./requirements.repository');
+const service = require('./requirements.service');
+const files = require('../files');
+const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
+
+const NOTICES = {
+  created: 'Voraussetzung angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Voraussetzung gelöscht.', reviewed: 'Nachweis aktualisiert.',
+};
+
+/* ---------- Verwaltung ---------- */
+
+const admin = express.Router();
+
+admin.get('/', asyncHandler(async (req, res) => {
+  res.render('requirements/admin/list', {
+    title: 'Voraussetzungen', requirements: await repo.list(), openCounts: await repo.countOpen(),
+    asksText: service.asksText, notice: NOTICES[req.query.notice] || null,
+  });
+}));
+
+/* Nachweise (vor /:id, sonst passt „proofs“ als ID) */
+
+async function renderProofs(req, res, { error = null, status = 200 } = {}) {
+  const st = service.PROOF_STATUSES[req.query.status] && req.query.status !== 'approved' ? req.query.status : null;
+  res.status(status).render('requirements/admin/proofs', {
+    title: 'Nachweise', proofs: await repo.openProofs({ status: st }), counts: await repo.countOpen(), status: st,
+    statuses: service.PROOF_STATUSES, notice: NOTICES[req.query.notice] || null, error,
+  });
+}
+
+admin.get('/proofs', asyncHandler((req, res) => renderProofs(req, res)));
+
+function makeReview(bookings) {
+  return asyncHandler(async (req, res) => {
+    const toList = req.body.back === 'list';
+    let proof;
+    try {
+      proof = await service.review(req.params.id, String(req.body.action || ''), req.body.note, req.user);
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      const p = await repo.findProof(req.params.id);
+      if (toList || !bookings) return renderProofs(req, res, { error: Object.values(err.errors).join(' '), status: 422 });
+      return bookings.renderAdminBooking(req, res, { errors: err.errors, status: 422, id: p.booking_id });
+    }
+    res.redirect(303, toList ? '/admin/requirements/proofs?notice=reviewed' : `/admin/bookings/${proof.booking_id}?notice=proof#nachweise`);
+  });
+}
+
+admin.get('/proofs/:id/file', asyncHandler(async (req, res) => {
+  const p = await repo.findProof(req.params.id);
+  if (!p || !p.file_id) throw new HttpError(404, 'Datei nicht gefunden');
+  await files.sendFile(res, p.file_id);
+}));
+
+function renderForm(res, { requirement = null, form = {}, errors = {}, status = 200, notice = null }) {
+  res.status(status).render('requirements/admin/form', { title: requirement ? requirement.label : 'Neue Voraussetzung', requirement, form, errors, notice });
+}
+
+admin.get('/new', (req, res) => renderForm(res, { form: { ask_confirm: '1' } }));
+
+admin.post('/', asyncHandler(async (req, res) => {
+  try {
+    const id = await service.create(req.body, req.user);
+    res.redirect(`/admin/requirements/${id}?notice=created`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    renderForm(res, { form: req.body, errors: err.errors, status: 422 });
+  }
+}));
+
+admin.get('/:id', asyncHandler(async (req, res) => {
+  const r = await service.getOr404(req.params.id);
+  renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: service.toForm(r), notice: NOTICES[req.query.notice] || null });
+}));
+
+admin.post('/:id', asyncHandler(async (req, res) => {
+  try {
+    await service.update(req.params.id, req.body, req.user);
+    res.redirect(`/admin/requirements/${req.params.id}?notice=saved`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    const r = await service.getOr404(req.params.id);
+    renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: req.body, errors: err.errors, status: 422 });
+  }
+}));
+
+admin.post('/:id/delete', asyncHandler(async (req, res) => {
+  try {
+    await service.remove(req.params.id);
+    res.redirect('/admin/requirements?notice=deleted');
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    const r = await service.getOr404(req.params.id);
+    renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: service.toForm(r), errors: err.errors, status: 422 });
+  }
+}));
+
+/* ---------- Seite der Buchenden: Nachweise nachreichen ---------- */
+
+function makePublic(bookings) {
+  admin.post('/proofs/:id', makeReview(bookings));
+  const pub = express.Router();
+
+  pub.post('/buchung/:token/nachweise/:id', bookings.parseBookingForm, asyncHandler(async (req, res) => {
+    const b = await bookings.bookingByToken(req.params.token);
+    try {
+      if (req.uploadError) throw new ValidationError({ upload: req.uploadError });
+      await service.submitProof(b, req.params.id, req.body, req.files || []);
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      return bookings.renderBookingPage(req, res, { errors: err.errors, status: 422 });
+    }
+    res.redirect(303, `/buchung/${req.params.token}?notice=proof#nachweise`);
+  }));
+
+  pub.get('/buchung/:token/nachweise/:id/datei', asyncHandler(async (req, res) => {
+    const b = await bookings.bookingByToken(req.params.token);
+    const p = await repo.findProof(req.params.id);
+    if (!p || p.booking_id !== b.id || !p.file_id) throw new HttpError(404, 'Datei nicht gefunden');
+    await files.sendFile(res, p.file_id);
+  }));
+
+  return pub;
+}
+
+module.exports = { admin, makePublic };
