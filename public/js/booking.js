@@ -63,6 +63,11 @@ document.querySelectorAll('[data-booking-form]').forEach((form) => {
 
 /** Nur Anzahl: Summe aus Anzahl × Preis; pauschale Preise zählen einmal */
 function quantityTotal(form, qty) {
+  // Zeilen mit Anzahl hervorheben (bei nur einem Feld nicht nötig)
+  const rows = qty.querySelectorAll('.bk-qty-row');
+  const mark = () => { if (rows.length > 1) rows.forEach((r) => r.classList.toggle('on', Number(r.querySelector('input').value) > 0)); };
+  qty.addEventListener('input', mark);
+  mark();
   const totalBox = form.querySelector('[data-bk-total]');
   if (!totalBox) return;
   const money = (cents) => new Intl.NumberFormat('de-AT', { style: 'currency', currency: form.dataset.currency || 'EUR' }).format(cents / 100);

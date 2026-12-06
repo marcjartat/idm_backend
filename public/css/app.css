@@ -179,10 +179,18 @@ ul.plain li{padding:.15rem 0}
 .bk-person-main .field{margin:.2rem 0}
 .bk-remove{position:absolute;top:.5rem;right:.5rem;padding:.15rem .5rem}
 .bk-total{font-size:1.05rem}
-.bk-qty{display:grid;gap:.5rem;margin-bottom:1rem}
-.bk-qty-row{display:flex;gap:.6rem;align-items:center}
-.bk-qty-row input{width:5.5rem}
+.bk-qty{display:grid;margin-bottom:1rem;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden}
+.bk-qty-row{display:flex;gap:1rem;align-items:center;padding:.55rem .6rem .55rem .9rem;cursor:pointer}
+.bk-qty-row+.bk-qty-row{border-top:1px solid var(--line)}
+.bk-qty-row span{flex:1;min-width:0}
+.bk-qty-row input{order:2;flex:none;width:5.5rem;font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--paper);text-align:right}
+.bk-qty-row input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+.bk-qty-row:has(input:focus),.bk-qty-row.on{background:var(--soft)}
+.bk-qty-row.on span{font-weight:600}
+.bk-qty .errmsg{padding:.4rem .9rem .55rem;margin:0;border-top:1px solid var(--line)}
+.bk-qty.err{border-color:var(--bad,#b42318)}
 .bk-qty.err input{border-color:var(--bad,#b42318)}
+@media (max-width:520px){.bk-qty-row{gap:.6rem;padding:.5rem .5rem .5rem .7rem}.bk-qty-row input{width:4rem;padding:.4rem .5rem}}
 .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .table .num{text-align:right;white-space:nowrap}
 .meta.two{grid-template-columns:max-content 1fr;gap:.2rem 1rem}.meta.two dd{margin:0}
@@ -221,3 +229,13 @@ td.overdue{color:var(--bad);font-weight:600}
 .logo-preview{max-height:60px;max-width:200px}
 .ph-list dt{margin-top:.4rem}.ph-list dd{margin:0}
 .inline-form{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.6rem}
+
+/* Filterleiste über Listen: Beschriftung oben, Felder wie im Formular, Knöpfe unten bündig */
+.filterbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.8rem 1rem}
+.filterbar label{display:block;margin:0}
+.filterbar input,.filterbar select{width:100%;font:inherit;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.filterbar input:focus,.filterbar select:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+.filterbar .fb-date{flex:0 0 9.5rem}
+.filterbar .fb-grow{flex:1 1 14rem}
+.filterbar .fb-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.filterbar .fb-actions .btn{padding:.45rem .9rem}

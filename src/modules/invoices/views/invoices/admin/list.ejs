@@ -3,13 +3,16 @@
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (missing.length) { %><p class="notice warn">Solange diese Angaben fehlen, entstehen keine Rechnungen: <%= missing.join(', ') %>.</p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
-<form method="get" action="/admin/invoices" class="inline-form panel">
-  <label>Rechnungsdatum von <input name="from" value="<%= filter.from %>" placeholder="TT.MM.JJJJ" size="11"></label>
-  <label>bis <input name="to" value="<%= filter.to %>" placeholder="TT.MM.JJJJ" size="11"></label>
-  <label>Suche <input name="q" value="<%= filter.q %>" placeholder="Nummer, Name, Firma"></label>
-  <button class="btn ghost sm">Anzeigen</button>
-  <% const qs = new URLSearchParams({ from: filter.from, to: filter.to }).toString(); %>
-  <a class="btn ghost sm" href="/admin/invoices/export.csv?<%= qs %>">CSV für die Buchhaltung</a>
+<form method="get" action="/admin/invoices" class="filterbar panel">
+  <label class="fb-date"><span class="lbl">Rechnungsdatum von</span><input name="from" value="<%= filter.from %>" placeholder="TT.MM.JJJJ" inputmode="numeric"></label>
+  <label class="fb-date"><span class="lbl">bis</span><input name="to" value="<%= filter.to %>" placeholder="TT.MM.JJJJ" inputmode="numeric"></label>
+  <label class="fb-grow"><span class="lbl">Suche</span><input type="search" name="q" value="<%= filter.q %>" placeholder="Nummer, Name, Firma"></label>
+  <div class="fb-actions">
+    <button class="btn">Anzeigen</button>
+    <% if (filter.from || filter.to || filter.q) { %><a class="btn ghost" href="/admin/invoices">Zurücksetzen</a><% } %>
+    <% const qs = new URLSearchParams({ from: filter.from, to: filter.to }).toString(); %>
+    <a class="btn ghost" href="/admin/invoices/export.csv?<%= qs %>">CSV für die Buchhaltung</a>
+  </div>
 </form>
 <p class="small muted">Der Export enthält alle Rechnungen im gewählten Zeitraum (ohne Suche), eine Zeile je Rechnung und Steuersatz.</p>
 <% if (!invoices.length) { %>
