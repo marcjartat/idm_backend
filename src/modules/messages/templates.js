@@ -107,8 +107,17 @@ const TEMPLATES = [
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
+    key: 'payment_expired', label: 'Reservierung abgelaufen (nicht bezahlt)', recipient: 'booker', attachPdf: false, requires: 'payments',
+    when: 'Online-Zahlung gewählt, aber innerhalb der Haltezeit nicht bezahlt. Die Plätze sind wieder frei.',
+    subject: 'Ihre Reservierung {{buchungsnummer}} ist abgelaufen',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>für Ihre Buchung {{buchungsnummer}} zu <b>{{veranstaltung}}</b> am {{termin}} ist keine Zahlung eingegangen. Die reservierten Plätze haben wir daher wieder freigegeben.</p>
+<p>Möchten Sie trotzdem teilnehmen? Über diesen Link können Sie noch bezahlen. Sind genug Plätze frei, ist Ihre Buchung damit bestätigt: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
     key: 'staff_new_booking', label: 'Hinweis ans Team: neue Buchung', recipient: 'staff', attachPdf: false,
-    when: 'Jede neue Buchung oder Anfrage, an die Team-Adresse aus den Einstellungen.',
+    when: 'Jede neue Buchung oder Anfrage, an die Team-Adresse aus den Einstellungen. Bei Online-Zahlung erst, wenn bezahlt ist.',
     subject: '{{status}}: {{buchungsnummer}} – {{veranstaltung}}',
     body: `<p>Neu: <b>{{status}}</b> {{buchungsnummer}}</p>
 <p>{{veranstaltung}}, {{termin}}</p>

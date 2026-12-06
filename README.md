@@ -46,6 +46,8 @@ src/
     requirements/ Voraussetzungen je Veranstaltung und Nachweise je teilnehmender Person (optional)
     messages/    E-Mails nach Vorlagen, PDF der Buchung, Versandprotokoll (optional, standardmäßig an)
     invoices/    Rechnungen und Storno-Rechnungen als PDF, Mail, CSV-Export (optional, standardmäßig an)
+    payments/    Online-Zahlung beim Buchen, Testzahlung, Erstattung (optional, standardmäßig an)
+    payments-stripe/, payments-paypal/, payments-mollie/, payments-unzer/   je ein Zahlungsanbieter (optional, standardmäßig aus)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -123,7 +125,7 @@ Modul `bookings` (optional). Erweitert Veranstaltungen und Termine; andere Modul
 - **Seiten:** Formular `/buchen/:terminId` (multipart, mit Falle für Bots), Seite der Buchenden `/buchung/:token` (geheimer Link, druckbar als Bestätigung), Verwaltung `/admin/bookings` mit Bestätigen, Ablehnen, Stornieren, Zahlung, interner Notiz. Termine mit Buchungen lassen sich nicht löschen (`deleteErrors` in den Erweiterungen).
 - **API:** Termine liefern `booking: { mode, state, seats_left, label, url, can_book }`. `GET /api/occurrences/:id/bookings/options` nennt die wählbaren Preise, `POST /api/occurrences/:id/bookings` legt eine Buchung an (JSON: `booker`, `participants`, `message`, `terms_accepted`).
 - Konfiguration: `BOOKING_TERMS_URL` (gesetzt = Zustimmung zu den Teilnahmebedingungen verpflichtend), `BOOKING_DEFAULT_COUNTRY`, `BOOKING_TOP_COUNTRIES` (Länder oben in der Auswahl, Vorgabe `AT,DE,CH,IT,LI`). Das Land ist eine Auswahl nach ISO 3166-1, Namen auf Deutsch aus `Intl`.
-- Noch nicht: E-Mails (kommen mit der Ereignis-Warteschlange), Rechnungen (eigenes Modul), Online-Zahlung, Anlegen und Ändern von Buchungen in der Verwaltung.
+- Noch nicht: Anlegen und Ändern von Buchungen in der Verwaltung. E-Mails, Rechnungen und Online-Zahlung sind eigene Module (siehe unten).
 
 ## Voraussetzungen
 
@@ -157,4 +159,20 @@ Modul `invoices` (optional, standardmäßig an, braucht `bookings` und `messages
 - **Versand** als eigene Mail mit der Rechnung als Anhang: Vorlagen „Rechnung“ und „Storno-Rechnung“ im Modul `messages` (Platzhalter `{{rechnungsnummer}}`, `{{rechnungsbetrag}}`, `{{faellig_am}}`, `{{zahlungsinfo}}`). Richtet sich nach „Person per E-Mail benachrichtigen“; „Senden“ in der Buchung schickt eine Rechnung (nochmals).
 - **Buchende** sehen ihre Rechnungen auf der Seite der Buchung (`/buchung/:token/rechnung/:id`).
 - **Export:** *Rechnungen → CSV für die Buchhaltung*, Zeitraum nach Rechnungsdatum, eine Zeile je Rechnung und Steuersatz (Semikolon, Dezimalkomma, UTF-8 für Excel).
-- Bezahlt wird weiter an der Buchung („Als bezahlt markieren“); Mahnungen, Zahlungsanbieter und Anbindungen an BMD, DATEV oder SAP kommen später.
+- **Bereits bezahlt** (z. B. online beim Buchen): Die Rechnung vermerkt „bereits bezahlt am … per …“ statt der Bitte um Überweisung (`invoices.payment_note`); eine Stornogebühr wird mit der Zahlung verrechnet.
+- Sonst wird an der Buchung bezahlt („Als bezahlt markieren“); Mahnungen und Anbindungen an BMD, DATEV oder SAP kommen später.
+
+## Online-Zahlung
+
+Modul `payments` (optional, standardmäßig an, braucht `bookings`), dazu je Anbieter ein eigenes Modul: `payments-stripe`, `payments-paypal`, `payments-mollie`, `payments-unzer` (standardmäßig aus). Menü *Zahlungen*.
+
+- **Einstellung je Veranstaltung** (Termine erben oder weichen ab): *Bezahlung* = nur auf Rechnung, nur online, oder zur Wahl. Online gibt es nur bei direkter Buchung mit Preisen und wenn mindestens ein Anbieter eingerichtet und eingeschaltet ist.
+- **Ablauf:** Wer online bezahlt, bekommt die Buchung im Status „Wartet auf Zahlung“; die Plätze sind `PAYMENT_HOLD_MINUTES` (Vorgabe 30) gehalten. Weiter geht es zur Bezahlseite des Anbieters. Mit der Zahlung ist die Buchung bestätigt (Mails „Buchung bestätigt“, Hinweis ans Team, Rechnung). Vorher gehen keine Mails hinaus.
+- **Wenn etwas schiefgeht:** Abbruch oder Fehler führen zurück zur Seite der Buchung mit „Jetzt bezahlen“. Ohne Zahlung verfällt die Buchung nach der Haltezeit (Mail „Reservierung abgelaufen“ mit Link); über den Link lässt sie sich weiter bezahlen und wird bestätigt, wenn noch genug Plätze frei sind.
+- **Sicherheit:** Rückkehr und Benachrichtigungen (Webhooks, `/zahlung/webhook/:anbieter`) gelten nie als Beweis; der Status wird immer beim Anbieter abgefragt, Betrag und Währung werden verglichen. Offene Zahlungen werden alle 5 Minuten nachgefragt (auch lokal ohne Webhook). Geht Geld nach Ablauf ein, wird die Buchung trotzdem bestätigt (notfalls Überbuchung); doppelt Bezahltes wird in der Buchung angezeigt.
+- **Erstattung:** beim Stornieren wählbar (Vorgabe: bezahlt minus Stornogebühr) oder von Hand in der Buchung. Ausgeführt über die Warteschlange (Kanal `payment_refund`) mit Idempotenz-Schlüssel; ist alles erstattet, steht die Buchung auf „erstattet“.
+- **Schlüssel** nur in `.env` (siehe `.env.example`), nie in der Datenbank: je Anbieter ein Satz für den Testbetrieb (`…_TEST`, Test-API bzw. Sandbox) und einer für den Produktivbetrieb (`…_LIVE`). Ältere Variablen ohne Zusatz gelten weiter für den Modus, zu dem der Schlüssel passt.
+- **Test oder Produktiv** wird unter *Zahlungen* je Anbieter umgeschaltet (Vorgabe Test, gespeichert in `payment_provider_settings`). Produktiv geht nur mit Live-Schlüsseln. Jede Zahlung merkt sich ihren Modus (`payments.mode`), Abfrage und Erstattung nehmen immer dessen Schlüssel, auch nach dem Umschalten. Im Testmodus steht beim Anbieter im Buchungsformular „Testmodus, es wird nichts abgebucht“; Testzahlungen sind in den Listen markiert. *Zahlungen* zeigt außerdem je Anbieter die Webhook-Adresse.
+- **Testzahlung:** eingebauter Anbieter ohne Geldfluss (Seite mit Bezahlen, Fehlschlagen, Abbrechen), nur solange `PUBLIC_URL` auf localhost zeigt oder `PAYMENT_TEST_PROVIDER=true`.
+- **Anbieter:** Stripe (Checkout Sessions, Signatur des Webhooks mit `STRIPE_WEBHOOK_SECRET`), PayPal (Orders v2, Einzug bei der Rückkehr), Mollie (Payments API, Webhook automatisch außer bei localhost), Unzer (Payment Page v2). Alle vier sind ohne echte Testkonten gebaut und vor dem Einsatz im Testmodus durchzuspielen; Unzer besonders (Erstattung über *cancel* auf die Belastung).
+- Ein neuer Anbieter ist ein Modul mit einem Adapter (`createCheckout`, `fetchStatus`, `refund`, optional `complete`, `webhookRef`), siehe `src/modules/payments/payments.service.js` und `provider-module.js`.

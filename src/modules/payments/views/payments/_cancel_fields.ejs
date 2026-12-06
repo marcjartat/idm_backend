@@ -1,0 +1,7 @@
+<%# Felder im Formular „Stornieren“: Erstattung der Online-Zahlung. ext: { total, providers } %>
+<div class="stack small">
+  <label class="check"><input type="checkbox" name="refund" value="1"> Online-Zahlung erstatten (<%= ext.providers.join(', ') %>)</label>
+  <label class="field"><span class="lbl">Betrag der Erstattung (optional)</span>
+    <input name="refund_amount" inputmode="decimal" placeholder="z. B. 240,00" size="10"></label>
+  <small class="hint">Höchstens <%= formatMoneyBooking(ext.total) %>. Leer = bezahlter Betrag abzüglich Stornogebühr.</small>
+</div>

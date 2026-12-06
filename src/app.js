@@ -17,6 +17,11 @@ const modules = [
   require('./modules/requirements'), // optional, erweitert Veranstaltungen und Buchungen
   require('./modules/messages'), // optional, Nachrichten und PDF zu Buchungen
   require('./modules/invoices'), // optional, Rechnungen zu Buchungen (braucht messages)
+  require('./modules/payments'), // optional, Online-Zahlung; danach je Anbieter ein Modul
+  require('./modules/payments-stripe'), // optional, Anbieter (Schlüssel in .env)
+  require('./modules/payments-paypal'),
+  require('./modules/payments-mollie'),
+  require('./modules/payments-unzer'),
   require('./modules/system'),
 ];
 for (const m of modules) registry.define(m);

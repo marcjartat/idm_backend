@@ -24,6 +24,13 @@
           <% Object.entries(ext.participantModes).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.participant_mode === k ? ' selected' : '' %>><%= l %></option><% }) %>
         </select>
         <small class="hint">Nur Anzahl: z. B. Ballkarten. Voraussetzungen je Person werden dann nicht abgefragt.</small></label>
+      <% if (isModuleEnabled('payments')) { %>
+      <label class="field" data-bk-show="direct request"><span class="lbl">Bezahlung</span>
+        <select name="booking_payment_options">
+          <% Object.entries(ext.paymentOptions).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.payment_options === k ? ' selected' : '' %>><%= l %></option><% }) %>
+        </select>
+        <small class="hint">Online: direkt beim Buchen, die Plätze sind bis zur Zahlung gehalten. Bei Anfragen nach der Bestätigung.</small></label>
+      <% } else { %><input type="hidden" name="booking_payment_options" value="<%= v.payment_options %>"><% } %>
       <label class="field" data-bk-show="request"><span class="lbl">Preis gilt</span>
         <select name="booking_price_fixed_at">
           <% Object.entries(ext.priceFixed).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.price_fixed_at === k ? ' selected' : '' %>><%= l %></option><% }) %>

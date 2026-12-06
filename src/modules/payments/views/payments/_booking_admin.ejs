@@ -1,0 +1,38 @@
+<%# Online-Zahlungen auf der Detailseite einer Buchung. ext: { bookingId, payments, refunds, refundable, doublePaid, paidSum } %>
+<h2 id="zahlungen">Online-Zahlungen</h2>
+<% if (booking.status === 'pending' && booking.hold_until) { %><p class="small">Plätze gehalten bis <b><%= formatDateTime(booking.hold_until) %></b>, danach verfällt die Buchung ohne Zahlung.</p><% } %>
+<% if (ext.doublePaid) { %><p class="notice warn">Mehrfach bezahlt: insgesamt <%= formatMoneyBooking(ext.paidSum) %> eingegangen. Bitte den zu viel bezahlten Betrag erstatten.</p><% } %>
+<% if (ext.payments.length) { %>
+<div class="scroll">
+<table class="table small">
+  <thead><tr><th>Gestartet</th><th>Anbieter</th><th class="num">Betrag</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  <% ext.payments.forEach((p) => { %>
+  <tr>
+    <td><%= formatDateTime(p.created_at) %></td>
+    <td><%= p.provider_label %><% if (p.mode === 'test') { %> <span class="pill bk-pending">Test</span><% } %><% if (p.provider_payment_id || p.provider_ref) { %><div class="muted"><%= p.provider_payment_id || p.provider_ref %></div><% } %></td>
+    <td class="num"><%= formatMoneyBooking(p.amount_cents) %><% if (p.refunded_cents) { %><div class="muted">erstattet <%= formatMoneyBooking(p.refunded_cents) %></div><% } %></td>
+    <td><span class="pill<%= p.status === 'paid' ? ' ok' : ['failed', 'expired', 'cancelled'].includes(p.status) ? ' warn' : '' %>"><%= p.status_text %></span>
+      <% if (p.paid_at) { %><div class="muted"><%= formatDateTime(p.paid_at) %></div><% } %>
+      <% if (p.provider_status) { %><div class="muted">Anbieter: <%= p.provider_status %></div><% } %>
+      <% if (p.last_error) { %><div class="muted">Fehler: <%= p.last_error %></div><% } %></td>
+    <td><% if (p.provider_ref && p.status !== 'paid') { %><form method="post" action="/admin/payments/<%= p.id %>/refresh"><button class="btn ghost sm">Status abfragen</button></form><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } else { %><p class="small muted">Noch kein Zahlungsversuch.</p><% } %>
+<% if (ext.refunds.length) { %>
+<h3>Erstattungen</h3>
+<ul class="plain small">
+  <% ext.refunds.forEach((r) => { %><li><%= formatDateTime(r.created_at) %>: <b><%= formatMoneyBooking(r.amount_cents) %></b> über <%= r.provider_label %> – <%= r.status_text %><% if (r.last_error) { %> <span class="muted">(<%= r.last_error %>)</span><% } %></li><% }) %>
+</ul>
+<% } %>
+<% if (ext.refundable > 0) { %>
+<form method="post" action="/admin/payments/bookings/<%= ext.bookingId %>/refund" class="inline-form small" onsubmit="return confirm('Diesen Betrag über den Zahlungsanbieter erstatten?')">
+  <label>Erstatten <input name="refund_amount" inputmode="decimal" size="10" value="<%= (ext.refundable / 100).toFixed(2).replace('.', ',') %>"></label>
+  <button class="btn ghost sm">Erstatten</button>
+  <span class="muted">höchstens <%= formatMoneyBooking(ext.refundable) %>; die Buchung bleibt bestehen</span>
+</form>
+<% } %>

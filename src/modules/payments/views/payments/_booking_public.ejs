@@ -1,0 +1,12 @@
+<%# Bezahl-Box auf der Seite der Buchenden. ext: { providers, amount, preselect, holdUntil }, token %>
+<section class="panel" id="bezahlen">
+  <h2>Online bezahlen</h2>
+  <% if (ext.holdUntil) { %><p class="small">Ihre Plätze sind bis <b><%= formatDateTime(ext.holdUntil) %></b> reserviert.</p>
+  <% } else if (booking.status === 'expired') { %><p class="small">Sind noch genug Plätze frei, wird Ihre Buchung mit der Zahlung wieder aufgenommen und bestätigt.</p><% } %>
+  <form method="post" action="/buchung/<%= token %>/bezahlen" class="stack">
+    <% if (ext.providers.length > 1) { const sel = ext.providers.some((p) => p.key === ext.preselect) ? ext.preselect : ext.providers[0].key; %>
+    <% ext.providers.forEach((p) => { %><label class="check"><input type="radio" name="provider" value="<%= p.key %>"<%= p.key === sel ? ' checked' : '' %>> <%= p.label %><% if (p.hint) { %> <span class="small muted">(<%= p.hint %>)</span><% } %></label><% }) %>
+    <% } else { %><input type="hidden" name="provider" value="<%= ext.providers[0].key %>"><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= formatMoneyBooking(ext.amount) %> jetzt bezahlen<%= ext.providers.length === 1 ? ' mit ' + ext.providers[0].label : '' %></button></div>
+  </form>
+</section>

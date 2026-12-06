@@ -48,7 +48,12 @@ async function load() {
   const [rows] = await db.query('SELECT name, is_enabled FROM modules');
   state.clear();
   for (const r of rows) state.set(r.name, !!r.is_enabled);
+  for (const fn of loaders) await fn();
 }
+
+// Module, die beim Start eigene Einstellungen in den Speicher laden (nach den Migrationen)
+const loaders = [];
+const onLoad = (fn) => loaders.push(fn);
 
 async function setEnabled(name, enabled, userId) {
   const m = defs.get(name);
@@ -87,4 +92,4 @@ function all() {
   return [...defs.values()];
 }
 
-module.exports = { define, list, all, isEnabled, load, setEnabled, gate };
+module.exports = { define, list, all, isEnabled, load, onLoad, setEnabled, gate };

@@ -15,7 +15,9 @@ const MODES = {
 const PRICE_FIXED = { request: 'bei der Anfrage', confirmation: 'bei der Bestätigung' };
 // Was je Person abgefragt wird
 const PARTICIPANT_MODES = { names: 'Namen aller Teilnehmenden', quantity: 'Nur die Anzahl (z. B. Tickets)' };
-const NONE = { mode: 'none', external_url: null, external_label: null, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names' };
+// Wie bezahlt wird (Online nur mit dem Modul payments und einem eingerichteten Anbieter)
+const PAYMENT_OPTIONS = { invoice: 'Nur auf Rechnung', online: 'Nur online', both: 'Online oder auf Rechnung (zur Wahl)' };
+const NONE = { mode: 'none', external_url: null, external_label: null, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice' };
 
 /** Wirksame Buchungsart je Termin: { id: { ...Einstellung, inherited } } */
 async function resolve(occurrenceIds) {
@@ -60,6 +62,7 @@ function readSettings(body) {
   if (!mode) return { settings: null, errors };
   const s = { mode, external_url: null, external_label: null, price_fixed_at: PRICE_FIXED[body.booking_price_fixed_at] ? body.booking_price_fixed_at : config.booking.priceFixedAt,
     participant_mode: body.booking_participant_mode === 'quantity' && mode !== 'external' ? 'quantity' : 'names',
+    payment_options: PAYMENT_OPTIONS[body.booking_payment_options] ? body.booking_payment_options : 'invoice',
   };
   if (mode === 'external') {
     s.external_url = text(body.booking_external_url);
@@ -79,12 +82,14 @@ function formValues(s, body) {
       mode: body.booking_mode || '', external_url: body.booking_external_url || '', external_label: body.booking_external_label || '',
       price_fixed_at: body.booking_price_fixed_at || config.booking.priceFixedAt,
       participant_mode: body.booking_participant_mode || 'names',
+      payment_options: body.booking_payment_options || 'invoice',
     };
   }
   return {
     mode: s ? s.mode : '', external_url: (s && s.external_url) || '', external_label: (s && s.external_label) || '',
     price_fixed_at: (s && s.price_fixed_at) || config.booking.priceFixedAt,
     participant_mode: (s && s.participant_mode) || 'names',
+    payment_options: (s && s.payment_options) || 'invoice',
   };
 }
 
@@ -93,6 +98,7 @@ const describe = (s) => {
   let t = MODES[s.mode] || s.mode;
   if (s.mode === 'request') t += `, Preis gilt ${PRICE_FIXED[s.price_fixed_at]}`;
   if ((s.mode === 'direct' || s.mode === 'request') && s.participant_mode === 'quantity') t += ', nur Anzahl';
+  if ((s.mode === 'direct' || s.mode === 'request') && s.payment_options && s.payment_options !== 'invoice') t += `, ${PAYMENT_OPTIONS[s.payment_options]}`;
   if (s.mode === 'external' && s.external_url) t += `: ${s.external_url}`;
   return t;
 };
@@ -106,7 +112,7 @@ function makeExtensions(isEnabled) {
 
     async form(entity, body) {
       const s = entity && entity.id ? (await repo.eventSettings([entity.id]))[entity.id] : null;
-      return { child: false, modes: MODES, priceFixed: PRICE_FIXED, participantModes: PARTICIPANT_MODES, values: formValues(s, body) };
+      return { child: false, modes: MODES, priceFixed: PRICE_FIXED, participantModes: PARTICIPANT_MODES, paymentOptions: PAYMENT_OPTIONS, values: formValues(s, body) };
     },
 
     async read(body) {
@@ -148,7 +154,7 @@ function makeExtensions(isEnabled) {
         summary = { ...c, total: await repo.countForOccurrence(entity.id) };
       }
       return {
-        child: true, own: isOwn, modes: MODES, priceFixed: PRICE_FIXED, participantModes: PARTICIPANT_MODES, inherited: describe(parent), summary,
+        child: true, own: isOwn, modes: MODES, priceFixed: PRICE_FIXED, participantModes: PARTICIPANT_MODES, paymentOptions: PAYMENT_OPTIONS, inherited: describe(parent), summary,
         occurrenceId: entity.id,
         values: formValues(own || parent, body),
       };
@@ -207,4 +213,4 @@ function makeExtensions(isEnabled) {
   return { eventExt, occurrenceExt };
 }
 
-module.exports = { MODES, PRICE_FIXED, PARTICIPANT_MODES, resolve, availability, externalUrl, makeExtensions };
+module.exports = { MODES, PRICE_FIXED, PARTICIPANT_MODES, PAYMENT_OPTIONS, resolve, availability, externalUrl, makeExtensions };

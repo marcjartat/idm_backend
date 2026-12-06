@@ -43,7 +43,7 @@ const FIELDS = [
   'id', 'number', 'kind', 'purpose', 'booking_id', 'cancels_invoice_id', 'invoice_date', 'service_from', 'service_to', 'due_date',
   'currency', 'net_cents', 'tax_cents', 'gross_cents',
   'recipient_company', 'recipient_name', 'recipient_street', 'recipient_postal_code', 'recipient_city', 'recipient_country',
-  'recipient_vat_id', 'recipient_email', 'seller_name', 'seller_address', 'seller_vat_id', 'bank_name', 'iban', 'bic',
+  'recipient_vat_id', 'recipient_email', 'seller_name', 'seller_address', 'seller_vat_id', 'bank_name', 'iban', 'bic', 'payment_note',
   'booking_number', 'event_title', 'pdf_file_id', 'created_by_user_id',
 ];
 

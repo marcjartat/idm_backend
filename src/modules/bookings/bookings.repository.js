@@ -2,7 +2,7 @@ const db = require('../../db/pool');
 
 /* ---------- Buchungsart ---------- */
 
-const SETTING_COLS = 'mode, external_url, external_label, price_fixed_at, participant_mode';
+const SETTING_COLS = 'mode, external_url, external_label, price_fixed_at, participant_mode, payment_options';
 
 /** { eventId: Einstellung } */
 async function eventSettings(ids) {
@@ -25,11 +25,11 @@ async function saveSettings(conn, table, fk, id, s) {
     return;
   }
   await conn.query(
-    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_url, external_label, price_fixed_at, participant_mode) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_url, external_label, price_fixed_at, participant_mode, payment_options) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_url = VALUES(external_url),
        external_label = VALUES(external_label), price_fixed_at = VALUES(price_fixed_at),
-       participant_mode = VALUES(participant_mode)`,
-    [id, s.mode, s.external_url, s.external_label, s.price_fixed_at, s.participant_mode]);
+       participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options)`,
+    [id, s.mode, s.external_url, s.external_label, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice']);
 }
 
 async function copySettings(conn, table, fk, fromId, toId) {
@@ -61,7 +61,8 @@ async function seatCounts(occurrenceIds, conn = db) {
     `SELECT b.occurrence_id, b.status, SUM(b.quantity) AS n
        FROM bookings b
       WHERE b.occurrence_id IN (?) AND b.status IN ('pending', 'confirmed', 'requested', 'waitlisted')
-      GROUP BY b.occurrence_id, b.status`, [occurrenceIds]);
+        AND NOT (b.status = 'pending' AND b.hold_until IS NOT NULL AND b.hold_until < ?)
+      GROUP BY b.occurrence_id, b.status`, [occurrenceIds, new Date()]);
   const out = Object.fromEntries(occurrenceIds.map((id) => [id, { taken: 0, requested: 0, waitlisted: 0 }]));
   for (const r of rows) {
     const c = out[r.occurrence_id];
@@ -79,7 +80,7 @@ async function lockOccurrence(conn, id) {
 const BOOKING_FIELDS = [
   'number', 'access_token', 'occurrence_id', 'kind', 'status', 'quantity', 'price_fixed_at',
   'first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id',
-  'message', 'user_id', 'currency', 'total_cents', 'payment_method', 'payment_status', 'terms_accepted_at', 'source', 'confirmed_at',
+  'message', 'user_id', 'currency', 'total_cents', 'payment_method', 'payment_provider', 'payment_status', 'hold_until', 'terms_accepted_at', 'source', 'confirmed_at',
 ];
 
 async function insert(conn, id, v) {
@@ -165,6 +166,13 @@ async function update(conn, id, v, userId) {
     [...keys.map((k) => v[k]), userId, id]);
 }
 
+/** Buchungen, deren gehaltene Plätze abgelaufen sind (Status pending) → [id] */
+async function expiredHolds(limit = 100) {
+  const [rows] = await db.query(
+    "SELECT id FROM bookings WHERE status = 'pending' AND hold_until IS NOT NULL AND hold_until < ? LIMIT ?", [new Date(), limit]);
+  return rows.map((r) => r.id);
+}
+
 async function countForOccurrence(occurrenceId) {
   const [[r]] = await db.query('SELECT COUNT(*) AS n FROM bookings WHERE occurrence_id = ?', [occurrenceId]);
   return Number(r.n);
@@ -173,5 +181,5 @@ async function countForOccurrence(occurrenceId) {
 module.exports = {
   eventSettings, occurrenceSettings, saveSettings, copySettings, nextNumber,
   seatCounts, lockOccurrence, insert, insertParticipants, replaceItems,
-  list, countByStatus, findById, findByToken, participantsFor, itemsFor, update, countForOccurrence,
+  list, countByStatus, findById, findByToken, participantsFor, itemsFor, update, countForOccurrence, expiredHolds,
 };

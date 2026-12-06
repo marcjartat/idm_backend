@@ -65,7 +65,7 @@ async function bookingPdf(data, settings) {
   doc.moveDown(1).font('Helvetica').fontSize(10);
   if (b.total_cents > 0 && !['declined', 'cancelled'].includes(b.status)) {
     const paid = b.payment_status === 'paid';
-    doc.text(paid ? 'Der Betrag ist bezahlt. Vielen Dank!' : 'Bezahlung auf Rechnung. Die Rechnung erhalten Sie gesondert.', MARGIN, doc.y, { width });
+    doc.text(paid ? 'Der Betrag ist bezahlt. Vielen Dank!' : b.payment_method === 'online' ? 'Bitte bezahlen Sie online über den Link zu Ihrer Buchung.' : 'Bezahlung auf Rechnung. Die Rechnung erhalten Sie gesondert.', MARGIN, doc.y, { width });
   }
   doc.moveDown(0.5).fillColor(GREY).fontSize(9).text(`Ihre Buchung online: ${data.url}`, MARGIN, doc.y, { width, link: data.url }).fillColor('black');
 

@@ -33,7 +33,7 @@
     <p><span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span></p>
     <div class="stack">
       <% const notifyBox = isModuleEnabled('messages') ? '<input type="hidden" name="notify_present" value="1"><label class="check small"><input type="checkbox" name="notify" value="1" checked> Person per E-Mail benachrichtigen</label>' : ''; %>
-      <% if (['requested', 'waitlisted', 'pending'].includes(b.status)) { %>
+      <% if (['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) { %>
       <form method="post" action="/admin/bookings/<%= b.id %>/confirm" class="stack">
         <button class="btn ok">Bestätigen</button>
         <% if (b.price_fixed_at === 'confirmation') { %><small class="hint">Der Preis wird dabei neu berechnet.</small><% } %>

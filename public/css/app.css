@@ -26,6 +26,7 @@ main.wrap{padding-top:1.5rem;padding-bottom:3rem}
 .pill{display:inline-block;padding:.1rem .6rem;border-radius:999px;font-size:.8rem;font-weight:600;white-space:nowrap}
 .st-draft{background:var(--warnbg);color:var(--warn)}.st-published{background:var(--okbg);color:var(--ok)}.st-archived{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
 .pill.cover{background:var(--infobg);color:var(--info)}.pill.gallery{background:var(--soft);color:var(--muted);border:1px solid var(--line)}.pill.warn{background:var(--badbg);color:var(--bad)}
+.pill.ok{background:var(--okbg);color:var(--ok)}
 .chips{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 1rem}
 .chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:.25rem .8rem;text-decoration:none;color:var(--ink);font-size:.9rem}
 .chip[aria-current="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -166,7 +167,7 @@ ul.plain li{padding:.15rem 0}
 .booking-settings [hidden],.booking-form [hidden]{display:none}
 .occ-booking{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 .2rem}
 .bk-requested{background:var(--infobg);color:var(--info)}.bk-waitlisted,.bk-pending{background:var(--warnbg);color:var(--warn)}
-.bk-confirmed{background:var(--okbg);color:var(--ok)}.bk-declined,.bk-cancelled{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.bk-confirmed{background:var(--okbg);color:var(--ok)}.bk-declined,.bk-cancelled,.bk-expired{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
 .bk-people{display:grid;gap:.6rem;margin:.4rem 0}
 .bk-person{position:relative;border:1px solid var(--line);border-radius:8px;padding:.4rem 2.8rem .4rem .8rem;background:var(--soft)}
 .bk-person.err{border-color:var(--bad)}

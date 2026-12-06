@@ -155,8 +155,17 @@ async function createForBooking(bookingId, userId = null) {
     return issue(conn, {
       kind: 'invoice', purpose: 'booking', booking_id: b.id, ...recipientOf(b), ...seller, dueDays,
       service_from: b.first_date, service_to: b.last_date, booking_number: b.number, event_title: b.event_title, currency: b.currency,
+      payment_note: paidNote(b),
     }, linesFromBooking(items), layout, userId);
   });
+}
+
+/** Vermerk für eine schon bezahlte Buchung (z. B. online beim Buchen), statt der Bitte um Überweisung */
+function paidNote(b) {
+  if (b.payment_status !== 'paid') return null;
+  const when = b.paid_at ? ` am ${new Date(b.paid_at).toLocaleDateString('de-AT', { timeZone: config.timezone, day: '2-digit', month: '2-digit', year: 'numeric' })}` : '';
+  const how = b.payment_method === 'online' ? ` per Online-Zahlung (${bookingService.paymentLabel(b)})` : '';
+  return `Der Betrag wurde bereits${when}${how} bezahlt. Vielen Dank!`.slice(0, 255);
 }
 
 /** Warum zu einer Buchung (noch) keine Rechnung möglich ist, oder null */
@@ -245,6 +254,8 @@ async function onCancel(conn, booking, body, user) {
     created.push(await issue(conn, {
       kind: 'invoice', purpose: 'fee', booking_id: booking.id, ...Object.fromEntries(RECIPIENT_FIELDS.map((f) => [f, first[f]])), ...seller, dueDays,
       service_from: first.service_from, service_to: first.service_to, booking_number: first.booking_number, event_title: first.event_title, currency: first.currency,
+      // Schon bezahlt: Gebühr wird vom bezahlten Betrag einbehalten, keine Überweisung nötig
+      payment_note: booking.payment_status === 'paid' ? 'Die Gebühr wird mit Ihrer bereits geleisteten Zahlung verrechnet.' : null,
     }, [{
       id: crypto.randomUUID(), label: `Stornogebühr zur Buchung ${first.booking_number}`, quantity: 1, unit_gross_cents: fee.value, gross_cents: fee.value, tax_rate: rate,
     }], layout, user.id));
@@ -260,6 +271,7 @@ async function onCancel(conn, booking, body, user) {
 function paymentInfo(invoices, settings, paid) {
   const due = invoices.filter((i) => i.kind === 'invoice' && i.gross_cents > 0);
   if (!due.length) return '';
+  if (paid && invoices.every((i) => i.kind === 'invoice' && i.purpose === 'booking')) return '<p>Der Betrag ist bereits bezahlt. Vielen Dank!</p>';
   if (paid) return '<p>Bereits bezahlte Beträge verrechnen bzw. erstatten wir.</p>';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   return due.map((i) => {

@@ -4,7 +4,9 @@
 //
 // Bekannte Ereignisse:
 //   booking.created    { id, status }                 Buchung oder Anfrage angelegt
-//   booking.confirmed  { id, from, notify, userId }  from: vorheriger Status
+//   booking.confirmed  { id, from, notify, userId, via }  from: vorheriger Status; via: 'payment' = durch Online-Zahlung
+//   booking.paid       { id }                         Online-Zahlung zu einer schon bestätigten Buchung
+//   booking.expired    { id }                         nicht bezahlt, Plätze wieder frei
 //   booking.declined   { id, notify, userId }
 //   booking.cancelled  { id, notify, userId }
 //   proof.rejected     { id, bookingId, notify, userId }  Nachweis abgelehnt

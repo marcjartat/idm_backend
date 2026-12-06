@@ -1,0 +1,61 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Online-Zahlungen</h1></div>
+<% if (notice) { %><p class="notice <%= notice.includes('echtes Geld') ? 'warn' : 'ok' %>"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+<h2>Anbieter</h2>
+<div class="scroll">
+<table class="table small">
+  <thead><tr><th>Anbieter</th><th>Zustand</th><th>Betrieb</th><th>Benachrichtigungen (Webhook)</th></tr></thead>
+  <tbody>
+  <% providers.forEach((p) => { %>
+  <tr>
+    <td><b><%= p.label %></b><% if (p.module) { %><div class="muted">Modul <%= p.module %></div><% } %></td>
+    <td><% if (p.usable) { %><span class="pill ok">aktiv</span>
+      <% } else if (!p.moduleOn) { %><span class="pill">Modul aus</span>
+      <% } else { %><span class="pill warn">nicht eingerichtet</span><% } %>
+      <% if (!p.testOnly) { %><div class="muted">Schlüssel in .env: Test <%= p.configured.test ? '✓' : '–' %> · Produktiv <%= p.configured.live ? '✓' : '–' %></div><% } %>
+      <% if (p.setup) { %><div class="muted"><%= p.setup %></div><% } %></td>
+    <td><% if (p.testOnly) { %><span class="pill bk-pending">Testmodus</span>
+      <% } else { %>
+      <span class="pill <%= p.mode === 'live' ? 'ok' : 'bk-pending' %>"><%= modes[p.mode] %></span>
+      <% const other = p.mode === 'live' ? 'test' : 'live'; %>
+      <form method="post" action="/admin/payments/providers/<%= p.key %>/mode" class="inline-form"
+        onsubmit="return confirm('<%= p.label %> auf <%= other === 'live' ? 'Produktivbetrieb umschalten? Ab dann wird echtes Geld abgebucht.' : 'Testmodus umschalten? Ab dann wird nichts mehr abgebucht.' %>')">
+        <input type="hidden" name="mode" value="<%= other %>">
+        <button class="btn ghost sm"<% if (!p.configured[other]) { %> disabled title="Schlüssel dafür fehlen in .env"<% } %>><%= other === 'live' ? 'Auf Produktiv umschalten' : 'Auf Test umschalten' %></button>
+      </form>
+      <% } %></td>
+    <td><% if (p.webhookUrl) { %><code><%= p.webhookUrl %></code><% } else { %><span class="muted">–</span><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<p class="small muted">Schlüssel der Anbieter stehen nur in der Datei .env, nie in der Datenbank. Plätze werden beim Online-Bezahlen <%= holdMinutes %> Minuten gehalten. Offene Zahlungen werden alle 5 Minuten beim Anbieter nachgefragt.</p>
+
+<h2>Zahlungsversuche</h2>
+<p class="inline-form small">
+  <a class="btn ghost sm" href="/admin/payments"><%= !status ? '› ' : '' %>Alle</a>
+  <% Object.entries(statuses).forEach(([k, v]) => { if (counts[k]) { %><a class="btn ghost sm" href="/admin/payments?status=<%= k %>"><%= status === k ? '› ' : '' %><%= v %> (<%= counts[k] %>)</a><% } }) %>
+</p>
+<% if (!payments.length) { %>
+<p class="panel muted">Keine Zahlungen.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Gestartet</th><th>Buchung</th><th>Anbieter</th><th class="num">Betrag</th><th>Status</th></tr></thead>
+  <tbody>
+  <% payments.forEach((p) => { %>
+  <tr>
+    <td class="small"><%= formatDateTime(p.created_at) %></td>
+    <td class="small"><a href="/admin/bookings/<%= p.booking_id %>#zahlungen"><%= p.booking_number %></a> <%= p.company || [p.first_name, p.last_name].join(' ') %><div class="muted"><%= p.event_title %></div></td>
+    <td class="small"><%= p.provider_label %><% if (p.mode === 'test') { %> <span class="pill bk-pending">Test</span><% } %></td>
+    <td class="num"><%= formatMoneyBooking(p.amount_cents) %><% if (p.refunded_cents) { %><div class="small muted">erstattet <%= formatMoneyBooking(p.refunded_cents) %></div><% } %></td>
+    <td class="small"><%= p.status_text %><% if (p.last_error) { %><div class="muted"><%= p.last_error %></div><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

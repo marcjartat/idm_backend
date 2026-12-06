@@ -74,7 +74,9 @@ async function invoicePdf(inv, items, { logo_file_id = null, footer = null, note
 
   // Zahlung
   doc.moveDown(1).font('Helvetica').fontSize(10);
-  if (inv.kind === 'invoice' && inv.gross_cents > 0) {
+  if (inv.kind === 'invoice' && inv.payment_note) {
+    doc.text(inv.payment_note, MARGIN, doc.y, { width });
+  } else if (inv.kind === 'invoice' && inv.gross_cents > 0) {
     const due = inv.due_date && inv.due_date !== inv.invoice_date ? `bis ${time.formatDate(inv.due_date)}` : 'sofort nach Erhalt';
     doc.text(`Bitte überweisen Sie den Betrag von ${money(inv.gross_cents)} ${due} ohne Abzug.`, MARGIN, doc.y, { width });
     if (inv.iban) {

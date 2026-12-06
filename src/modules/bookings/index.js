@@ -29,9 +29,16 @@ module.exports = {
     app.use('/api/occurrences', modules.gate('bookings', routes.api));
     app.use('/admin/bookings', modules.gate('bookings', routes.admin));
     app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, module: 'bookings' });
+    // Gehaltene Plätze (Online-Zahlung) nach Ablauf freigeben
+    require('../../lib/jobs').register('booking-holds', 60 * 1000, service.expireHolds);
   },
   /** Für Module, die das Buchungsformular und die Buchungsseiten erweitern */
   extendBooking: service.extensions.extend,
+  /** Online-Zahlung: das Modul payments meldet sich an und nutzt diese Schritte */
+  setPaymentHook: service.setPaymentHook,
+  onlinePayable: service.onlinePayable,
+  holdForPayment: service.holdForPayment,
+  markPaid: service.markPaid,
   /** Buchung über den geheimen Link (für Seiten anderer Module unter /buchung/:token/…) */
   bookingByToken: routes.byToken,
   parseBookingForm: routes.parseForm,

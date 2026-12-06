@@ -38,7 +38,8 @@ pub.post('/buchen/:id', parseForm, asyncHandler(async (req, res) => {
   try {
     if (req.uploadError) throw new ValidationError({ booking: req.uploadError });
     const r = await service.create(req.params.id, req.body, { source: 'public', files: req.files || [] });
-    res.redirect(303, `/buchung/${r.token}?neu=1`);
+    // Online bezahlen: gleich weiter zum Anbieter (Modul payments)
+    res.redirect(303, r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : `/buchung/${r.token}?neu=1`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     const ctx = await service.formContext(req.params.id);
@@ -53,7 +54,12 @@ async function byToken(token) {
   return b;
 }
 
-const PUBLIC_NOTICES = { proof: 'Danke, Ihr Nachweis ist eingegangen. Wir prüfen ihn.' };
+const PUBLIC_NOTICES = {
+  proof: 'Danke, Ihr Nachweis ist eingegangen. Wir prüfen ihn.',
+  paid: 'Danke, Ihre Zahlung ist eingegangen.',
+  payment_pending: 'Ihre Zahlung wird noch bestätigt. Sobald sie eingegangen ist, erhalten Sie eine E-Mail.',
+  payment_failed: 'Die Zahlung wurde nicht abgeschlossen. Sie können es unten noch einmal versuchen.',
+};
 
 /** Seite der Buchenden; auch für Aktionen anderer Module (z. B. Nachweis nachreichen) mit Fehlern */
 async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
@@ -67,6 +73,7 @@ async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
     sections: await service.extensions.publicSections(b, d.participants),
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     notice: PUBLIC_NOTICES[req.query.notice] || null,
+    noticeWarn: req.query.notice === 'payment_failed',
   });
 }
 
@@ -88,7 +95,7 @@ api.post('/:id/bookings', asyncHandler(async (req, res) => {
   try {
     const r = await service.create(req.params.id, service.bodyFromJson(req.body || {}), { source: 'api' });
     const b = await repo.findById(r.id);
-    res.status(201).json({ data: { ...service.toApi(await service.details(b)), url: `/buchung/${r.token}` } });
+    res.status(201).json({ data: { ...service.toApi(await service.details(b)), url: `/buchung/${r.token}`, payment_url: r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : null } });
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     res.status(422).json({ error: 'validation', errors: err.errors });
@@ -106,6 +113,8 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
       terms_url: ctx.termsUrl,
       address_required: ctx.pricing.mode === 'prices',
       participant_mode: ctx.quantity ? 'quantity' : 'names', // quantity: statt participants nur quantity bzw. tickets senden
+      // payment: Wert für das Feld payment (Anbieter oder invoice); null = keine Wahl, auf Rechnung
+      payment: ctx.payment ? { invoice: ctx.payment.invoice, online: ctx.payment.online.map((p) => ({ key: p.key, label: p.label })) } : null,
     },
   });
 }));
@@ -116,7 +125,7 @@ const admin = express.Router();
 
 const NOTICES = {
   proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
-  payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.',
+  payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.', payment_checked: 'Status beim Zahlungsanbieter abgefragt.', refund: 'Erstattung eingereiht, sie wird beim Anbieter ausgeführt.',
   message: 'Nachricht eingereiht.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
 };
 

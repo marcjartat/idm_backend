@@ -3,6 +3,12 @@ require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
 const root = path.resolve(__dirname, '..');
 
+const env = (name) => (process.env[name] || '').trim() || null;
+/** Alte Variable ohne _TEST/_LIVE, nur wenn der Schlüssel zum Modus passt */
+const legacy = (name, fits) => { const v = env(name); return v && fits(v) ? v : null; };
+/** Alte Variable, die zu einer anderen gehört (Webhook-Secret zum Schlüssel) */
+const legacyPaired = (name, keyName, fits) => (legacy(keyName, fits) ? env(name) : null);
+
 module.exports = {
   root,
   port: Number(process.env.PORT) || 3000,
@@ -34,6 +40,33 @@ module.exports = {
   // Rechnungen (Modul invoices): Präfix der Rechnungsnummer, z. B. R-2026-00001
   invoice: {
     numberPrefix: process.env.INVOICE_NUMBER_PREFIX || 'R',
+  },
+  // Online-Zahlung (Modul payments und je Anbieter ein Modul). Schlüssel nur hier, nie in der Datenbank.
+  payments: {
+    holdMinutes: Math.min(Math.max(Number(process.env.PAYMENT_HOLD_MINUTES) || 30, 5), 120),
+    // Eingebaute Testzahlung ohne Anbieter: Vorgabe nur, solange PUBLIC_URL auf localhost zeigt
+    testProvider: process.env.PAYMENT_TEST_PROVIDER != null
+      ? process.env.PAYMENT_TEST_PROVIDER === 'true'
+      : /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(process.env.PUBLIC_URL || 'http://localhost'),
+  },
+  // Je Anbieter ein Satz für den Testbetrieb (Test-API des Anbieters) und einer für den Produktivbetrieb.
+  // Welcher gilt, wird in der Verwaltung umgeschaltet (Zahlungen). Ältere Einzel-Variablen ohne _TEST/_LIVE
+  // zählen für den Modus, zu dem ihr Schlüssel passt (z. B. sk_live_… = live).
+  stripe: {
+    test: { secretKey: env('STRIPE_SECRET_KEY_TEST') || legacy('STRIPE_SECRET_KEY', (k) => k.startsWith('sk_test_')), webhookSecret: env('STRIPE_WEBHOOK_SECRET_TEST') || legacyPaired('STRIPE_WEBHOOK_SECRET', 'STRIPE_SECRET_KEY', (k) => k.startsWith('sk_test_')) },
+    live: { secretKey: env('STRIPE_SECRET_KEY_LIVE') || legacy('STRIPE_SECRET_KEY', (k) => k.startsWith('sk_live_')), webhookSecret: env('STRIPE_WEBHOOK_SECRET_LIVE') || legacyPaired('STRIPE_WEBHOOK_SECRET', 'STRIPE_SECRET_KEY', (k) => k.startsWith('sk_live_')) },
+  },
+  paypal: {
+    test: { clientId: env('PAYPAL_CLIENT_ID_TEST') || (process.env.PAYPAL_MODE !== 'live' ? env('PAYPAL_CLIENT_ID') : null), clientSecret: env('PAYPAL_CLIENT_SECRET_TEST') || (process.env.PAYPAL_MODE !== 'live' ? env('PAYPAL_CLIENT_SECRET') : null) },
+    live: { clientId: env('PAYPAL_CLIENT_ID_LIVE') || (process.env.PAYPAL_MODE === 'live' ? env('PAYPAL_CLIENT_ID') : null), clientSecret: env('PAYPAL_CLIENT_SECRET_LIVE') || (process.env.PAYPAL_MODE === 'live' ? env('PAYPAL_CLIENT_SECRET') : null) },
+  },
+  mollie: {
+    test: { apiKey: env('MOLLIE_API_KEY_TEST') || legacy('MOLLIE_API_KEY', (k) => k.startsWith('test_')) },
+    live: { apiKey: env('MOLLIE_API_KEY_LIVE') || legacy('MOLLIE_API_KEY', (k) => k.startsWith('live_')) },
+  },
+  unzer: {
+    test: { privateKey: env('UNZER_PRIVATE_KEY_TEST') || legacy('UNZER_PRIVATE_KEY', (k) => k.startsWith('s-')) },
+    live: { privateKey: env('UNZER_PRIVATE_KEY_LIVE') || legacy('UNZER_PRIVATE_KEY', (k) => k.startsWith('p-')) },
   },
   // Öffentliche Adresse der App, für Links in E-Mails und PDF (ohne / am Ende)
   publicUrl: (process.env.PUBLIC_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/+$/, ''),

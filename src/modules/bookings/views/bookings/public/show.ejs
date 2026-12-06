@@ -2,10 +2,11 @@
 <% const b = booking; const isReq = b.kind === 'request'; %>
 <article class="public booking-doc">
   <% if (isNew) { %>
-  <p class="notice ok"><% if (b.status === 'requested') { %>Danke, Ihre Anfrage ist bei uns eingegangen. Wir melden uns.<% } else if (b.status === 'waitlisted') { %>Danke, Sie stehen auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.<% } else { %>Danke, Ihre Buchung ist bestätigt.<% } %>
+  <p class="notice ok"><% if (b.status === 'requested') { %>Danke, Ihre Anfrage ist bei uns eingegangen. Wir melden uns.<% } else if (b.status === 'waitlisted') { %>Danke, Sie stehen auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.<% } else if (b.status === 'pending') { %>Ihre Buchung wartet noch auf die Zahlung.<% } else { %>Danke, Ihre Buchung ist bestätigt.<% } %>
     Bitte bewahren Sie den Link zu dieser Seite auf.</p>
   <% } %>
-  <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+  <% if (notice) { %><p class="notice <%= typeof noticeWarn !== 'undefined' && noticeWarn ? 'warn' : 'ok' %>"><%= notice %></p><% } %>
+  <% if (['pending', 'expired'].includes(b.status)) { %><p class="notice warn"><%= b.status === 'pending' ? 'Diese Buchung ist erst mit der Zahlung bestätigt.' : 'Die Reservierung ist abgelaufen, weil keine Zahlung eingegangen ist.' %> <% if (sections.some((s) => s.name === 'payments')) { %><a href="#bezahlen">Jetzt bezahlen</a><% } %></p><% } %>
   <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
   <div class="pagehead">
     <h1><%= b.status === 'confirmed' ? 'Buchungsbestätigung' : isReq ? 'Anfrage' : 'Buchung' %> <%= b.number %></h1>

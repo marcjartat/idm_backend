@@ -89,6 +89,18 @@
     <% if (hasPrices && opts.length) { %><p class="bk-total" data-bk-total data-single="<%= opts.length === 1 ? opts[0].price.total : '' %>" data-single-flat="<%= opts.length === 1 && opts[0].price.unit === 'flat' ? 1 : 0 %>" hidden>Gesamt: <b data-bk-sum></b> <span class="small muted">inkl. USt.</span></p><% } %>
     <% } %>
 
+    <% if (ctx.payment) { const p = ctx.payment; const sel = f.payment || (p.invoice ? '' : p.online[0].key); %>
+    <h2>Bezahlung</h2>
+    <div class="bk-pay<%= errors.payment ? ' err' : '' %>">
+      <% p.online.forEach((x) => { %>
+      <label class="check"><input type="radio" name="payment" value="<%= x.key %>"<%= sel === x.key ? ' checked' : '' %>> <b>Online bezahlen<%= p.online.length > 1 ? ' mit ' + x.label : '' %></b><% if (x.hint) { %> <span class="small muted">(<%= x.hint %>)</span><% } %></label>
+      <% }) %>
+      <% if (p.invoice) { %><label class="check"><input type="radio" name="payment" value="invoice"<%= sel === 'invoice' ? ' checked' : '' %>> <b>Auf Rechnung</b> <span class="small muted">(Überweisung nach Erhalt der Rechnung)</span></label><% } %>
+      <% if (errors.payment) { %><small class="errmsg"><%= errors.payment %></small><% } %>
+      <p class="small muted">Bei Online-Zahlung halten wir die Plätze <%= ctx.holdMinutes %> Minuten für Sie frei. Die Buchung ist mit der Zahlung bestätigt.</p>
+    </div>
+    <% } %>
+
     <h2>Nachricht</h2>
     <%- include('partials/field', { name: 'message', label: 'Anmerkungen (optional)', type: 'textarea', rows: 3, value: f.message, error: errors.message }) %>
     <% if (ctx.termsUrl) { %>
@@ -98,7 +110,7 @@
     <%# Kein Name wie „website“: den füllt das automatische Ausfüllen des Browsers sonst mit aus %>
     <div class="hp" aria-hidden="true"><label>Dieses Feld bitte leer lassen <input name="bk_hp" tabindex="-1" autocomplete="off"></label></div>
     <div class="actions"><button class="btn" type="submit"><%= ctx.isRequest ? 'Anfrage senden' : a.state === 'waitlist' ? 'Auf die Warteliste setzen' : (hasPrices ? 'Verbindlich buchen' : 'Anmelden') %></button></div>
-    <% if (!ctx.isRequest && hasPrices) { %><p class="small muted">Bezahlung auf Rechnung. Die Rechnung erhalten Sie nach der Buchung.</p><% } %>
+    <% if (!ctx.isRequest && hasPrices && !ctx.payment) { %><p class="small muted">Bezahlung auf Rechnung. Die Rechnung erhalten Sie nach der Buchung.</p><% } %>
   </form>
   <% } %>
 </article>
