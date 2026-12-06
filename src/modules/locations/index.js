@@ -21,6 +21,8 @@ module.exports = {
     fk: 'location_id',
   },
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'locations', label: 'Orte', prefixes: ['/admin/locations'] });
     app.use('/admin/locations', routes.admin);
     app.use('/api/locations', routes.api);
     app.locals.nav.push({ href: '/admin/locations', label: 'Orte', order: 15 });

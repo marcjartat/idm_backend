@@ -235,6 +235,7 @@ async function onCancel(conn, booking, body, user) {
   createdOnCancel.delete(booking.id);
   if (!actives.length) return;
   const fee = parseAmount(body.cancel_fee);
+  if (fee.value && !require('../../lib/access').can(user, 'invoices', 'write')) throw new ValidationError({ cancel_fee: 'Für eine Stornogebühr fehlt Ihnen das Recht „Rechnungen bearbeiten“.' });
   if (fee.error) throw new ValidationError({ cancel_fee: `Stornogebühr: ${fee.error}` });
   const total = actives.reduce((s, i) => s + i.gross_cents, 0);
   if (fee.value && fee.value > total) throw new ValidationError({ cancel_fee: `Die Stornogebühr darf höchstens ${money(total)} betragen.` });

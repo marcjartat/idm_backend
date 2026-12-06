@@ -21,6 +21,8 @@ module.exports = {
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'requirements', label: 'Voraussetzungen und Nachweise', prefixes: ['/admin/requirements'], module: 'requirements', hint: 'Bearbeiten: Nachweise prüfen' });
     const isEnabled = () => modules.isEnabled('requirements');
     const events = modules.all().find((m) => m.name === 'events');
     events.extend({

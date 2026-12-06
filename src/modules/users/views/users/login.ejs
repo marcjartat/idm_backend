@@ -1,0 +1,16 @@
+<%- include('partials/head') %>
+<div class="auth-box panel">
+  <h1>Anmelden</h1>
+  <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+  <% if (errors.login) { %><p class="notice bad"><%= errors.login %></p><% } %>
+  <form method="post" action="/anmelden">
+    <input type="hidden" name="weiter" value="<%= next %>">
+    <label class="field"><span class="lbl">E-Mail</span>
+      <input type="email" name="email" value="<%= form.email || '' %>" autocomplete="username" required autofocus></label>
+    <label class="field"><span class="lbl">Passwort</span>
+      <input type="password" name="password" autocomplete="current-password" required></label>
+    <div class="actions"><button class="btn" type="submit">Anmelden</button></div>
+  </form>
+  <p class="small"><a href="/passwort-vergessen">Passwort vergessen?</a></p>
+</div>
+<%- include('partials/foot') %>

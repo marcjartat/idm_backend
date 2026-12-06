@@ -11,6 +11,9 @@ main.wrap{padding-top:1.5rem;padding-bottom:3rem}
 .brand{color:#fff;font-weight:700;text-decoration:none}
 .top nav{display:flex;gap:1rem}.top nav a{color:#c9d1d9;text-decoration:none}.top nav a:hover{color:#fff}
 .who{margin-left:auto;font-size:.85rem;color:#8b949e}
+.who a{color:#c9d1d9}.who .logout{display:inline;margin-left:.6rem}.linkish{background:none;border:0;padding:0;font:inherit;color:#c9d1d9;text-decoration:underline;cursor:pointer}
+.perm-table td,.perm-table th{white-space:nowrap}.perm-table label{margin-right:.8rem}
+.auth-box{max-width:420px;margin:2rem auto}
 .pagehead{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
 .pagehead h1{margin:0}
 .crumb{margin:0 0 .5rem;font-size:.9rem}

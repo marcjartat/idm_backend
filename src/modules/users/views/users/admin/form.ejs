@@ -1,0 +1,78 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isAdmin = f.is_admin === '1'; %>
+<p class="crumb"><a href="/admin/users">‹ Benutzer:innen</a></p>
+<h1><%= title %></h1>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (locals.mailError) { %>
+<p class="notice warn">Die Mail ließ sich nicht senden (<%= mailError %>). Bitte geben Sie diesen Link selbst weiter; er wird nur jetzt angezeigt:<br><code><%= link %></code></p>
+<% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+<div class="layout">
+  <form method="post" action="<%= user ? '/admin/users/' + user.id : '/admin/users/neu' %>" class="panel">
+    <div class="grid">
+      <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true }) %>
+      <%- include('partials/field', { name: 'email', label: 'E-Mail', type: 'email', value: f.email, error: errors.email, required: true, hint: user ? 'Neue Adresse: offene Links werden ungültig.' : 'Hierher geht die Einladung zum Passwort-Festlegen.' }) %>
+    </div>
+    <label class="check<%= errors.is_admin ? ' err' : '' %>"><input type="checkbox" name="is_admin" value="1" data-admin<%= isAdmin ? ' checked' : '' %><%= locals.self && isAdmin ? ' disabled' : '' %>>
+      <b>Admin</b>: darf alles, auch Benutzer:innen und Module verwalten</label>
+    <% if (locals.self && isAdmin) { %><input type="hidden" name="is_admin" value="1"><% } %>
+
+    <h2>Rechte je Bereich</h2>
+    <p class="small muted">Ansehen = Seiten öffnen; bearbeiten = auch anlegen, ändern, löschen und Aktionen (z. B. Buchung stornieren, Erstattung, Rechnung senden).</p>
+    <table class="table small perm-table" data-perms<%= isAdmin ? ' hidden' : '' %>>
+      <thead><tr><th>Bereich</th><th>Zugriff</th></tr></thead>
+      <tbody>
+      <% areas.forEach((a) => { const v = f['perm_' + a.key] || ''; %>
+      <tr>
+        <td><%= a.label %><% if (!a.moduleOn) { %> <span class="muted">(Modul aus)</span><% } %><% if (a.hint) { %><div class="muted"><%= a.hint %></div><% } %></td>
+        <td>
+          <label><input type="radio" name="perm_<%= a.key %>" value=""<%= !v ? ' checked' : '' %>> kein Zugriff</label>
+          <label><input type="radio" name="perm_<%= a.key %>" value="read"<%= v === 'read' ? ' checked' : '' %>> ansehen</label>
+          <label><input type="radio" name="perm_<%= a.key %>" value="write"<%= v === 'write' ? ' checked' : '' %>> bearbeiten</label>
+        </td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <p class="small muted" data-admin-note<%= isAdmin ? '' : ' hidden' %>>Admins haben in allen Bereichen volle Rechte.</p>
+    <div class="actions"><button class="btn"><%= user ? 'Speichern' : 'Anlegen und einladen' %></button></div>
+  </form>
+
+  <% if (user) { const locked = user.locked_until && new Date(user.locked_until) > new Date(); %>
+  <aside class="panel side">
+    <h2>Konto</h2>
+    <dl class="meta">
+      <dt>Status</dt><dd><%= !user.is_active ? 'deaktiviert' : !user.has_password ? 'eingeladen' + (locals.invite ? ' (Link gültig bis ' + formatDateTime(invite.expires_at) + ')' : ', Link abgelaufen') : locked ? 'gesperrt bis ' + formatDateTime(user.locked_until) : 'aktiv' %></dd>
+      <dt>Zuletzt angemeldet</dt><dd><%= user.last_login_at ? formatDateTime(user.last_login_at) : '–' %></dd>
+      <dt>Angelegt</dt><dd><%= formatDateTime(user.created_at) %></dd>
+    </dl>
+    <div class="stack">
+      <% if (user.is_active) { %>
+      <form method="post" action="/admin/users/<%= user.id %>/link" onsubmit="return confirm('<%= user.has_password ? 'Link zum Zurücksetzen des Passworts' : 'Einladung' %> per E-Mail senden?')">
+        <button class="btn ghost sm"><%= user.has_password ? 'Passwort-Link senden' : 'Einladung erneut senden' %></button></form>
+      <% } %>
+      <% if (locked) { %><form method="post" action="/admin/users/<%= user.id %>/entsperren"><button class="btn ghost sm">Sperre aufheben</button></form><% } %>
+      <% if (!locals.self) { %>
+        <% if (user.is_active) { %>
+        <form method="post" action="/admin/users/<%= user.id %>/deaktivieren" onsubmit="return confirm('Konto deaktivieren? Die Person wird sofort abgemeldet.')"><button class="btn ghost sm danger">Deaktivieren</button></form>
+        <% } else { %>
+        <form method="post" action="/admin/users/<%= user.id %>/aktivieren"><button class="btn ghost sm">Aktivieren</button></form>
+        <% } %>
+      <% } %>
+    </div>
+    <h2>Sitzungen</h2>
+    <%- include('../_sessions', { sessions: locals.sessions || [] }) %>
+    <% if ((locals.sessions || []).length && !locals.self) { %>
+    <form method="post" action="/admin/users/<%= user.id %>/sitzungen" onsubmit="return confirm('Alle Sitzungen beenden?')"><button class="btn ghost sm">Alle abmelden</button></form>
+    <% } %>
+  </aside>
+  <% } %>
+</div>
+<script>
+  // Admin angehakt: Rechte je Bereich ausblenden (gelten dann nicht)
+  document.querySelectorAll('[data-admin]').forEach((box) => box.addEventListener('change', () => {
+    document.querySelector('[data-perms]').hidden = box.checked;
+    document.querySelector('[data-admin-note]').hidden = !box.checked;
+  }));
+</script>
+<%- include('partials/foot') %>

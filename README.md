@@ -23,7 +23,13 @@ npm start
 - Öffentliche Ausgabe: http://localhost:3000/veranstaltungen
 - JSON-API: http://localhost:3000/api/events
 
-Eine Anmeldung gibt es noch nicht: Alle Aktionen laufen als „Demo-Benutzer“.
+Die Verwaltung ist nur nach Anmeldung erreichbar (`/anmelden`). Den ersten Admin legt man auf der Kommandozeile an:
+
+```powershell
+npm run user:admin -- name@firma.at "Vorname Nachname"
+```
+
+Das gibt einen Link aus, über den die Person ihr Passwort selbst festlegt (7 Tage gültig, nur einmal). Für eine bestehende Adresse macht der Befehl die Person zum Admin und entsperrt sie.
 
 ## Aufbau
 
@@ -34,7 +40,7 @@ src/
   lib/           kleine Helfer (Fehler, Eingaben, Formatierung)
   views/         gemeinsame Vorlagen
   modules/
-    users/       Benutzer:innen (vorerst nur Demo-Benutzer)
+    users/       Anmeldung, Benutzer:innen, Rechte je Bereich, Sitzungen
     files/       gemeinsame Dateiablage für alle Module
     locations/   Orte als Baum (Standort › Gebäude › Stockwerk › Raum, Online)
     events/      Veranstaltungen mit Bildern und Terminen (occurrences.*)
@@ -60,6 +66,16 @@ Optionale Module erweitern Entitäten wie Veranstaltungen oder Orte über deren 
 Unter **Module** (`/admin/modules`) lassen sich optionale Module zur Laufzeit ein- und ausschalten; der Zustand steht in der Tabelle `modules` und gilt auch nach einem Neustart. Ein Modul beschreibt sich mit `label`, `description`, `optional: true`, optional `defaultEnabled` und `requires` (Module, die aktiv sein müssen). Kernmodule sind immer aktiv.
 
 Ausgeschaltet heißt: Routen antworten mit 404 (`modules.gate(name, router)`), Menüpunkte mit `module` verschwinden, Erweiterungen mit `isEnabled()` fallen aus Formular, Prüfung, Ausgabe und API. Daten bleiben erhalten; auch Speichern bei ausgeschaltetem Modul lässt sie unberührt. Der Zustand wird beim Start geladen und im Speicher gehalten. Laufen später mehrere Prozesse, muss er zusätzlich neu geladen werden.
+
+### Anmeldung und Benutzer
+
+- **Rechte je Bereich:** Jede Person hat je Bereich *kein Zugriff*, *ansehen* oder *bearbeiten*; Admins dürfen alles, auch Benutzer:innen und Module verwalten. Module melden ihre Verwaltungsseiten mit `require('../../lib/access').registerArea({ key, label, prefixes, module, hint })` als Bereich an. Ansehen heißt GET, bearbeiten alles andere. `/admin`-Pfade ohne Bereich sind nur für Admins. Im Code: `access.can(req.user, bereich, 'read'|'write')`, in Vorlagen `can(…)` und `canPath(pfad)`.
+- **Abschnitte anderer Module** in der Buchung (Rechnungen, Online-Zahlungen, Nachweise) erscheinen nur mit Recht auf deren Bereich. Erstattung oder Stornogebühr beim Stornieren brauchen zusätzlich *bearbeiten* bei Online-Zahlungen bzw. Rechnungen. Test/Produktiv bei Zahlungsanbietern umschalten dürfen nur Admins.
+- **Passwörter** setzt jede Person selbst über einen Link per E-Mail: Einladung (7 Tage) oder „Passwort vergessen“ (60 Minuten), jeweils nur einmal gültig. Gespeichert wird nur ein scrypt-Hash; mindestens 10 Zeichen. Wer einen Link einlöst oder das Passwort ändert, wird auf anderen Geräten abgemeldet.
+- **Sperre:** Nach 5 Fehlversuchen ist das Konto 15 Minuten gesperrt (Admins können entsperren), dazu höchstens 20 Versuche je IP-Adresse in 15 Minuten. Die Fehlermeldung verrät nicht, ob es die Adresse gibt.
+- **Sitzungen** liegen in `user_sessions` (nur der Hash des Cookies). Sie enden nach `SESSION_IDLE_HOURS` Stunden ohne Aktivität (Standard 12) und spätestens nach `SESSION_MAX_DAYS` Tagen (Standard 14). Das Cookie ist HttpOnly, SameSite=Lax und bei https-`PUBLIC_URL` Secure. Formulare der Verwaltung werden nur von der eigenen Adresse angenommen (Prüfung von Origin/Referer).
+- **Deaktivieren** beendet alle Sitzungen der Person. Die letzte aktive Admin-Person lässt sich weder deaktivieren noch herabstufen, und niemand kann sich selbst deaktivieren.
+- Zwei-Faktor-Anmeldung ist noch nicht eingebaut.
 
 ## Migrationen
 

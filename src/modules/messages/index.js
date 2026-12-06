@@ -22,6 +22,8 @@ module.exports = {
   requires: ['bookings'],
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'messages', label: 'Nachrichten (Vorlagen, Absender, Versand)', prefixes: ['/admin/messages'], module: 'messages' });
     const isEnabled = service.isEnabled;
     outbox.registerChannel('email', service.deliverEmail);
     for (const [name, fn] of Object.entries(service.handlers)) events.on(name, fn);

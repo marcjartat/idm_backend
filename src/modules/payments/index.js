@@ -21,6 +21,8 @@ module.exports = {
   requires: ['bookings'],
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'payments', label: 'Online-Zahlungen', prefixes: ['/admin/payments'], module: 'payments', hint: 'Bearbeiten: Status abfragen, Erstattungen (Test/Produktiv umschalten nur Admins)' });
     const isEnabled = service.isEnabled;
     service.registerProvider(require('./test-provider'));
     modules.onLoad(service.loadModes);

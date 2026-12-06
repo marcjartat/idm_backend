@@ -30,6 +30,8 @@ module.exports = {
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'pricing', label: 'Preisgruppen', prefixes: ['/admin/price-groups'], module: 'pricing' });
     const isEnabled = () => modules.isEnabled('pricing');
     const lists = [];
     for (const target of targets.collect()) {

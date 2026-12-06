@@ -69,6 +69,8 @@ module.exports = {
     },
   },
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'events', label: 'Veranstaltungen und Termine', prefixes: ['/admin/events', '/admin/occurrences'] });
     // Damit das Dateimodul weiß, dass event_images auf Dateien verweist
     files.registerReference('event_images', 'file_id');
     // Orte in Verwendung lassen sich nicht löschen

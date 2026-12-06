@@ -1,0 +1,13 @@
+<%- include('partials/head') %>
+<div class="auth-box panel">
+  <h1>Passwort vergessen</h1>
+  <p class="small">Geben Sie Ihre E-Mail-Adresse an. Ist sie bei uns bekannt, schicken wir einen Link, mit dem Sie ein neues Passwort festlegen.</p>
+  <form method="post" action="/passwort-vergessen">
+    <label class="field<%= errors.email ? ' err' : '' %>"><span class="lbl">E-Mail</span>
+      <input type="email" name="email" value="<%= form.email || '' %>" autocomplete="username" required autofocus>
+      <% if (errors.email) { %><small class="errmsg"><%= errors.email %></small><% } %></label>
+    <div class="actions"><button class="btn" type="submit">Link senden</button></div>
+  </form>
+  <p class="small"><a href="/anmelden">Zurück zur Anmeldung</a></p>
+</div>
+<%- include('partials/foot') %>

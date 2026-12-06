@@ -14,6 +14,8 @@ module.exports = {
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'categories', label: 'Kategorien', prefixes: ['/admin/categories'], module: 'categories' });
     for (const target of targets.collect()) {
       // Aus, wenn dieses Modul oder das Zielmodul ausgeschaltet ist. Zuordnungen bleiben gespeichert.
       const isEnabled = () => modules.isEnabled('categories') && modules.isEnabled(target.module);

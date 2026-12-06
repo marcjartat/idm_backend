@@ -12,6 +12,8 @@ module.exports = {
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'speakers', label: 'Referent:innen', prefixes: ['/admin/speakers'], module: 'speakers' });
     const events = modules.all().find((m) => m.name === 'events');
     events.extendOccurrence(makeOccurrenceExtension(() => modules.isEnabled('speakers')));
     app.use('/admin/speakers', modules.gate('speakers', routes.admin));

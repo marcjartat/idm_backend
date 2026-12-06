@@ -31,6 +31,8 @@
   <aside class="panel side">
     <h2>Status</h2>
     <p><span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span></p>
+    <% const canEdit = can('bookings', 'write'); %>
+    <% if (canEdit) { %>
     <div class="stack">
       <% const notifyBox = isModuleEnabled('messages') ? '<input type="hidden" name="notify_present" value="1"><label class="check small"><input type="checkbox" name="notify" value="1" checked> Person per E-Mail benachrichtigen</label>' : ''; %>
       <% if (['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) { %>
@@ -48,10 +50,11 @@
       <form method="post" action="/admin/bookings/<%= b.id %>/cancel" class="stack" onsubmit="return confirm('Diese Buchung stornieren? Die Plätze werden frei.')"><% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b }) %><% }) %><button class="btn ghost danger">Stornieren</button><%- notifyBox %></form>
       <% } %>
     </div>
+    <% } %>
     <h2>Zahlung</h2>
     <p class="small"><%= paymentMethods[b.payment_method] || b.payment_method %><br>
       <b><%= paymentStatuses[b.payment_status] %></b><%= b.paid_at ? ' am ' + formatDateTime(b.paid_at) : '' %></p>
-    <% if (b.total_cents > 0 && !['declined'].includes(b.status)) { %>
+    <% if (canEdit && b.total_cents > 0 && !['declined'].includes(b.status)) { %>
     <div class="stack">
       <% if (b.payment_status !== 'paid') { %><form method="post" action="/admin/bookings/<%= b.id %>/payment"><input type="hidden" name="payment_status" value="paid"><button class="btn ghost sm">Als bezahlt markieren</button></form><% } %>
       <% if (b.payment_status === 'paid') { %>
@@ -61,10 +64,12 @@
     </div>
     <% } %>
     <h2>Interne Notiz</h2>
+    <% if (!canEdit) { %><p class="small"><%= b.internal_note || '–' %></p><% } else { %>
     <form method="post" action="/admin/bookings/<%= b.id %>/note" class="stack">
       <textarea name="internal_note" rows="4" class="note"><%= b.internal_note || '' %></textarea>
       <button class="btn ghost sm">Notiz speichern</button>
     </form>
+    <% } %>
     <dl class="meta">
       <dt><%= isReq ? 'Angefragt' : 'Gebucht' %></dt><dd><%= formatDateTime(b.created_at) %></dd>
       <% if (b.confirmed_at) { %><dt>Bestätigt</dt><dd><%= formatDateTime(b.confirmed_at) %></dd><% } %>

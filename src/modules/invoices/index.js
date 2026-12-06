@@ -21,6 +21,8 @@ module.exports = {
   requires: ['bookings', 'messages'],
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'invoices', label: 'Rechnungen', prefixes: ['/admin/invoices'], module: 'invoices', hint: 'Bearbeiten: erstellen, stornieren, senden, Einstellungen' });
     const isEnabled = service.isEnabled;
     for (const [name, fn] of Object.entries(service.handlers)) events.on(name, fn);
     files.registerReference('invoices', 'pdf_file_id');

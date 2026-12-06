@@ -149,11 +149,14 @@ admin.get('/', asyncHandler(async (req, res) => {
 async function renderDetail(req, res, { errors = {}, status = 200, id = req.params.id } = {}) {
   const b = await service.getOr404(id);
   const d = await service.details(b);
+  // Abschnitte anderer Module nur mit deren Recht (z. B. Rechnungen, Online-Zahlungen); Felder beim Stornieren nur mit „bearbeiten“
+  const access = require('../../lib/access');
+  const sections = (await service.extensions.adminSections(b, d.participants)).filter((s) => access.can(req.user, s.name, 'read'));
+  const cancelSections = ['pending', 'confirmed'].includes(b.status)
+    ? (await service.extensions.cancelSections(b)).filter((s) => access.can(req.user, s.name, 'write')) : [];
   res.status(status).render('bookings/admin/show', {
     title: `${b.kind === 'request' ? 'Anfrage' : 'Buchung'} ${b.number}`,
-    ...d, errors,
-    sections: await service.extensions.adminSections(b, d.participants),
-    cancelSections: ['pending', 'confirmed'].includes(b.status) ? await service.extensions.cancelSections(b) : [],
+    ...d, errors, sections, cancelSections,
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     notice: NOTICES[req.query.notice] || null,
   });

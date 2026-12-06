@@ -15,12 +15,17 @@
 <body>
 <header class="top">
   <div class="wrap top-in">
-    <a class="brand" href="/admin/events">Veranstaltungen</a>
+    <% const me = locals.currentUser; %>
+    <a class="brand" href="<%= me ? '/admin/events' : '/veranstaltungen' %>">Veranstaltungen</a>
+    <% if (me) { %>
+    <%# Menü nur für Angemeldete und nur mit den Bereichen, die sie ansehen dürfen %>
     <nav>
-      <% nav.filter((n) => !n.module || isModuleEnabled(n.module)).forEach((n) => { %><a href="<%= n.href %>"><%= n.label %></a>
+      <% nav.filter((n) => (!n.module || isModuleEnabled(n.module)) && (!n.href.startsWith('/admin') || canPath(n.href, 'GET'))).forEach((n) => { %><a href="<%= n.href %>"><%= n.label %></a>
       <% }) %>
     </nav>
-    <span class="who">Angemeldet als <%= locals.currentUser ? currentUser.name : '–' %> (Demo, ohne Anmeldung)</span>
+    <span class="who"><a href="/admin/profil"><%= me.name %></a><%= me.is_admin ? ' (Admin)' : '' %>
+      <form method="post" action="/abmelden" class="logout"><button class="linkish">Abmelden</button></form></span>
+    <% } %>
   </div>
 </header>
 <main class="wrap">

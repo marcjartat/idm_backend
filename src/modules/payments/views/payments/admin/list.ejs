@@ -19,11 +19,13 @@
       <% } else { %>
       <span class="pill <%= p.mode === 'live' ? 'ok' : 'bk-pending' %>"><%= modes[p.mode] %></span>
       <% const other = p.mode === 'live' ? 'test' : 'live'; %>
+      <% if (currentUser.is_admin) { %>
       <form method="post" action="/admin/payments/providers/<%= p.key %>/mode" class="inline-form"
         onsubmit="return confirm('<%= p.label %> auf <%= other === 'live' ? 'Produktivbetrieb umschalten? Ab dann wird echtes Geld abgebucht.' : 'Testmodus umschalten? Ab dann wird nichts mehr abgebucht.' %>')">
         <input type="hidden" name="mode" value="<%= other %>">
         <button class="btn ghost sm"<% if (!p.configured[other]) { %> disabled title="Schlüssel dafür fehlen in .env"<% } %>><%= other === 'live' ? 'Auf Produktiv umschalten' : 'Auf Test umschalten' %></button>
       </form>
+      <% } %>
       <% } %></td>
     <td><% if (p.webhookUrl) { %><code><%= p.webhookUrl %></code><% } else { %><span class="muted">–</span><% } %></td>
   </tr>

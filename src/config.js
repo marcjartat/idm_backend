@@ -68,6 +68,17 @@ module.exports = {
     test: { privateKey: env('UNZER_PRIVATE_KEY_TEST') || legacy('UNZER_PRIVATE_KEY', (k) => k.startsWith('s-')) },
     live: { privateKey: env('UNZER_PRIVATE_KEY_LIVE') || legacy('UNZER_PRIVATE_KEY', (k) => k.startsWith('p-')) },
   },
+  // Anmeldung (Kernmodul users)
+  auth: {
+    // Ohne Aktivität endet eine Sitzung nach so vielen Stunden, spätestens aber nach so vielen Tagen
+    sessionIdleHours: Math.min(Math.max(Number(process.env.SESSION_IDLE_HOURS) || 12, 1), 168),
+    sessionMaxDays: Math.min(Math.max(Number(process.env.SESSION_MAX_DAYS) || 14, 1), 90),
+    // Nach so vielen Fehlversuchen ist das Konto so viele Minuten gesperrt
+    lockAfter: 5,
+    lockMinutes: 15,
+    inviteDays: 7,
+    resetMinutes: 60,
+  },
   // Öffentliche Adresse der App, für Links in E-Mails und PDF (ohne / am Ende)
   publicUrl: (process.env.PUBLIC_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/+$/, ''),
   // E-Mail-Versand: file = nur in einen Ordner schreiben (Entwicklung), smtp = wirklich verschicken

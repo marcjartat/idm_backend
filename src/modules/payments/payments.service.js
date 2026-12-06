@@ -335,6 +335,7 @@ async function cancelData(booking) {
 /** In der Transaktion der Stornierung: gewählte Erstattung einreihen (Vorgabe: bezahlt minus Stornogebühr) */
 async function onCancel(conn, booking, body, user) {
   if (!isEnabled() || body.refund !== '1') return;
+  if (!require('../../lib/access').can(user, 'payments', 'write')) throw new ValidationError({ refund: 'Für Erstattungen fehlt Ihnen das Recht „Online-Zahlungen bearbeiten“.' });
   let amount;
   if (text(body.refund_amount)) {
     const a = parseAmount(body.refund_amount);

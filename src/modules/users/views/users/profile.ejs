@@ -1,0 +1,38 @@
+<%- include('partials/head') %>
+<h1>Mein Konto</h1>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<div class="layout">
+  <div class="panel">
+    <dl class="meta two">
+      <dt>Name</dt><dd><%= user.name %></dd>
+      <dt>E-Mail</dt><dd><%= user.email %></dd>
+      <dt>Rechte</dt><dd><% if (user.is_admin) { %>Admin (alles)<% } else { const own = areas.filter((a) => user.permissions[a.key]); %>
+        <% if (!own.length) { %>keine<% } else { %><%= own.map((a) => `${a.label}: ${levels[user.permissions[a.key]]}`).join(' · ') %><% } %><% } %></dd>
+      <dt>Passwort geändert</dt><dd><%= user.password_changed_at ? formatDateTime(user.password_changed_at) : '–' %></dd>
+    </dl>
+    <p class="small muted">Name, E-Mail und Rechte ändert ein Admin.</p>
+
+    <h2>Passwort ändern</h2>
+    <form method="post" action="/admin/profil/passwort" class="stack">
+      <input type="email" name="username" value="<%= user.email %>" autocomplete="username" hidden readonly>
+      <label class="field<%= errors.current ? ' err' : '' %>"><span class="lbl">Bisheriges Passwort</span>
+        <input type="password" name="current" autocomplete="current-password" required>
+        <% if (errors.current) { %><small class="errmsg"><%= errors.current %></small><% } %></label>
+      <label class="field<%= errors.password ? ' err' : '' %>"><span class="lbl">Neues Passwort (mindestens <%= minLength %> Zeichen)</span>
+        <input type="password" name="password" autocomplete="new-password" minlength="<%= minLength %>" required>
+        <% if (errors.password) { %><small class="errmsg"><%= errors.password %></small><% } %></label>
+      <label class="field<%= errors.password2 ? ' err' : '' %>"><span class="lbl">Neues Passwort noch einmal</span>
+        <input type="password" name="password2" autocomplete="new-password" required>
+        <% if (errors.password2) { %><small class="errmsg"><%= errors.password2 %></small><% } %></label>
+      <div class="actions"><button class="btn">Passwort ändern</button></div>
+    </form>
+  </div>
+  <aside class="panel side">
+    <h2>Sitzungen</h2>
+    <%- include('_sessions', { sessions, currentSession }) %>
+    <% if (sessions.length > 1) { %>
+    <form method="post" action="/admin/profil/sitzungen" onsubmit="return confirm('Alle anderen Sitzungen beenden?')"><button class="btn ghost sm">Alle anderen abmelden</button></form>
+    <% } %>
+  </aside>
+</div>
+<%- include('partials/foot') %>

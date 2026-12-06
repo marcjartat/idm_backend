@@ -105,6 +105,7 @@ admin.get('/', asyncHandler((req, res) => renderList(req, res)));
 
 // Test- oder Produktivbetrieb eines Anbieters umschalten
 admin.post('/providers/:key/mode', asyncHandler(async (req, res) => {
+  if (!req.user.is_admin) throw new HttpError(403, 'Test oder Produktiv umschalten dürfen nur Admins.');
   const mode = String(req.body.mode || '');
   try {
     await service.setMode(req.params.key, mode, req.user);

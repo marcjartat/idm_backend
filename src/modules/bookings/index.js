@@ -19,6 +19,8 @@ module.exports = {
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'bookings', label: 'Buchungen', prefixes: ['/admin/bookings'], module: 'bookings', hint: 'Bearbeiten: bestätigen, ablehnen, stornieren, Zahlung und Notiz' });
     const isEnabled = () => modules.isEnabled('bookings');
     const events = modules.all().find((m) => m.name === 'events');
     const ext = makeExtensions(isEnabled);

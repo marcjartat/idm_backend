@@ -1,0 +1,20 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Benutzer:innen</h1><a class="btn" href="/admin/users/neu">+ Benutzer:in anlegen</a></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Name</th><th>Rechte</th><th>Status</th><th>Zuletzt angemeldet</th></tr></thead>
+  <tbody>
+  <% users.forEach((u) => { const locked = u.locked_until && new Date(u.locked_until) > new Date(); %>
+  <tr>
+    <td><a href="/admin/users/<%= u.id %>"><b><%= u.name %></b></a><div class="small muted"><%= u.email %></div></td>
+    <td class="small"><% if (u.is_admin) { %><span class="pill ok">Admin</span><% } else { const own = areas.filter((a) => u.permissions[a.key]); %>
+      <% if (!own.length) { %><span class="muted">keine</span><% } else { %><%= own.map((a) => `${a.label}${u.permissions[a.key] === 'read' ? ' (ansehen)' : ''}`).join(', ') %><% } %><% } %></td>
+    <td class="small"><% if (!u.is_active) { %><span class="pill">deaktiviert</span><% } else if (!u.has_password) { %><span class="pill bk-pending">eingeladen</span><% } else if (locked) { %><span class="pill warn">gesperrt</span><% } else { %>aktiv<% } %></td>
+    <td class="small"><%= u.last_login_at ? formatDateTime(u.last_login_at) : '–' %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<%- include('partials/foot') %>

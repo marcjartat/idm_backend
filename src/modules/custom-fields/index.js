@@ -16,6 +16,8 @@ module.exports = {
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
+    require('../../lib/access').registerArea({ key: 'custom-fields', label: 'Inhaltsfelder', prefixes: ['/admin/fields'], module: 'custom-fields' });
     for (const target of targets.collect()) {
       // Aus, wenn dieses Modul oder das Zielmodul ausgeschaltet ist. Werte bleiben gespeichert.
       const isEnabled = () => modules.isEnabled('custom-fields') && modules.isEnabled(target.module);
