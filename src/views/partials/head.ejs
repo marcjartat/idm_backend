@@ -11,8 +11,17 @@
 <% } %>
 <link rel="stylesheet" href="/static/css/app.css">
 <script src="/static/js/color.js" defer></script>
-<% if (locals.writePaths) { %><script src="/static/js/access.js" defer></script><% } %>
+<% const embed = locals.embed; %>
+<% if (embed) { %>
+<%# Widget im Rahmen einer fremden Seite: Werte des Erscheinungsbilds sind geprüft (widgets.service normalize) %>
+<style><%- embed.css %></style>
+<script src="/static/js/embed.js" defer></script>
+<% } else if (locals.writePaths) { %><script src="/static/js/access.js" defer></script><% } %>
 </head>
+<% if (embed) { %>
+<body class="<%= embed.classes %>" data-embed="<%= JSON.stringify({ id: embed.id, scope: embed.scope, params: embed.params }) %>">
+<main class="embed-main">
+<% } else { %>
 <body<% if (locals.writePaths) { %> data-write="<%= JSON.stringify(writePaths) %>"<% } %>>
 <header class="top">
   <div class="wrap top-in">
@@ -30,3 +39,4 @@
   </div>
 </header>
 <main class="wrap">
+<% } %>

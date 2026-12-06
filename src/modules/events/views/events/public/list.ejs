@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
-<h1>Veranstaltungen</h1>
-<p class="muted">Öffentliche Ausgabe: nur veröffentlichte Veranstaltungen.</p>
+<h1 class="page-title">Veranstaltungen</h1>
+<% if (!locals.embed) { %><p class="muted">Öffentliche Ausgabe: nur veröffentlichte Veranstaltungen.</p><% } %>
 <% if (!events.length) { %><p class="muted">Derzeit keine Veranstaltungen.</p><% } %>
 <div class="cards">
   <% events.forEach((e) => { %>

@@ -6,6 +6,7 @@ const registry = require('./lib/modules');
 // Module in Abhängigkeitsreihenfolge. Ein neues Modul wird hier eingetragen.
 const modules = [
   require('./modules/users'),
+  require('./modules/widgets'), // optional, Einbett-Modus muss vor den öffentlichen Seiten greifen
   require('./modules/files'),
   require('./modules/locations'),
   require('./modules/events'),
@@ -39,6 +40,14 @@ Object.assign(app.locals, format, {
 // Mit module verschwindet der Punkt, wenn das Modul ausgeschaltet ist.
 app.locals.nav = [];
 app.locals.isModuleEnabled = registry.isEnabled;
+
+// Keine Seite darf von fremden Seiten in einen Rahmen geladen werden (Schutz vor Clickjacking).
+// Ausnahme: Widget-Seiten für die erlaubten Webseiten (Modul widgets).
+app.use((req, res, next) => {
+  res.set('X-Frame-Options', 'SAMEORIGIN');
+  res.set('Content-Security-Policy', "frame-ancestors 'self'");
+  next();
+});
 
 app.use('/static', express.static(path.join(__dirname, '..', 'public')));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));

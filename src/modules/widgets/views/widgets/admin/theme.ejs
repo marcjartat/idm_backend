@@ -1,0 +1,66 @@
+<%- include('partials/head') %>
+<% const f = form; const opt = (v, cur) => String(v) === String(cur) ? ' selected' : ''; %>
+<p class="crumb"><a href="/admin/widgets">‹ Widgets</a></p>
+<div class="pagehead"><h1><%= theme ? theme.name : 'Erscheinungsbild anlegen' %></h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<div class="w-editor">
+  <form class="panel" method="post" action="<%= theme ? '/admin/widgets/themes/' + theme.id : '/admin/widgets/themes/new' %>" data-theme-form>
+    <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, placeholder: 'z. B. Firmenseite' }) %>
+    <%- include('partials/field', { name: 'theme_key', label: 'Schlüssel im Einbaucode', value: f.theme_key, error: errors.theme_key, required: true, placeholder: 'z. B. firmenseite', hint: theme ? 'Ändern Sie ihn nur, wenn noch kein Code mit dem alten Schlüssel eingebaut ist.' : 'Kleinbuchstaben, Ziffern, Bindestrich.' }) %>
+
+    <h2>Farben</h2>
+    <div class="grid">
+      <label class="field<%= errors.accent ? ' err' : '' %>"><span class="lbl">Akzent (Knöpfe, Links)</span><input type="color" name="accent" value="<%= f.accent %>"></label>
+      <label class="field<%= errors.text ? ' err' : '' %>"><span class="lbl">Text</span><input type="color" name="text" value="<%= f.text %>"></label>
+      <label class="field<%= errors.background ? ' err' : '' %>"><span class="lbl">Hintergrund</span><input type="color" name="background" value="<%= f.background %>"></label>
+      <label class="field"><span class="lbl">Hell oder dunkel</span>
+        <select name="scheme"><% Object.entries(schemes).forEach(([k, v]) => { %><option value="<%= k %>"<%= opt(k, f.scheme) %>><%= v %></option><% }) %></select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="transparent" value="1"<%= f.transparent === true || f.transparent === '1' ? ' checked' : '' %>> Seitenhintergrund durchsichtig (die fremde Seite scheint durch; Karten behalten die Hintergrundfarbe)</label>
+
+    <h2>Schrift und Form</h2>
+    <div class="grid">
+      <label class="field"><span class="lbl">Schrift</span>
+        <select name="font" data-font><% Object.entries(fonts).forEach(([k, v]) => { %><option value="<%= k %>"<%= opt(k, f.font) %>><%= v.label %></option><% }) %></select></label>
+      <label class="field<%= errors.font_custom ? ' err' : '' %>" data-font-custom<%= f.font === 'custom' ? '' : ' hidden' %>><span class="lbl">Name der Schrift</span>
+        <input name="font_custom" value="<%= f.font_custom %>" placeholder="z. B. Open Sans">
+        <small class="hint">Nur Schriften, die auf dem Gerät vorhanden sind; sonst gilt die Systemschrift.</small>
+        <% if (errors.font_custom) { %><small class="errmsg"><%= errors.font_custom %></small><% } %></label>
+      <label class="field"><span class="lbl">Schriftgröße</span>
+        <select name="size"><% sizes.forEach((s) => { %><option value="<%= s %>"<%= opt(s, f.size) %>><%= s %> px</option><% }) %></select></label>
+      <label class="field"><span class="lbl">Ecken</span>
+        <select name="radius"><% Object.entries(radii).forEach(([k, v]) => { %><option value="<%= k %>"<%= opt(k, f.radius) %>><%= v %></option><% }) %></select></label>
+      <label class="field"><span class="lbl">Abstände</span>
+        <select name="density"><% Object.entries(densities).forEach(([k, v]) => { %><option value="<%= k %>"<%= opt(k, f.density) %>><%= v %></option><% }) %></select></label>
+    </div>
+
+    <h2>Liste</h2>
+    <div class="grid">
+      <label class="field"><span class="lbl">Darstellung</span>
+        <select name="list"><% Object.entries(lists).forEach(([k, v]) => { %><option value="<%= k %>"<%= opt(k, f.list) %>><%= v %></option><% }) %></select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="images" value="1"<%= f.images === false || f.images === '0' ? '' : ' checked' %>> Bilder zeigen</label>
+    <label class="check"><input type="checkbox" name="heading" value="1"<%= f.heading === true || f.heading === '1' ? ' checked' : '' %>> Überschrift „Veranstaltungen“ zeigen (meist hat die Webseite schon eine)</label>
+
+    <div class="actions"><button class="btn" type="submit">Speichern</button></div>
+  </form>
+
+  <section class="panel">
+    <div class="pagehead"><h2>Vorschau</h2>
+      <label class="small">Seite <select data-preview-page>
+        <option value="/veranstaltungen|list">Liste</option>
+        <% if (locals.sample && sample.event) { %><option value="/veranstaltungen/<%= sample.event %>|event">Veranstaltung</option><% } %>
+        <% if (locals.sample && sample.occurrence) { %><option value="/buchen/<%= sample.occurrence %>|booking">Buchungsformular</option><% } %>
+      </select></label></div>
+    <p class="small muted">Zeigt die Änderungen sofort, noch bevor Sie speichern.</p>
+    <div class="w-preview" data-preview-wrap><iframe title="Vorschau des Widgets" scrolling="no" data-preview data-key="<%= theme ? theme.theme_key : 'standard' %>"></iframe></div>
+  </section>
+</div>
+<% if (theme) { %>
+<form method="post" action="/admin/widgets/themes/<%= theme.id %>/delete" onsubmit="return confirm('Dieses Erscheinungsbild löschen? Eingebaute Widgets mit diesem Schlüssel zeigen dann das Standard-Aussehen.')">
+  <button class="btn ghost danger sm">Erscheinungsbild löschen</button>
+</form>
+<% } %>
+<script src="/static/js/widgets-admin.js" defer></script>
+<%- include('partials/foot') %>

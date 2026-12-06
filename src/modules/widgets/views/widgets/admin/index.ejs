@@ -1,0 +1,33 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Widgets</h1><a class="btn" href="/admin/widgets/einbau">Einbaucode erstellen</a></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (errors.theme) { %><p class="notice bad"><%= errors.theme %></p><% } %>
+<p class="muted">Mit einem Widget zeigen andere Webseiten (z. B. die Firmenseite oder ein Partnerportal) Ihre Veranstaltungen an, samt Buchung. Eingebaut wird es mit einer Zeile Code.</p>
+<div class="layout">
+  <section class="panel">
+    <div class="pagehead"><h2>Erscheinungsbilder</h2><a class="btn ghost sm" href="/admin/widgets/themes/new">+ Neues Erscheinungsbild</a></div>
+    <p class="small muted">Farben, Schrift und Darstellung eines Widgets. Ändern Sie ein Erscheinungsbild, ändern sich alle Widgets damit, ohne neuen Code.</p>
+    <table class="table">
+      <thead><tr><th>Name</th><th>Schlüssel im Code</th><th>Farben</th></tr></thead>
+      <tbody>
+      <% themes.forEach((t) => { const s = t.settings; %>
+      <tr>
+        <td><a href="/admin/widgets/themes/<%= t.id %>"><%= t.name %></a></td>
+        <td><code><%= t.theme_key %></code></td>
+        <td><span class="swatch" style="background:<%= s.accent %>"></span><span class="swatch" style="background:<%= s.text %>"></span><span class="swatch" style="background:<%= s.transparent ? 'transparent' : s.background %>"></span>
+          <span class="small muted"><%= s.scheme === 'dark' ? 'dunkel' : s.scheme === 'auto' ? 'hell/dunkel' : 'hell' %></span></td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </section>
+  <form class="panel side" method="post" action="/admin/widgets/webseiten">
+    <h2>Erlaubte Webseiten</h2>
+    <label class="field<%= errors.allowed_origins ? ' err' : '' %>"><span class="lbl">Eine Adresse je Zeile</span>
+      <textarea name="allowed_origins" rows="5" placeholder="https://www.firma.at"><%= origins %></textarea>
+      <small class="hint">Nur auf diesen Webseiten zeigt der Browser das Widget. Leer = auf allen Webseiten. Nach einer Online-Zahlung geht es nur auf diese Webseiten zurück ins Widget (bei leerer Liste auf jede https-Seite).</small>
+      <% if (errors.allowed_origins) { %><small class="errmsg"><%= errors.allowed_origins %></small><% } %></label>
+    <div class="actions"><button class="btn sm">Speichern</button></div>
+  </form>
+</div>
+<%- include('partials/foot') %>

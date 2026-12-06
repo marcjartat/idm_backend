@@ -2,6 +2,7 @@
 <% const b = booking; const isReq = b.kind === 'request'; %>
 <article class="public booking-doc">
   <% if (isNew) { %>
+  <span hidden data-widget-booked="<%= b.number %>" data-status="<%= b.status %>"></span>
   <p class="notice ok"><% if (b.status === 'requested') { %>Danke, Ihre Anfrage ist bei uns eingegangen. Wir melden uns.<% } else if (b.status === 'waitlisted') { %>Danke, Sie stehen auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.<% } else if (b.status === 'pending') { %>Ihre Buchung wartet noch auf die Zahlung.<% } else { %>Danke, Ihre Buchung ist bestätigt.<% } %>
     Bitte bewahren Sie den Link zu dieser Seite auf.</p>
   <% } %>

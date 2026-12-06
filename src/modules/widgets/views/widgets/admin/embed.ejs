@@ -1,0 +1,57 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/widgets">‹ Widgets</a></p>
+<div class="pagehead"><h1>Einbaucode erstellen</h1></div>
+<% if (!hasOrigins) { %><p class="notice warn">Es sind keine Webseiten eingeschränkt: Jede Webseite darf das Widget einbauen. <a href="/admin/widgets">Erlaubte Webseiten festlegen</a></p><% } %>
+<div class="w-editor">
+  <form class="panel" data-embed-form data-origin="<%= origin %>" onsubmit="return false">
+    <h2>Was soll das Widget zeigen?</h2>
+    <label class="field"><span class="lbl">Erscheinungsbild</span>
+      <select name="theme"><% themes.forEach((t) => { %><option value="<%= t.theme_key %>"><%= t.name %></option><% }) %></select></label>
+    <label class="field"><span class="lbl">Ansicht</span>
+      <select name="view" data-view>
+        <option value="list">Liste der Veranstaltungen (mit Detail und Buchung)</option>
+        <option value="event">Eine Veranstaltung (mit Buchung)</option>
+        <option value="booking">Buchungsformular eines Termins</option>
+      </select></label>
+    <label class="field" data-for="list"><span class="lbl">Nur Kategorien</span>
+      <% if (categories.length) { %>
+      <select name="category" multiple size="<%= Math.min(categories.length, 6) %>"><% categories.forEach((c) => { %><option value="<%= c.slug %>"><%= c.label %></option><% }) %></select>
+      <small class="hint">Keine gewählt = alle. Mehrfachauswahl mit Strg bzw. ⌘.</small>
+      <% } else { %><small class="hint">Keine Kategorien vorhanden; die Liste zeigt alle Veranstaltungen.</small><% } %></label>
+    <label class="field" data-for="event" hidden><span class="lbl">Veranstaltung</span>
+      <select name="event"><% events.forEach((e) => { %><option value="<%= e.slug %>"><%= e.title %></option><% }) %></select></label>
+    <label class="field" data-for="booking" hidden><span class="lbl">Termin</span>
+      <select name="occurrence"><% occurrences.forEach((o) => { %><option value="<%= o.id %>"><%= o.event_title %> · <%= formatDateRange(o.first_date, o.last_date) %></option><% }) %></select></label>
+    <label class="field"><span class="lbl">Höhe vor dem Laden (px)</span><input type="number" name="min_height" value="600" min="100" max="3000" step="50">
+      <small class="hint">Mit Einbau-Skript passt sich die Höhe danach selbst an; ohne Skript bleibt sie fest.</small></label>
+  </form>
+
+  <section class="panel">
+    <h2>Code für die Webseite</h2>
+    <div class="w-variant">
+      <h3>1. Skript von hier laden <span class="pill ok">empfohlen</span></h3>
+      <p class="small muted">Höhe passt sich an, Verbesserungen kommen automatisch an.</p>
+      <textarea class="code" rows="3" readonly data-code="hosted"></textarea>
+      <button type="button" class="btn ghost sm" data-copy="hosted">Kopieren</button>
+    </div>
+    <div class="w-variant">
+      <h3>2. Skript selbst ablegen</h3>
+      <p class="small muted">Für Webseiten, die keine Skripte von fremden Servern erlauben. Datei herunterladen, auf der eigenen Webseite ablegen und den Pfad im Code anpassen. Diese Kopie bekommt keine Updates; das Aussehen und alle Inhalte kommen trotzdem immer aktuell von hier.</p>
+      <p><a class="btn ghost sm" href="/admin/widgets/download" download>veranstaltungen-widget.js herunterladen</a></p>
+      <textarea class="code" rows="3" readonly data-code="self"></textarea>
+      <button type="button" class="btn ghost sm" data-copy="self">Kopieren</button>
+    </div>
+    <div class="w-variant">
+      <h3>3. Ohne Skript</h3>
+      <p class="small muted">Nur der Rahmen mit fester Höhe. Ist der Inhalt höher, scrollt er im Rahmen. Online-Zahlung öffnet sich über einen Knopf im ganzen Fenster.</p>
+      <textarea class="code" rows="3" readonly data-code="iframe"></textarea>
+      <button type="button" class="btn ghost sm" data-copy="iframe">Kopieren</button>
+    </div>
+  </section>
+</div>
+<section class="panel">
+  <h2>Vorschau</h2>
+  <div class="w-preview" data-preview-wrap><iframe title="Vorschau des Widgets" scrolling="no" data-preview></iframe></div>
+</section>
+<script src="/static/js/widgets-admin.js" defer></script>
+<%- include('partials/foot') %>
