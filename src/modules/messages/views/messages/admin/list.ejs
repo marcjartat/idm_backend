@@ -16,7 +16,8 @@
   <% templates.forEach((t) => { %>
   <tr<%= t.is_active ? '' : ' class="inactive"' %>>
     <td><a href="/admin/messages/templates/<%= t.key %>"><b><%= t.label %></b></a>
-      <div class="small muted"><%= t.subject %></div></td>
+      <div class="small muted"><%= t.subject %></div>
+      <% if (trStates[t.key]) { %><%- include('partials/langchips', { langs: trStates[t.key] }) %><% } %></td>
     <td class="small"><%= t.when %></td>
     <td class="small"><%= t.recipient === 'staff' ? (sender.staff_email ? 'Team' : 'Team (keine Adresse eingestellt)') : 'buchende Person' %></td>
     <td class="small"><%= t.attach_pdf ? 'ja' : '' %></td>

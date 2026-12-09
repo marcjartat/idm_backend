@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="<%= locals.lang || 'de' %>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><%= title %> · Veranstaltungen</title>
+<title><%= title %> · <%= locals.t ? t('site.title') : 'Veranstaltungen' %></title>
 <% if (locals.editor) { %>
 <link rel="stylesheet" href="/static/vendor/wysi/wysi.min.css">
 <script src="/static/vendor/wysi/wysi.min.js" defer></script>
@@ -28,7 +28,7 @@
 <header class="top">
   <div class="top-in<%= me ? '' : ' wrap' %>">
     <% if (me) { %><button type="button" class="navtoggle" data-navtoggle aria-controls="sidenav" aria-expanded="false">Menü</button><% } %>
-    <span class="brand">Verwaltung</span>
+    <span class="brand"><%= !me && locals.t ? t('site.brand') : 'Verwaltung' %></span>
     <% if (me) { %>
     <span class="who"><a href="/admin/profil"><%= me.name %></a><%= me.is_admin ? ' (Admin)' : '' %>
       <form method="post" action="/abmelden" class="logout"><button class="linkish">Abmelden</button></form></span>

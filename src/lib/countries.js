@@ -19,10 +19,21 @@ const isCountry = (code) => CODES.includes(code);
 /** Name in einer Sprache (Standard Deutsch); unbekannte Codes kommen unverändert zurück */
 const nameOf = (code, lang = 'de') => (code && isCountry(code) ? namesIn(lang).of(code) : code || '');
 
-/** Auswahlliste: bevorzugte Länder oben, dann alle (ohne Doppelte) */
-function options(top = []) {
-  const first = top.filter(isCountry).map((code) => ({ value: code, label: names.of(code) }));
-  const rest = ALL.filter((c) => !top.includes(c.value));
+const allIn = {};
+/** Alle Länder, nach dem Namen in einer Sprache sortiert */
+function allOf(lang) {
+  if (!lang || lang === 'de') return ALL;
+  if (!allIn[lang]) {
+    const coll = new Intl.Collator(lang);
+    allIn[lang] = CODES.map((code) => ({ value: code, label: namesIn(lang).of(code) })).sort((a, b) => coll.compare(a.label, b.label));
+  }
+  return allIn[lang];
+}
+
+/** Auswahlliste: bevorzugte Länder oben, dann alle (ohne Doppelte); Namen in lang (Standard Deutsch) */
+function options(top = [], lang = 'de') {
+  const first = top.filter(isCountry).map((code) => ({ value: code, label: nameOf(code, lang) }));
+  const rest = allOf(lang).filter((c) => !top.includes(c.value));
   return { top: first, rest };
 }
 

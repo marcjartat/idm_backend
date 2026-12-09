@@ -1,5 +1,6 @@
 const express = require('express');
 const service = require('./widgets.service');
+const i18n = require('../../lib/i18n');
 const access = require('../../lib/access');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
 
@@ -26,6 +27,9 @@ function embedMode(req, res, next) {
   const id = ID_RE.test(String(req.query.wid || '')) ? String(req.query.wid) : 'w';
   const scope = service.SCOPES.includes(req.query.ws) ? req.query.ws : 'list';
   const params = new URLSearchParams({ embed: key, wid: id, ws: scope });
+  // Sprache des Widgets bleibt auf allen Seiten im Rahmen erhalten
+  const lang = i18n.pick(req.query.lang);
+  if (lang !== i18n.MAIN) params.set('lang', lang);
   if (req.query.wpreview && settings !== theme.settings) params.set('wpreview', String(req.query.wpreview));
   // Seite mit dem Widget (vom Einbau-Skript): dorthin geht es nach der Zahlung zurück
   const ret = service.validReturnUrl(req.query.wret);
@@ -55,7 +59,7 @@ function embedMode(req, res, next) {
       // Zur Zahlung: Seite mit dem Widget merken, damit es danach wieder ins Widget geht
       const pay = /^\/buchung\/([A-Za-z0-9_-]{43})\/bezahlen$/.exec(req.path);
       const remember = ret && pay ? service.rememberReturn(pay[1], ret) : Promise.resolve();
-      return remember.then(() => res.status(200).render('widgets/leave', { title: 'Weiter', url })).catch(next);
+      return remember.then(() => res.status(200).render('widgets/leave', { title: i18n.t(lang, 'widget.leave_title'), url })).catch(next);
     }
     return redirect(status, url);
   };
@@ -195,7 +199,7 @@ admin.get('/einbau', asyncHandler(async (req, res) => {
     [categories] = await db.query("SELECT DISTINCT slug, label FROM categories WHERE is_active = 1 AND entity_type = 'event' ORDER BY label").catch(() => [[]]);
   }
   res.render('widgets/admin/embed', {
-    title: 'Einbaucode', themes: service.listThemes(), events, occurrences, categories, origin: service.ownOrigin(),
+    title: 'Einbaucode', themes: service.listThemes(), events, occurrences, categories, origin: service.ownOrigin(), langs: i18n.active(),
     hasOrigins: service.allowedOrigins().length > 0,
   });
 }));

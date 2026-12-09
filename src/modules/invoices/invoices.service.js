@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const fs = require('fs/promises');
 const config = require('../../config');
+const i18n = require('../../lib/i18n');
 const modules = require('../../lib/modules');
 const time = require('../../lib/time');
 const { text } = require('../../lib/input');
@@ -71,11 +72,12 @@ async function missingSellerData() {
 
 /* ---------- Rechnung aufbauen ---------- */
 
-/** Positionen aus den eingefrorenen Positionen der Buchung */
-function linesFromBooking(items) {
+/** Positionen aus den eingefrorenen Positionen der Buchung; lang: Sprache der Buchung */
+function linesFromBooking(items, lang = i18n.MAIN) {
+  const T = (key, vars) => i18n.t(lang, key, vars);
   return items.map((it) => {
     const qty = it.unit === 'flat' ? 1 : it.persons || 1;
-    const extra = [it.location_name, it.unit === 'day' ? `${it.quantity} Tage` : it.unit === 'hour' ? `${String(it.quantity).replace('.', ',')} Std.` : null].filter(Boolean).join(', ');
+    const extra = [it.location_name, it.unit === 'day' ? T('summary.days', { n: it.quantity }) : it.unit === 'hour' ? T('summary.hours', { n: lang === 'en' ? String(it.quantity) : String(it.quantity).replace('.', ',') }) : null].filter(Boolean).join(', ');
     const group = it.price_group_label && !String(it.label).includes(it.price_group_label) ? ` – ${it.price_group_label}` : '';
     return {
       id: crypto.randomUUID(),
@@ -148,24 +150,31 @@ async function createForBooking(bookingId, userId = null) {
   if (problem) throw new ValidationError({ invoice: problem });
   const items = await bookingRepo.itemsFor(b.id);
   const { seller, layout, dueDays } = await sellerSnapshot();
+  // Rechnung in der Sprache der Buchung (Titel der Veranstaltung übersetzt, wo vorhanden)
+  const lang = i18n.pick(b.lang);
+  let eventTitle = b.event_title;
+  if (lang !== i18n.MAIN) {
+    const ev = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
+    if (ev && ev.title) eventTitle = ev.title;
+  }
   return withTransaction(async (conn) => {
     await repo.lockBooking(conn, b.id);
     if ((await repo.activeForBooking(b.id, conn)).some((i) => i.purpose === 'booking'))
       throw new ValidationError({ invoice: 'Zu dieser Buchung gibt es schon eine gültige Rechnung.' });
     return issue(conn, {
       kind: 'invoice', purpose: 'booking', booking_id: b.id, ...recipientOf(b), ...seller, dueDays,
-      service_from: b.first_date, service_to: b.last_date, booking_number: b.number, event_title: b.event_title, currency: b.currency,
-      payment_note: paidNote(b),
-    }, linesFromBooking(items), layout, userId);
+      service_from: b.first_date, service_to: b.last_date, booking_number: b.number, event_title: eventTitle, currency: b.currency,
+      payment_note: paidNote(b, lang), lang,
+    }, linesFromBooking(items, lang), layout, userId);
   });
 }
 
 /** Vermerk für eine schon bezahlte Buchung (z. B. online beim Buchen), statt der Bitte um Überweisung */
-function paidNote(b) {
+function paidNote(b, lang = i18n.MAIN) {
   if (b.payment_status !== 'paid') return null;
-  const when = b.paid_at ? ` am ${new Date(b.paid_at).toLocaleDateString('de-AT', { timeZone: config.timezone, day: '2-digit', month: '2-digit', year: 'numeric' })}` : '';
-  const how = b.payment_method === 'online' ? ` per Online-Zahlung (${bookingService.paymentLabel(b)})` : '';
-  return `Der Betrag wurde bereits${when}${how} bezahlt. Vielen Dank!`.slice(0, 255);
+  const when = b.paid_at ? i18n.t(lang, 'inv.paid_on', { date: new Date(b.paid_at).toLocaleDateString(i18n.locale(lang), { timeZone: config.timezone, day: '2-digit', month: '2-digit', year: 'numeric' }) }) : '';
+  const how = b.payment_method === 'online' ? i18n.t(lang, 'inv.paid_online', { provider: bookingService.paymentLabel(b) }) : '';
+  return i18n.t(lang, 'inv.paid_note', { details: when + how }).slice(0, 255);
 }
 
 /** Warum zu einer Buchung (noch) keine Rechnung möglich ist, oder null */
@@ -186,7 +195,9 @@ async function cancelInConn(conn, original, userId) {
     unit_gross_cents: it.unit_gross_cents == null ? null : -it.unit_gross_cents, gross_cents: -it.gross_cents, tax_rate: it.tax_rate,
   }));
   const { seller, layout } = await sellerSnapshot();
+  const booking = await bookingRepo.findById(original.booking_id);
   const base = {
+    lang: i18n.pick(booking && booking.lang),
     kind: 'cancellation', purpose: original.purpose, booking_id: original.booking_id, cancels_invoice_id: original.id,
     ...Object.fromEntries(RECIPIENT_FIELDS.map((f) => [f, original[f]])), ...seller,
     service_from: original.service_from, service_to: original.service_to, booking_number: original.booking_number,
@@ -256,9 +267,9 @@ async function onCancel(conn, booking, body, user) {
       kind: 'invoice', purpose: 'fee', booking_id: booking.id, ...Object.fromEntries(RECIPIENT_FIELDS.map((f) => [f, first[f]])), ...seller, dueDays,
       service_from: first.service_from, service_to: first.service_to, booking_number: first.booking_number, event_title: first.event_title, currency: first.currency,
       // Schon bezahlt: Gebühr wird vom bezahlten Betrag einbehalten, keine Überweisung nötig
-      payment_note: booking.payment_status === 'paid' ? 'Die Gebühr wird mit Ihrer bereits geleisteten Zahlung verrechnet.' : null,
+      payment_note: booking.payment_status === 'paid' ? i18n.t(booking.lang, 'inv.fee_note') : null, lang: i18n.pick(booking.lang),
     }, [{
-      id: crypto.randomUUID(), label: `Stornogebühr zur Buchung ${first.booking_number}`, quantity: 1, unit_gross_cents: fee.value, gross_cents: fee.value, tax_rate: rate,
+      id: crypto.randomUUID(), label: i18n.t(booking.lang, 'inv.fee_label', { n: first.booking_number }), quantity: 1, unit_gross_cents: fee.value, gross_cents: fee.value, tax_rate: rate,
     }], layout, user.id));
     // Die Gebühr ist zu zahlen (außer es wurde schon bezahlt; dann ist die Differenz zu erstatten)
     if (booking.payment_status !== 'paid') await bookingRepo.update(conn, booking.id, { payment_status: 'open' }, user.id);
@@ -268,18 +279,19 @@ async function onCancel(conn, booking, body, user) {
 
 /* ---------- E-Mail ---------- */
 
-/** Bitte um Zahlung (HTML) für Rechnungen mit offenem Betrag */
-function paymentInfo(invoices, settings, paid) {
+/** Bitte um Zahlung (HTML) für Rechnungen mit offenem Betrag; lang: Sprache der Buchung */
+function paymentInfo(invoices, settings, paid, lang = i18n.MAIN) {
   const due = invoices.filter((i) => i.kind === 'invoice' && i.gross_cents > 0);
   if (!due.length) return '';
-  if (paid && invoices.every((i) => i.kind === 'invoice' && i.purpose === 'booking')) return '<p>Der Betrag ist bereits bezahlt. Vielen Dank!</p>';
-  if (paid) return '<p>Bereits bezahlte Beträge verrechnen bzw. erstatten wir.</p>';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Text maskieren, dann die Werte (schon HTML) einsetzen
+  const html = (key, vars) => esc(i18n.t(lang, key)).replace(/\{([a-z_]+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
+  if (paid && invoices.every((i) => i.kind === 'invoice' && i.purpose === 'booking')) return `<p>${html('inv.mail.paid', {})}</p>`;
+  if (paid) return `<p>${html('inv.mail.offset', {})}</p>`;
   return due.map((i) => {
-    const when = i.due_date && i.due_date !== i.invoice_date ? `bis <b>${time.formatDate(i.due_date)}</b>` : 'sofort nach Erhalt';
-    const account = settings.iban ? ` auf das Konto IBAN ${esc(formatIban(settings.iban))}${settings.bic ? ` (BIC ${esc(settings.bic)})` : ''}` : '';
-    const what = i.purpose === 'fee' ? 'die Stornogebühr von' : '';
-    return `<p>Bitte überweisen Sie ${what} <b>${esc(money(i.gross_cents))}</b> ${when}${account}, Zahlungsreferenz <b>${esc(i.number)}</b>.</p>`.replace('  ', ' ');
+    const when = i.due_date && i.due_date !== i.invoice_date ? html('inv.pdf.due_until', { date: `<b>${esc(time.formatDate(i.due_date, { lang }))}</b>` }) : html('inv.pdf.due_now', {});
+    const account = settings.iban ? html('inv.mail.account', { iban: esc(formatIban(settings.iban)) }) + (settings.bic ? html('inv.mail.bic', { bic: esc(settings.bic) }) : '') : '';
+    return `<p>${html(i.purpose === 'fee' ? 'inv.mail.transfer_fee' : 'inv.mail.transfer', { amount: `<b>${esc(bookingService.money(i.gross_cents, lang))}</b>`, when, account, ref: `<b>${esc(i.number)}</b>` })}</p>`;
   }).join('');
 }
 
@@ -293,14 +305,15 @@ async function queueMail(invoices, userId = null) {
   const storno = invoices.filter((i) => i.kind === 'cancellation');
   const main = storno.length ? storno : invoices;
   const b = await bookingRepo.findById(invoices[0].booking_id);
+  const lang = i18n.pick(b && b.lang);
   const settings = await repo.settings();
   const id = await messages.queueForBooking(storno.length ? 'invoice_cancellation' : 'invoice', invoices[0].booking_id, {
     userId, force: true, invoiceIds: invoices.map((i) => i.id),
     extra: {
       rechnungsnummer: main.map((i) => i.number).join(', '),
-      rechnungsbetrag: money(main.reduce((s, i) => s + i.gross_cents, 0)),
-      faellig_am: main[0].due_date ? time.formatDate(main[0].due_date) : '',
-      html: { zahlungsinfo: paymentInfo(invoices, settings, b && b.payment_status === 'paid') },
+      rechnungsbetrag: bookingService.money(main.reduce((s, i) => s + i.gross_cents, 0), lang),
+      faellig_am: main[0].due_date ? time.formatDate(main[0].due_date, { lang }) : '',
+      html: { zahlungsinfo: paymentInfo(invoices, settings, b && b.payment_status === 'paid', lang) },
     },
   });
   if (id) await repo.markMailed(invoices.map((i) => i.id));
@@ -359,7 +372,8 @@ async function pdfFile(invoiceId) {
   if (!inv || !inv.pdf_file_id) throw new HttpError(404, 'Rechnung nicht gefunden');
   const f = await files.findById(inv.pdf_file_id);
   if (!f) throw new HttpError(404, 'Rechnung nicht gefunden');
-  return { filename: pdf.pdfFilename(inv), content: await fs.readFile(storage.absolutePath(f.storage_key)), invoice: inv };
+  const b = await bookingRepo.findById(inv.booking_id);
+  return { filename: pdf.pdfFilename(inv, b && b.lang), content: await fs.readFile(storage.absolutePath(f.storage_key)), invoice: inv };
 }
 
 /** Zeitraum aus der Abfrage (TT.MM.JJJJ oder JJJJ-MM-TT) → { from, to, errors } */

@@ -9,6 +9,8 @@ const repo = require('./messages.repository');
 const render = require('./render');
 const pdf = require('./pdf');
 const { TEMPLATES, byKey, placeholdersFor } = require('./templates');
+const SHIPPED = require('./templates.i18n');
+const i18n = require('../../lib/i18n');
 
 const isEnabled = () => modules.isEnabled('messages');
 
@@ -72,6 +74,61 @@ async function resetTemplate(key) {
   await repo.deleteTemplate(key);
 }
 
+/* ---------- Vorlagen in anderen Sprachen ---------- */
+
+// Nachrichten ans Team bleiben deutsch
+const translatable = (def) => def.recipient === 'booker';
+const shipped = (key, lang) => (SHIPPED[lang] && SHIPPED[lang][key]) || null;
+
+/**
+ * Text einer Vorlage in einer Sprache: eigener Text, sonst mitgeliefert, sonst Deutsch.
+ * tpl: die deutsche Vorlage (merge); trs: repo.templateTranslations()
+ * → { subject, body, source: own | shipped | main, updated_at, updated_by_name }
+ */
+function textIn(tpl, lang, trs) {
+  if (lang === i18n.MAIN || !translatable(tpl)) return { subject: tpl.subject, body: tpl.body, source: 'main' };
+  const own = trs[tpl.key] && trs[tpl.key][lang];
+  if (own) return { subject: own.subject, body: own.body, source: 'own', updated_at: own.updated_at, updated_by_name: own.updated_by_name };
+  const s = shipped(tpl.key, lang);
+  if (s) return { subject: s.subject, body: s.body, source: 'shipped' };
+  return { subject: tpl.subject, body: tpl.body, source: 'main' };
+}
+
+/** Vorlage für die Verwaltung in einer Sprache: { ...tpl, lang, text: textIn(…), hasShipped } */
+async function getTemplateIn(key, lang) {
+  const tpl = await getTemplate(key);
+  if (lang === i18n.MAIN || !translatable(tpl)) return { ...tpl, lang: i18n.MAIN, text: textIn(tpl, i18n.MAIN, {}), hasShipped: false };
+  return { ...tpl, lang, text: textIn(tpl, lang, await repo.templateTranslations()), hasShipped: !!shipped(key, lang) };
+}
+
+/** Stand je Sprache für die Liste: { <key>: [{ lang, state: complete (eigener oder mitgelieferter Text) | missing }] } */
+async function translationStates() {
+  const trs = await repo.templateTranslations();
+  const out = {};
+  for (const t of TEMPLATES) {
+    if (!translatable(t)) continue;
+    out[t.key] = i18n.others().map((lang) => ({ lang, state: (trs[t.key] && trs[t.key][lang]) || shipped(t.key, lang) ? 'complete' : 'missing' }));
+  }
+  return out;
+}
+
+/** Text einer anderen Sprache speichern; gleich wie der mitgelieferte Text = nichts Eigenes speichern */
+async function saveTemplateTranslation(key, lang, body, user) {
+  const tpl = await getTemplate(key);
+  if (lang === i18n.MAIN || !i18n.isActive(lang) || !translatable(tpl)) throw new HttpError(404, 'Sprache nicht gefunden');
+  const r = readTemplate(key, body);
+  delete r.errors.attach_pdf;
+  if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
+  const s = shipped(key, lang);
+  if (s && s.subject === r.values.subject && richText(s.body) === r.values.body) await repo.deleteTemplateTranslation(key, lang);
+  else await repo.saveTemplateTranslation(key, lang, r.values, user.id);
+}
+
+async function resetTemplateTranslation(key, lang) {
+  await getTemplate(key);
+  await repo.deleteTemplateTranslation(key, lang);
+}
+
 /* ---------- Einstellungen ---------- */
 
 const getSettings = () => repo.settings();
@@ -131,11 +188,15 @@ async function queueForBooking(key, bookingId, { extra = {}, userId = null, forc
   const tpl = merge(def, (await repo.templates())[key]);
   if (!tpl.is_active && !force) return null;
   const settings = await repo.settings();
-  const data = await render.bookingData(bookingId);
+  // An die buchende Person in der Sprache der Buchung, ans Team deutsch
+  const b0 = await require('../bookings/bookings.repository').findById(bookingId);
+  if (!b0) return null;
+  const lang = translatable(def) ? i18n.pick(b0.lang) : i18n.MAIN;
+  const data = await render.bookingData(bookingId, lang);
   if (!data) return null;
   const to = def.recipient === 'staff' ? settings.staff_email : data.booking.email;
   if (!to) return null;
-  const m = render.renderTemplate(tpl, data, settings, extra);
+  const m = render.renderTemplate(textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations()), data, settings, extra, lang);
   let attachments = [];
   if (tpl.attach_pdf && def.recipient === 'booker') {
     if (def.pdf === 'invoice') attachments = invoiceIds.map((id) => ({ type: 'invoice_pdf', invoice_id: id }));
@@ -218,14 +279,14 @@ const SAMPLE_EXTRA = {
   html: { zahlungsinfo: '<p>Bitte überweisen Sie <b>€ 480,00</b> bis <b>20.12.2026</b> auf das Konto IBAN AT00 0000 0000 0000 0000 (BIC XXXXATWW), Zahlungsreferenz <b>R-2026-00042</b>.</p>' },
 };
 
-/** Vorschau einer Vorlage (optional mit ungespeicherten Formularwerten) → { subject, html, source } */
-async function preview(key, form = null) {
-  const tpl = await getTemplate(key);
-  const t = form ? { subject: text(form.subject) || '', body: richText(form.body) || '' } : tpl;
+/** Vorschau einer Vorlage (optional mit ungespeicherten Formularwerten) in einer Sprache → { subject, html, source } */
+async function preview(key, form = null, lang = i18n.MAIN) {
+  const tpl = await getTemplateIn(key, lang);
+  const t = form ? { subject: text(form.subject) || '', body: richText(form.body) || '' } : tpl.text;
   const settings = await repo.settings();
   const latest = await repo.latestBookingId();
-  const data = latest ? await render.bookingData(latest) : SAMPLE;
-  const m = render.renderTemplate(t, data, settings, SAMPLE_EXTRA);
+  const data = latest ? await render.bookingData(latest, tpl.lang) : { ...SAMPLE, lang: tpl.lang };
+  const m = render.renderTemplate(t, data, settings, SAMPLE_EXTRA, tpl.lang);
   return { subject: m.subject, html: m.html, source: latest ? `mit der letzten Buchung ${data.booking.number}` : 'mit Beispieldaten' };
 }
 
@@ -289,6 +350,7 @@ async function remindProofs() {
 
 module.exports = {
   isEnabled, listTemplates, getTemplate, toForm, readTemplate, saveTemplate, resetTemplate,
+  getTemplateIn, translationStates, saveTemplateTranslation, resetTemplateTranslation, translatable,
   getSettings, settingsToForm, saveSettings, queueForBooking, bookingPdf, deliverEmail, sendTest, preview,
   handlers, remindProofs, placeholdersFor, manualKeys,
 };

@@ -1,8 +1,8 @@
 <%# Rechnungen auf der Seite der Buchenden. ext: { invoices }, token: geheimer Link %>
-<h2>Rechnungen</h2>
+<h2><%= t('inv.invoices') %></h2>
 <ul class="plain">
   <% ext.invoices.forEach((i) => { %>
-  <li><a href="/buchung/<%= token %>/rechnung/<%= i.id %>" target="_blank" rel="noopener"><%= i.kind === 'cancellation' ? 'Storno-Rechnung' : 'Rechnung' %> <%= i.number %></a>
-    <span class="small muted">vom <%= formatDate(i.invoice_date) %>, <%= formatMoneyBooking(i.gross_cents) %><%= i.cancelled_by_id ? ', storniert' : '' %></span></li>
+  <li><a href="/buchung/<%= token %>/rechnung/<%= i.id %>" target="_blank" rel="noopener"><%= t(i.kind === 'cancellation' ? 'inv.cancellation' : 'inv.invoice') %> <%= i.number %></a>
+    <span class="small muted"><%= t('inv.dated', { date: formatDate(i.invoice_date) }) %>, <%= formatMoneyBooking(i.gross_cents) %><%= i.cancelled_by_id ? ', ' + t('inv.cancelled') : '' %></span></li>
   <% }) %>
 </ul>

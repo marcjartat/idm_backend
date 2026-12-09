@@ -9,7 +9,7 @@ document.querySelectorAll('[data-booking-form]').forEach((form) => {
   const totalBox = form.querySelector('[data-bk-total]');
   let next = Math.max(-1, ...[...people.querySelectorAll('[name$="_first"]')].map((el) => Number(/^p(\d+)_/.exec(el.name)[1]))) + 1;
 
-  const money = (cents) => new Intl.NumberFormat('de-AT', { style: 'currency', currency: form.dataset.currency || 'EUR' }).format(cents / 100);
+  const money = (cents) => new Intl.NumberFormat(form.dataset.locale || 'de-AT', { style: 'currency', currency: form.dataset.currency || 'EUR' }).format(cents / 100);
 
   function addPerson() {
     const html = template.innerHTML.replace(/__i__/g, String(next++));
@@ -70,7 +70,7 @@ function quantityTotal(form, qty) {
   mark();
   const totalBox = form.querySelector('[data-bk-total]');
   if (!totalBox) return;
-  const money = (cents) => new Intl.NumberFormat('de-AT', { style: 'currency', currency: form.dataset.currency || 'EUR' }).format(cents / 100);
+  const money = (cents) => new Intl.NumberFormat(form.dataset.locale || 'de-AT', { style: 'currency', currency: form.dataset.currency || 'EUR' }).format(cents / 100);
   const update = () => {
     let sum = 0; let count = 0;
     qty.querySelectorAll('input[data-total]').forEach((el) => {

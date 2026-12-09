@@ -187,28 +187,31 @@ async function bookingFormData(occurrence) {
 }
 
 /** Eingaben eines Nachweises (Formularfelder mit Präfix) lesen. → { confirmed, value, upload, error } */
-function readProofFields(body, filesIn, prefix, item, { required }) {
+function readProofFields(body, filesIn, prefix, item, { required, lang = i18n.MAIN }) {
+  const T = (key, vars) => i18n.t(lang, key, vars);
+  const valueLabel = item.value_label || T('requirements.value_label_default');
   const confirmed = item.ask_confirm && body[`${prefix}_ok`] === '1';
   const value = item.ask_value ? text(body[`${prefix}_value`]) : null;
   const upload = item.ask_file ? (filesIn || []).find((f) => f.fieldname === `${prefix}_file` && f.size > 0) || null : null;
   const missing = [];
-  if (item.ask_confirm && !confirmed) missing.push('bestätigen');
-  if (item.ask_value && !value) missing.push(`${item.value_label || 'Angabe'} angeben`);
-  if (item.ask_file && !upload) missing.push('Nachweis hochladen');
+  if (item.ask_confirm && !confirmed) missing.push(T('rq.err.confirm'));
+  if (item.ask_value && !value) missing.push(T('rq.err.value', { label: valueLabel }));
+  if (item.ask_file && !upload) missing.push(T('rq.err.file'));
   let error = null;
-  if (value && value.length > 255) error = `${item.label}: Angabe zu lang (höchstens 255 Zeichen).`;
-  else if (upload && !files.detectDocumentType(upload.buffer)) error = `${item.label}: Erlaubt sind PDF, JPG, PNG und WebP.`;
-  else if (required && missing.length) error = `${item.label}: bitte ${missing.join(', ')}.`;
+  if (value && value.length > 255) error = T('rq.err.value_long', { label: item.label });
+  else if (upload && !files.detectDocumentType(upload.buffer)) error = T('rq.err.file_type', { label: item.label });
+  else if (required && missing.length) error = T('rq.err.missing', { label: item.label, list: missing.join(', ') });
   return { confirmed, value, upload, complete: !missing.length, error };
 }
 
 /** Formular der Buchung lesen: je Person und Voraussetzung */
-async function bookingRead(body, { data, participants, files: filesIn }) {
+async function bookingRead(body, { data, participants, files: filesIn, lang = i18n.MAIN }) {
   const errors = {};
   const values = participants.map((p) => {
     const errs = [];
     const proofs = data.items.map((item) => {
-      const r = readProofFields(body, filesIn, `p${p.index}_rq${item.k}`, item, { required: item.timing === 'booking' });
+      const shown = localize(item, (item.translations || {})[lang]);
+      const r = readProofFields(body, filesIn, `p${p.index}_rq${item.k}`, shown, { required: item.timing === 'booking', lang });
       if (r.error) errs.push(r.error);
       return { item, ...r };
     });
@@ -235,9 +238,14 @@ async function bookingSave(conn, booking, participantIds, values) {
 }
 
 /** Nachweise einer Buchung je Person: [{ participant, proofs }] oder null */
-async function byParticipant(booking, participants) {
+/** lang: Bezeichnungen übersetzt (Seite der Buchenden); ohne lang wie gespeichert */
+async function byParticipant(booking, participants, lang = null) {
   const proofs = await repo.proofsForBooking(booking.id);
   if (!proofs.length) return null;
+  if (lang && lang !== i18n.MAIN) {
+    const t = await tr.forLang([...new Set(proofs.map((p) => p.requirement_id))], lang);
+    for (const p of proofs) Object.assign(p, localize({ label: p.label, value_label: p.value_label }, t[p.requirement_id]));
+  }
   return participants
     .map((p) => ({ participant: p, proofs: proofs.filter((x) => x.participant_id === p.id) }))
     .filter((g) => g.proofs.length);
@@ -305,13 +313,15 @@ async function apiData(booking, participants, lang) {
 }
 
 /** Nachweis nachreichen (Seite der Buchenden). booking: über den geheimen Link geladen */
-async function submitProof(booking, proofId, body, filesIn) {
+async function submitProof(booking, proofId, body, filesIn, lang = booking.lang) {
+  lang = i18n.pick(lang);
   const proof = await repo.findProof(proofId);
   if (!proof || proof.booking_id !== booking.id) throw new HttpError(404, 'Nachweis nicht gefunden');
-  if (['declined', 'cancelled'].includes(booking.status)) throw new ValidationError({ [`proof_${proofId}`]: 'Die Buchung ist beendet.' });
-  if (proof.status === 'approved') throw new ValidationError({ [`proof_${proofId}`]: 'Dieser Nachweis ist bereits geprüft.' });
-  const item = { ...proof, label: proof.label };
-  const r = readProofFields(body, filesIn, 'proof', item, { required: true });
+  if (['declined', 'cancelled'].includes(booking.status)) throw new ValidationError({ [`proof_${proofId}`]: i18n.t(lang, 'rq.err.ended') });
+  if (proof.status === 'approved') throw new ValidationError({ [`proof_${proofId}`]: i18n.t(lang, 'rq.err.approved') });
+  const t = (await tr.forLang([proof.requirement_id], lang))[proof.requirement_id];
+  const item = localize({ ...proof }, t);
+  const r = readProofFields(body, filesIn, 'proof', item, { required: true, lang });
   if (r.error) throw new ValidationError({ [`proof_${proofId}`]: r.error });
   await withTransaction(async (conn) => {
     const fileId = r.upload ? await files.createDocument(r.upload, null, { conn }) : proof.file_id;

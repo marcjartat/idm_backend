@@ -1,4 +1,5 @@
 const config = require('../../config');
+const i18n = require('../../lib/i18n');
 const modules = require('../../lib/modules');
 const time = require('../../lib/time');
 const bookingRepo = require('../bookings/bookings.repository');
@@ -18,33 +19,51 @@ const KNOWN = new Set(PLACEHOLDERS.map((p) => p.key));
 /** Unbekannte Platzhalter in einem Text: ['xyz', …] */
 const unknownPlaceholders = (s) => [...new Set([...String(s || '').matchAll(TOKEN_RE)].map((m) => m[1]).filter((k) => !KNOWN.has(k)))];
 
-const money = (cents) => bookingService.money(cents);
 
 /* ---------- Daten einer Buchung ---------- */
 
 /**
  * Alles, was Vorlagen und PDF über eine Buchung brauchen.
- * → { booking, participants, items, taxes, sessions, locations, proofs, url }
+ * lang: Sprache der Texte (Titel, Orte, Nachweise); Standard: Sprache der Buchung
+ * → { booking, participants, items, taxes, sessions, locations, proofs, url, lang }
  */
-async function bookingData(bookingId) {
+async function bookingData(bookingId, lang = null) {
   const b = await bookingRepo.findById(bookingId);
   if (!b) return null;
+  lang = i18n.pick(lang || b.lang);
   const d = await bookingService.details(b);
-  const [sessions, locations] = await Promise.all([repo.sessionsFor(b.occurrence_id), repo.locationNamesFor(b.occurrence_id)]);
+  const [sessions, locations] = await Promise.all([repo.sessionsFor(b.occurrence_id), repo.locationNamesFor(b.occurrence_id, lang)]);
   let proofs = [];
   if (modules.isEnabled('requirements')) proofs = await require('../requirements/requirements.repository').proofsForBooking(b.id);
-  return { ...d, sessions, locations, proofs, url: bookingService.pageUrl(b.access_token) };
+  if (lang !== i18n.MAIN) {
+    const ev = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
+    if (ev && ev.title) b.event_title = ev.title;
+    if (proofs.length) {
+      const rq = await require('../requirements/requirements.service').tr.forLang([...new Set(proofs.map((p) => p.requirement_id))], lang);
+      for (const p of proofs) if (rq[p.requirement_id] && rq[p.requirement_id].label) p.label = rq[p.requirement_id].label;
+    }
+  }
+  return { ...d, sessions, locations, proofs, url: bookingService.pageUrl(b.access_token), lang };
 }
 
 const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };
+/** Status als Text in einer Sprache (Deutsch wie in der Verwaltung) */
+const statusText = (status, lang) => (lang === i18n.MAIN ? STATUS_TEXT[status] || status : i18n.t(lang, `booking.status.${status}`));
+/** Dezimalzahl mit Komma, außer im Englischen */
+const decimal = (n, lang) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
 
 // Werte, die der Auslöser mitbringt (nicht aus der Buchung): Text bzw. HTML-Blöcke
 const EXTRA_TEXT = ['nachweis', 'person', 'grund', 'rechnungsnummer', 'rechnungsbetrag', 'faellig_am'];
 const EXTRA_HTML = ['zahlungsinfo'];
 
-/** Werte der Platzhalter. extra: { nachweis, person, grund, rechnungsnummer, …, html: { zahlungsinfo } } */
-function values(data, settings, extra = {}) {
+/**
+ * Werte der Platzhalter. extra: { nachweis, person, grund, rechnungsnummer, …, html: { zahlungsinfo } }
+ * lang: Sprache der Texte und Formate (Standard: data.lang bzw. Deutsch)
+ */
+function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
   const b = data.booking;
+  const T = (key, vars) => i18n.t(lang, key, vars);
+  const money = (cents) => bookingService.money(cents, lang);
   const participantName = (id) => {
     const p = data.participants.find((x) => x.id === id);
     return p ? `${p.first_name} ${p.last_name}` : '';
@@ -54,25 +73,25 @@ function values(data, settings, extra = {}) {
   return {
     text: {
       vorname: b.first_name, nachname: b.last_name, firma: b.company || '', email: b.email,
-      buchungsnummer: b.number, status: STATUS_TEXT[b.status] || b.status,
-      veranstaltung: b.event_title, termin: time.formatDateRange(b.first_date, b.last_date),
+      buchungsnummer: b.number, status: statusText(b.status, lang),
+      veranstaltung: b.event_title, termin: time.formatDateRange(b.first_date, b.last_date, lang),
       ort: data.locations.join(', '), anzahl: String(b.quantity),
-      summe: b.total_cents == null ? 'Preis offen' : money(b.total_cents),
+      summe: b.total_cents == null ? T('summary.price_open') : money(b.total_cents),
       absender: settings.sender_name || '',
       ...Object.fromEntries(EXTRA_TEXT.map((k) => [k, extra[k] || ''])),
     },
     html: {
       zeiten: data.sessions.length
-        ? `<ul>${data.sessions.map((s) => `<li>${escapeHtml(time.formatDate(s.session_date, { weekday: true }))}, ${escapeHtml(time.formatSessionTime(s))}${s.note ? ' – ' + escapeHtml(s.note) : ''}</li>`).join('')}</ul>`
+        ? `<ul>${data.sessions.map((s) => `<li>${escapeHtml(time.formatDate(s.session_date, { weekday: true, lang }))}, ${escapeHtml(time.formatSessionTime(s, lang))}${s.note ? ' – ' + escapeHtml(s.note) : ''}</li>`).join('')}</ul>`
         : '',
       teilnehmende: data.participants.length
-        ? `<p><b>Teilnehmende:</b></p><ul>${data.participants.map((p) => `<li>${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</li>`).join('')}</ul>`
-        : `<p><b>Anzahl:</b> ${escapeHtml(String(b.quantity))}</p>`,
-      positionen: itemsTable(data),
+        ? `<p><b>${escapeHtml(T('form.participants'))}:</b></p><ul>${data.participants.map((p) => `<li>${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</li>`).join('')}</ul>`
+        : `<p><b>${escapeHtml(T('form.quantity'))}:</b> ${escapeHtml(String(b.quantity))}</p>`,
+      positionen: itemsTable(data, lang),
       link: link(data.url),
       link_verwaltung: link(`${config.publicUrl}/admin/bookings/${b.id}`),
       nachweise: openProofs.length
-        ? `<ul>${openProofs.map((p) => `<li>${escapeHtml(p.label)} – ${escapeHtml(participantName(p.participant_id))}${p.due_date ? ', bis ' + escapeHtml(time.formatDate(p.due_date)) : ''}${p.status === 'rejected' ? ' (abgelehnt)' : ''}</li>`).join('')}</ul>`
+        ? `<ul>${openProofs.map((p) => `<li>${escapeHtml(p.label)} – ${escapeHtml(participantName(p.participant_id))}${p.due_date ? ', ' + escapeHtml(T('msg.until', { date: time.formatDate(p.due_date, { lang }) })) : ''}${p.status === 'rejected' ? ' (' + escapeHtml(T('requirements.proof_status.rejected')) + ')' : ''}</li>`).join('')}</ul>`
         : '',
       ...Object.fromEntries(EXTRA_HTML.map((k) => [k, (extra.html && extra.html[k]) || ''])),
     },
@@ -82,15 +101,17 @@ function values(data, settings, extra = {}) {
 const TD = 'style="padding:4px 8px;border-bottom:1px solid #ddd;text-align:left"';
 const TDR = 'style="padding:4px 8px;border-bottom:1px solid #ddd;text-align:right;white-space:nowrap"';
 
-function itemsTable(data) {
+function itemsTable(data, lang = i18n.MAIN) {
   if (!data.items.length) return '';
+  const T = (key, vars) => i18n.t(lang, key, vars);
+  const money = (cents) => bookingService.money(cents, lang);
   const rows = data.items.map((it) => {
     const qty = it.persons > 1 && it.unit !== 'flat' ? `${it.persons} × ` : '';
-    return `<tr><td ${TD}>${escapeHtml(qty + it.label)}${it.location_name ? ' · ' + escapeHtml(it.location_name) : ''}</td><td ${TDR}>${it.total_cents == null ? 'offen' : escapeHtml(money(it.total_cents))}</td></tr>`;
+    return `<tr><td ${TD}>${escapeHtml(qty + it.label)}${it.location_name ? ' · ' + escapeHtml(it.location_name) : ''}</td><td ${TDR}>${it.total_cents == null ? escapeHtml(T('summary.open')) : escapeHtml(money(it.total_cents))}</td></tr>`;
   }).join('');
-  const total = data.booking.total_cents == null ? 'Preis offen' : money(data.booking.total_cents);
-  const taxes = data.taxes.map((t) => `<tr><td ${TD}><small>enthaltene USt. ${String(t.rate).replace('.', ',')} %</small></td><td ${TDR}><small>${escapeHtml(money(t.tax))}</small></td></tr>`).join('');
-  return `<table style="border-collapse:collapse;margin:8px 0;min-width:320px">${rows}<tr><td ${TD}><b>Gesamt</b></td><td ${TDR}><b>${escapeHtml(total)}</b></td></tr>${taxes}</table>`;
+  const total = data.booking.total_cents == null ? T('summary.price_open') : money(data.booking.total_cents);
+  const taxes = data.taxes.map((t) => `<tr><td ${TD}><small>${escapeHtml(T('summary.tax_included', { rate: decimal(t.rate, lang) }))}</small></td><td ${TDR}><small>${escapeHtml(money(t.tax))}</small></td></tr>`).join('');
+  return `<table style="border-collapse:collapse;margin:8px 0;min-width:320px">${rows}<tr><td ${TD}><b>${escapeHtml(T('form.total'))}</b></td><td ${TDR}><b>${escapeHtml(total)}</b></td></tr>${taxes}</table>`;
 }
 
 /* ---------- Füllen ---------- */
@@ -126,22 +147,22 @@ function htmlToText(html) {
 }
 
 /** Ganze Mail: Kopf mit Absender, Text, Fußzeile */
-function wrapMail(bodyHtml, settings) {
+function wrapMail(bodyHtml, settings, lang = i18n.MAIN) {
   const head = settings.sender_name ? `<div style="font-size:18px;font-weight:bold;margin-bottom:16px">${escapeHtml(settings.sender_name)}</div>` : '';
   const foot = settings.footer ? `<div style="margin-top:24px;padding-top:12px;border-top:1px solid #ddd;color:#666;font-size:12px">${settings.footer}</div>` : '';
-  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+  return `<!DOCTYPE html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;padding:0;background:#f4f4f4"><div style="max-width:640px;margin:0 auto;padding:24px;background:#fff;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">
 ${head}${bodyHtml}${foot}</div></body></html>`;
 }
 
 /**
- * Vorlage für eine Buchung füllen. tpl: { subject, body }
+ * Vorlage für eine Buchung füllen. tpl: { subject, body }; lang: Sprache der Werte (Standard: data.lang)
  * → { subject, html (ganze Mail), text, body (nur der gefüllte Text) }
  */
-function renderTemplate(tpl, data, settings, extra) {
-  const v = values(data, settings, extra);
+function renderTemplate(tpl, data, settings, extra, lang = data.lang || i18n.MAIN) {
+  const v = values(data, settings, extra, lang);
   const body = fillHtml(tpl.body, v);
-  return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
+  return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings, lang), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
 }
 
-module.exports = { bookingData, renderTemplate, unknownPlaceholders, wrapMail, htmlToText, STATUS_TEXT };
+module.exports = { bookingData, renderTemplate, unknownPlaceholders, wrapMail, htmlToText, STATUS_TEXT, statusText, decimal };

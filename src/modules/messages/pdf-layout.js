@@ -1,4 +1,5 @@
 const fs = require('fs/promises');
+const i18n = require('../../lib/i18n');
 const PDFDocument = require('pdfkit');
 const countries = require('../../lib/countries');
 const files = require('../files');
@@ -27,22 +28,22 @@ async function logoBuffer(fileId) {
 /** Fußzeile (Rich Text) als eine Zeile Text */
 const footerText = (html) => (html ? toPlainText(html.replace(/<\/(p|div)>|<br\s*\/?>/gi, ' · ')).replace(/(\s*·\s*)+$/, '').replace(/^(\s*·\s*)+/, '') : '');
 
-/** Zeilen einer Anschrift: { company, name, street, postal_code, city, country } */
-function addressLines(a) {
-  const country = a.country ? countries.nameOf(a.country) : '';
+/** Zeilen einer Anschrift: { company, name, street, postal_code, city, country }; lang: Sprache des Ländernamens */
+function addressLines(a, lang = 'de') {
+  const country = a.country ? countries.nameOf(a.country, lang) : '';
   return [a.company, a.name, a.street, [a.postal_code, a.city].filter(Boolean).join(' '), a.street ? country : null].filter(Boolean);
 }
 
 /**
- * Neues Dokument. sender: { name, address, logo_file_id, footer }
+ * Neues Dokument. sender: { name, address, logo_file_id, footer }; lang: Sprache (Seitenzahlen, PDF-Angabe)
  * → { doc, width, right, header(), row(), finish() }
  */
-async function startDoc({ title, sender }) {
+async function startDoc({ title, sender, lang = 'de' }) {
   const logo = await logoBuffer(sender.logo_file_id);
   const footer = footerText(sender.footer);
   const doc = new PDFDocument({
     size: 'A4', margins: { top: MARGIN, bottom: MARGIN + 30, left: MARGIN, right: MARGIN }, bufferPages: true,
-    info: { Title: title, Author: sender.name || '' },
+    info: { Title: title, Author: sender.name || '' }, lang,
   });
   // Zeilenumbrüche aus Textfeldern kommen als \r\n; pdfkit zeichnet das \r sonst als Zeichen (z. B. „Ð“)
   const textRaw = doc.text.bind(doc);
@@ -99,7 +100,7 @@ async function startDoc({ title, sender }) {
       const y = doc.page.height - MARGIN;
       doc.font('Helvetica').fontSize(8).fillColor(GREY);
       if (footer) doc.text(footer, MARGIN, y - 10, { width: width - 60, height: 30, ellipsis: true, lineBreak: true });
-      if (range.count > 1) doc.text(`Seite ${i + 1} von ${range.count}`, right - 60, y - 10, { width: 60, align: 'right' });
+      if (range.count > 1) doc.text(i18n.t(lang, 'pdf.page', { n: i + 1, total: range.count }), right - 60, y - 10, { width: 60, align: 'right' });
     }
     doc.end();
     return done;

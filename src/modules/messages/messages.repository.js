@@ -21,6 +21,26 @@ async function deleteTemplate(key) {
   await db.query('DELETE FROM message_templates WHERE template_key = ?', [key]);
 }
 
+/** Eigene Übersetzungen der Vorlagen → { <key>: { <lang>: { subject, body, updated_at, updated_by_name } } } */
+async function templateTranslations() {
+  const [rows] = await db.query(
+    `SELECT t.*, u.name AS updated_by_name FROM message_template_translations t LEFT JOIN users u ON u.id = t.updated_by_user_id`);
+  const out = {};
+  for (const r of rows) (out[r.template_key] ||= {})[r.lang] = r;
+  return out;
+}
+
+async function saveTemplateTranslation(key, lang, v, userId) {
+  await db.query(
+    `INSERT INTO message_template_translations (template_key, lang, subject, body, updated_by_user_id) VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE subject = VALUES(subject), body = VALUES(body), updated_by_user_id = VALUES(updated_by_user_id)`,
+    [key, lang, v.subject, v.body, userId]);
+}
+
+async function deleteTemplateTranslation(key, lang) {
+  await db.query('DELETE FROM message_template_translations WHERE template_key = ? AND lang = ?', [key, lang]);
+}
+
 /* ---------- Einstellungen ---------- */
 
 async function settings() {
@@ -49,14 +69,15 @@ async function sessionsFor(occurrenceId) {
   return rows;
 }
 
-/** Namen der Orte eines Termins (Termin und Tage), ohne Doppelte */
-async function locationNamesFor(occurrenceId) {
+/** Namen der Orte eines Termins (Termin und Tage), ohne Doppelte; lang: übersetzte Namen, wo vorhanden */
+async function locationNamesFor(occurrenceId, lang = 'de') {
   const [rows] = await db.query(
-    `SELECT DISTINCT l.name FROM locations l
+    `SELECT DISTINCT COALESCE(NULLIF(lt.name, ''), l.name) AS name FROM locations l
+       LEFT JOIN location_translations lt ON lt.location_id = l.id AND lt.lang = ?
       WHERE l.id IN (SELECT location_id FROM event_occurrence_locations WHERE occurrence_id = ?)
          OR l.id IN (SELECT sl.location_id FROM event_occurrence_session_locations sl
                        JOIN event_occurrence_sessions s ON s.id = sl.session_id WHERE s.occurrence_id = ?)
-      ORDER BY l.name`, [occurrenceId, occurrenceId]);
+      ORDER BY name`, [lang, occurrenceId, occurrenceId]);
   return rows.map((r) => r.name);
 }
 
@@ -92,6 +113,6 @@ async function markReminded(ids) {
 }
 
 module.exports = {
-  templates, saveTemplate, deleteTemplate, settings, saveSettings,
+  templates, saveTemplate, deleteTemplate, templateTranslations, saveTemplateTranslation, deleteTemplateTranslation, settings, saveSettings,
   sessionsFor, locationNamesFor, latestBookingId, proofsToRemind, markReminded,
 };

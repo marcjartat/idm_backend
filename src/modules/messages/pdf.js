@@ -1,48 +1,50 @@
 const time = require('../../lib/time');
+const i18n = require('../../lib/i18n');
 const bookingService = require('../bookings/bookings.service');
 const { MARGIN, GREY, startDoc, addressLines } = require('./pdf-layout');
 
-// PDF zu einer Buchung (Bestätigung, Anfrage, Warteliste, Storno) im gemeinsamen Layout (pdf-layout.js).
+// PDF zu einer Buchung (Bestätigung, Anfrage, Warteliste, Storno) im gemeinsamen Layout (pdf-layout.js),
+// in der Sprache von data.lang (render.bookingData: Sprache der Buchung). Texte: pdf.* in src/i18n.
 
-const TITLES = {
-  confirmed: 'Buchungsbestätigung', pending: 'Buchung', requested: 'Anfrage', waitlisted: 'Warteliste',
-  declined: 'Absage', cancelled: 'Stornobestätigung',
-};
-
-const money = (c) => bookingService.money(c);
-const deDate = (d) => new Date(d).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const TITLE_KEYS = { confirmed: 'pdf.title.confirmed', pending: 'pdf.title.pending', requested: 'pdf.title.requested', waitlisted: 'pdf.title.waitlisted', declined: 'pdf.title.declined', cancelled: 'pdf.title.cancelled' };
+const titleOf = (b, lang) => i18n.t(lang, TITLE_KEYS[b.status] || 'pdf.title.pending');
 
 /** data: render.bookingData(); settings: Einstellungen → Buffer */
 async function bookingPdf(data, settings) {
   const b = data.booking;
-  const title = `${TITLES[b.status] || 'Buchung'} ${b.number}`;
-  const p = await startDoc({ title, sender: { name: settings.sender_name, address: settings.address, logo_file_id: settings.logo_file_id, footer: settings.footer } });
+  const lang = i18n.pick(data.lang || b.lang);
+  const T = (key, vars) => i18n.t(lang, key, vars);
+  const money = (c) => bookingService.money(c, lang);
+  const date = (d) => new Date(d).toLocaleDateString(i18n.locale(lang), { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const decimal = (n) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
+  const title = `${titleOf(b, lang)} ${b.number}`;
+  const p = await startDoc({ title, lang, sender: { name: settings.sender_name, address: settings.address, logo_file_id: settings.logo_file_id, footer: settings.footer } });
   const { doc, width } = p;
 
   p.header(
-    addressLines({ company: b.company, name: `${b.first_name} ${b.last_name}`, street: b.street, postal_code: b.postal_code, city: b.city, country: b.country }),
-    [`Datum: ${deDate(new Date())}`, `Nummer: ${b.number}`, `${b.kind === 'request' ? 'Angefragt' : 'Gebucht'} am: ${deDate(b.created_at)}`],
+    addressLines({ company: b.company, name: `${b.first_name} ${b.last_name}`, street: b.street, postal_code: b.postal_code, city: b.city, country: b.country }, lang),
+    [T('pdf.date', { date: date(new Date()) }), T('pdf.number', { n: b.number }), T(b.kind === 'request' ? 'pdf.requested_at' : 'pdf.booked_at', { date: date(b.created_at) })],
   );
 
   // Titel und Termin
   doc.font('Helvetica-Bold').fontSize(16).text(title, MARGIN, doc.y, { width });
   doc.moveDown(0.6);
   doc.fontSize(12).text(b.event_title, { width });
-  doc.font('Helvetica').fontSize(10).text(time.formatDateRange(b.first_date, b.last_date), { width });
-  for (const s of data.sessions) doc.fillColor(GREY).text(`${time.formatDate(s.session_date, { weekday: true })}, ${time.formatSessionTime(s)}${s.note ? ' – ' + s.note : ''}`, { width });
+  doc.font('Helvetica').fontSize(10).text(time.formatDateRange(b.first_date, b.last_date, lang), { width });
+  for (const s of data.sessions) doc.fillColor(GREY).text(`${time.formatDate(s.session_date, { weekday: true, lang })}, ${time.formatSessionTime(s, lang)}${s.note ? ' – ' + s.note : ''}`, { width });
   doc.fillColor('black');
-  if (data.locations.length) doc.text(`Ort: ${data.locations.join(', ')}`, { width });
-  if (b.status === 'requested') doc.moveDown(0.5).fillColor(GREY).text('Unverbindliche Anfrage: Der Platz ist erst mit unserer Bestätigung fix.', { width }).fillColor('black');
-  if (b.status === 'waitlisted') doc.moveDown(0.5).fillColor(GREY).text('Sie stehen auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.', { width }).fillColor('black');
+  if (data.locations.length) doc.text(T('pdf.location', { list: data.locations.join(', ') }), { width });
+  if (b.status === 'requested') doc.moveDown(0.5).fillColor(GREY).text(T('pdf.request_note'), { width }).fillColor('black');
+  if (b.status === 'waitlisted') doc.moveDown(0.5).fillColor(GREY).text(T('pdf.waitlist_note'), { width }).fillColor('black');
 
   // Teilnehmende
   doc.moveDown(1);
   if (data.participants.length) {
-    doc.font('Helvetica-Bold').text('Teilnehmende');
+    doc.font('Helvetica-Bold').text(T('form.participants'));
     doc.font('Helvetica');
     data.participants.forEach((x, i) => doc.text(`${i + 1}. ${x.first_name} ${x.last_name}`, { width }));
   } else {
-    doc.font('Helvetica-Bold').text(`Anzahl: ${b.quantity}`).font('Helvetica');
+    doc.font('Helvetica-Bold').text(T('summary.quantity', { n: b.quantity })).font('Helvetica');
   }
 
   // Positionen
@@ -50,28 +52,29 @@ async function bookingPdf(data, settings) {
     doc.moveDown(1);
     const col = (t) => [{ text: t, w: 100 }];
     doc.fontSize(9);
-    p.row('Position', col('Betrag'), { bold: true, grey: true });
+    p.row(T('summary.item'), col(T('summary.amount')), { bold: true, grey: true });
     doc.fontSize(10);
     for (const it of data.items) {
       const qty = it.persons > 1 && it.unit !== 'flat' ? `${it.persons} × ` : '';
-      const extra = [it.location_name, it.unit === 'day' ? `${it.quantity} Tage` : it.unit === 'hour' ? `${String(it.quantity).replace('.', ',')} Std.` : null].filter(Boolean).join(', ');
-      p.row(`${qty}${it.label}${extra ? ` (${extra})` : ''}`, col(it.total_cents == null ? 'offen' : money(it.total_cents)));
+      const extra = [it.location_name, it.unit === 'day' ? T('summary.days', { n: it.quantity }) : it.unit === 'hour' ? T('summary.hours', { n: decimal(it.quantity) }) : null].filter(Boolean).join(', ');
+      p.row(`${qty}${it.label}${extra ? ` (${extra})` : ''}`, col(it.total_cents == null ? T('summary.open') : money(it.total_cents)));
     }
-    p.row('Gesamt', col(b.total_cents == null ? 'Preis offen' : money(b.total_cents)), { bold: true });
-    for (const t of data.taxes) p.row(`enthaltene USt. ${String(t.rate).replace('.', ',')} %`, col(money(t.tax)), { grey: true, line: false });
+    p.row(T('form.total'), col(b.total_cents == null ? T('summary.price_open') : money(b.total_cents)), { bold: true });
+    for (const t of data.taxes) p.row(T('summary.tax_included', { rate: decimal(t.rate) }), col(money(t.tax)), { grey: true, line: false });
   }
 
   // Zahlung
   doc.moveDown(1).font('Helvetica').fontSize(10);
   if (b.total_cents > 0 && !['declined', 'cancelled'].includes(b.status)) {
     const paid = b.payment_status === 'paid';
-    doc.text(paid ? 'Der Betrag ist bezahlt. Vielen Dank!' : b.payment_method === 'online' ? 'Bitte bezahlen Sie online über den Link zu Ihrer Buchung.' : 'Bezahlung auf Rechnung. Die Rechnung erhalten Sie gesondert.', MARGIN, doc.y, { width });
+    doc.text(T(paid ? 'pdf.paid' : b.payment_method === 'online' ? 'pdf.pay_online' : 'pdf.pay_invoice'), MARGIN, doc.y, { width });
   }
-  doc.moveDown(0.5).fillColor(GREY).fontSize(9).text(`Ihre Buchung online: ${data.url}`, MARGIN, doc.y, { width, link: data.url }).fillColor('black');
+  doc.moveDown(0.5).fillColor(GREY).fontSize(9).text(T('pdf.online', { url: data.url }), MARGIN, doc.y, { width, link: data.url }).fillColor('black');
 
   return p.finish();
 }
 
-const pdfFilename = (b) => `${(TITLES[b.status] || 'Buchung').replace(/[^A-Za-zÄÖÜäöüß]/g, '')}-${b.number}.pdf`;
+/** Dateiname, z. B. Buchungsbestätigung-B-2026-00012.pdf (Titel in der Sprache der Buchung) */
+const pdfFilename = (b, lang = b.lang) => `${titleOf(b, i18n.pick(lang)).replace(/[^\p{L}]/gu, '')}-${b.number}.pdf`;
 
 module.exports = { bookingPdf, pdfFilename };

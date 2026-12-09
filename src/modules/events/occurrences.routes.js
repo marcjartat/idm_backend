@@ -182,7 +182,7 @@ async function apiList(list, tree, lang = 'de') {
   // Titel der Veranstaltung in der Sprache der Anfrage (sonst Deutsch)
   const trs = await require('./events.service').tr.forLang(eventIds, lang);
   for (const o of list) if (trs[o.event_id] && trs[o.event_id].title) o.event_title = trs[o.event_id].title;
-  return list.map((o) => service.toApi(o, { tree, eventExt: eventExt[o.event_id], occExt: occExt[o.id] }));
+  return list.map((o) => service.toApi(o, { tree, eventExt: eventExt[o.event_id], occExt: occExt[o.id], lang }));
 }
 
 api.get('/', asyncHandler(async (req, res) => {

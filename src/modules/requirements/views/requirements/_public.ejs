@@ -1,10 +1,10 @@
 <%# Öffentlich je Veranstaltung. ext: { items: [{ label, description, timing, timing_text, due_days_before, asks }], note } %>
-<h2>Voraussetzungen</h2>
+<h2><%= t('rq.title') %></h2>
 <% if (ext.items.length) { %>
 <ul class="rq-list">
   <% ext.items.forEach((r) => { %>
   <li><b><%= r.label %></b><% if (r.description) { %> – <%= r.description %><% } %>
-    <span class="small muted">· Nachweis <%= r.timing === 'later' ? (r.due_days_before ? 'bis ' + r.due_days_before + ' Tage vor Beginn' : 'bis Beginn') + ' nachreichbar' : 'beim Buchen' %></span></li>
+    <span class="small muted">· <%= r.timing === 'later' ? (r.due_days_before ? t('rq.later_days', { n: r.due_days_before }) : t('rq.later_start')) : t('rq.at_booking') %></span></li>
   <% }) %>
 </ul>
 <% } %>

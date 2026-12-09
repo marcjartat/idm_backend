@@ -85,13 +85,13 @@ function makeExtensions(target, isEnabled) {
       const st = (own ? ownSettings[id] : parentSettings[ctx.parentId]) || { mode: null, display: 'all' };
       const rows = own ? ownRows.filter((r) => r.entity_id === id) : parentRows.filter((r) => r.entity_id === ctx.parentId);
       let prices = st.mode === 'prices'
-        ? calc.effective(rows, ctx, { publicOnly, tree }).map((h) => service.priceOut(h, { tree, unitLabels: units, groupLabels }))
+        ? calc.effective(rows, ctx, { publicOnly, tree }).map((h) => service.priceOut(h, { tree, unitLabels: units, groupLabels, lang }))
         : [];
       if (summarize && st.display === 'from') prices = summarizeFrom(prices);
       const from = prices.length ? Math.min(...prices.map((p) => p.total)) : null;
       out[id] = {
         mode: st.mode, display: st.display, inherited: !own, currency: config.currency,
-        prices, from, from_text: from == null ? null : service.formatMoney(from),
+        prices, from, from_text: from == null ? null : service.formatMoney(from, lang),
       };
     }
     return out;
@@ -148,7 +148,7 @@ function makeExtensions(target, isEnabled) {
         const from = totals.length ? Math.min(...totals) : null;
         out[id] = {
           mode: settings[id] ? settings[id].mode : null, currency: config.currency,
-          from, from_text: from == null ? null : service.formatMoney(from),
+          from, from_text: from == null ? null : service.formatMoney(from, lang),
         };
       }
       return out;

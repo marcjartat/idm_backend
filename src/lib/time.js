@@ -77,18 +77,32 @@ function todayIn(tz) {
 
 const WEEKDAYS = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
 
-/** '2026-12-12' → '12.12.2026'; mit weekday: 'Sa., 12.12.2026' */
-function formatDate(date, { weekday = false } = {}) {
+// Andere Sprachen über Intl; i18n erst bei Bedarf laden (lib/i18n braucht die Datenbank)
+const i18n = () => require('./i18n');
+const isMain = (lang) => !lang || lang === 'de';
+const utc = (date) => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const dateFormats = {};
+function dateFormat(lang, weekday) {
+  const k = lang + (weekday ? 'w' : '');
+  return (dateFormats[k] ||= new Intl.DateTimeFormat(i18n().locale(lang), {
+    timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric', ...(weekday ? { weekday: 'short' } : {}),
+  }));
+}
+
+/** '2026-12-12' → '12.12.2026'; mit weekday: 'Sa., 12.12.2026'; lang: andere Sprache (z. B. en: 'Sat, 12/12/2026') */
+function formatDate(date, { weekday = false, lang = null } = {}) {
   if (!date) return '';
+  if (!isMain(lang)) return dateFormat(lang, weekday).format(utc(date));
   const [y, m, d] = date.split('-').map(Number);
   const s = `${pad(d)}.${pad(m)}.${y}`;
   return weekday ? `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${s}` : s;
 }
 
 /** Zeitraum eines Termins: '12.12.2026' oder '12.12.–14.12.2026' oder '30.12.2026–02.01.2027' */
-function formatDateRange(first, last) {
+function formatDateRange(first, last, lang = null) {
   if (!first) return '';
-  if (!last || first === last) return formatDate(first, { weekday: true });
+  if (!last || first === last) return formatDate(first, { weekday: true, lang });
+  if (!isMain(lang)) return `${formatDate(first, { lang })} – ${formatDate(last, { lang })}`;
   const [y1, m1, d1] = first.split('-');
   return first.slice(0, 4) === last.slice(0, 4) ? `${d1}.${m1}.–${formatDate(last)}` : `${formatDate(first)}–${formatDate(last)}`;
 }
@@ -100,20 +114,23 @@ const endsNextDay = (s) => s.time_mode === 'timed' && !!s.start_time && !!s.end_
 const sessionEndDate = (s) => (endsNextDay(s) ? addDays(s.session_date, 1) : s.session_date);
 
 /** Uhrzeit eines Tags: '09:00–16:00', '20:00 – Sa., 05:00' (endet am Folgetag), 'ganztägig', 'Zeit folgt' */
-function formatSessionTime(s) {
-  if (s.time_mode === 'all_day') return 'ganztägig';
-  if (s.time_mode === 'tba') return 'Zeit folgt';
+function formatSessionTime(s, lang = null) {
+  const t = (key, vars) => i18n().t(lang || 'de', key, vars);
+  if (s.time_mode === 'all_day') return t('time.all_day');
+  if (s.time_mode === 'tba') return t('time.tba');
   if (endsNextDay(s) && s.session_date) {
     const [y, m, d] = s.session_date.split('-').map(Number);
-    return `${s.start_time} – ${WEEKDAYS[new Date(Date.UTC(y, m - 1, d + 1)).getUTCDay()]}, ${s.end_time}`;
+    const next = new Date(Date.UTC(y, m - 1, d + 1));
+    const wd = isMain(lang) ? WEEKDAYS[next.getUTCDay()] : new Intl.DateTimeFormat(i18n().locale(lang), { timeZone: 'UTC', weekday: 'short' }).format(next);
+    return `${s.start_time} – ${wd}, ${s.end_time}`;
   }
-  return s.end_time ? `${s.start_time}–${s.end_time}` : `ab ${s.start_time}`;
+  return s.end_time ? `${s.start_time}–${s.end_time}` : t('time.from', { time: s.start_time });
 }
 
 /** Zeitpunkt in einer Zeitzone, z. B. 'Sa., 12.12.2026, 09:00' */
-function formatInZone(d, tz) {
+function formatInZone(d, tz, lang = null) {
   if (!d) return '';
-  return new Date(d).toLocaleString('de-AT', {
+  return new Date(d).toLocaleString(isMain(lang) ? 'de-AT' : i18n().locale(lang), {
     timeZone: tz, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }

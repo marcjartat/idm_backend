@@ -1,28 +1,29 @@
 <%- include('partials/head') %>
+<%# Seite der Buchenden, in der Sprache der Buchung (oder ?lang) %>
 <% const b = booking; const isReq = b.kind === 'request'; %>
 <article class="public booking-doc">
   <% if (isNew) { %>
   <span hidden data-widget-booked="<%= b.number %>" data-status="<%= b.status %>"></span>
-  <p class="notice ok"><% if (b.status === 'requested') { %>Danke, Ihre Anfrage ist bei uns eingegangen. Wir melden uns.<% } else if (b.status === 'waitlisted') { %>Danke, Sie stehen auf der Warteliste. Wir melden uns, sobald ein Platz frei wird.<% } else if (b.status === 'pending') { %>Ihre Buchung wartet noch auf die Zahlung.<% } else { %>Danke, Ihre Buchung ist bestätigt.<% } %>
-    Bitte bewahren Sie den Link zu dieser Seite auf.</p>
+  <p class="notice ok"><%= t(b.status === 'requested' ? 'page.thanks_request' : b.status === 'waitlisted' ? 'page.thanks_waitlist' : b.status === 'pending' ? 'page.thanks_pending' : 'page.thanks_confirmed') %>
+    <%= t('page.keep_link') %></p>
   <% } %>
   <% if (notice) { %><p class="notice <%= typeof noticeWarn !== 'undefined' && noticeWarn ? 'warn' : 'ok' %>"><%= notice %></p><% } %>
-  <% if (['pending', 'expired'].includes(b.status)) { %><p class="notice warn"><%= b.status === 'pending' ? 'Diese Buchung ist erst mit der Zahlung bestätigt.' : 'Die Reservierung ist abgelaufen, weil keine Zahlung eingegangen ist.' %> <% if (sections.some((s) => s.name === 'payments')) { %><a href="#bezahlen">Jetzt bezahlen</a><% } %></p><% } %>
+  <% if (['pending', 'expired'].includes(b.status)) { %><p class="notice warn"><%= t(b.status === 'pending' ? 'page.pending_note' : 'page.expired_note') %> <% if (sections.some((s) => s.name === 'payments')) { %><a href="#bezahlen"><%= t('page.pay_now') %></a><% } %></p><% } %>
   <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
   <div class="pagehead">
-    <h1><%= b.status === 'confirmed' ? 'Buchungsbestätigung' : isReq ? 'Anfrage' : 'Buchung' %> <%= b.number %></h1>
-    <span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span>
+    <h1><%= t(b.status === 'confirmed' ? 'page.title_confirmed' : isReq ? 'booking.kind.request' : 'booking.kind.booking') %> <%= b.number %></h1>
+    <span class="pill bk-<%= b.status %>"><%= t('booking.status.' + b.status) %></span>
   </div>
   <p><b><%= b.event_title %></b><br><%= formatDateRange(b.first_date, b.last_date) %></p>
   <dl class="meta two">
-    <dt>Gebucht von</dt><dd><%= b.first_name %> <%= b.last_name %><%= b.company ? ', ' + b.company : '' %><br><%= b.email %></dd>
-    <% if (b.street) { %><dt>Rechnungsadresse</dt><dd><%= b.street %><br><%= b.postal_code %> <%= b.city %><%= b.country ? ', ' + countryName(b.country) : '' %><%= b.vat_id ? ' · UID ' + b.vat_id : '' %></dd><% } %>
-    <dt><%= isReq ? 'Angefragt am' : 'Gebucht am' %></dt><dd><%= formatDateTime(b.created_at) %></dd>
-    <% if (b.total_cents > 0) { %><dt>Zahlung</dt><dd><%= paymentMethods[b.payment_method] || b.payment_method %>: <%= paymentStatuses[b.payment_status] %></dd><% } %>
+    <dt><%= t('page.booked_by') %></dt><dd><%= b.first_name %> <%= b.last_name %><%= b.company ? ', ' + b.company : '' %><br><%= b.email %></dd>
+    <% if (b.street) { %><dt><%= t('form.billing_address') %></dt><dd><%= b.street %><br><%= b.postal_code %> <%= b.city %><%= b.country ? ', ' + countryName(b.country) : '' %><%= b.vat_id ? ' · ' + t('page.vat') + ' ' + b.vat_id : '' %></dd><% } %>
+    <dt><%= t(isReq ? 'page.requested_at' : 'page.booked_at') %></dt><dd><%= formatDateTime(b.created_at) %></dd>
+    <% if (b.total_cents > 0) { %><dt><%= t('page.payment') %></dt><dd><%= b.payment_method === 'online' && paymentMethods.online_label ? paymentMethods.online_label : t('booking.payment_method.' + b.payment_method) %>: <%= t('booking.payment_status.' + b.payment_status) %></dd><% } %>
   </dl>
   <%- include('../_summary') %>
-  <% if (b.message) { %><h2>Ihre Nachricht</h2><p class="small pre"><%= b.message %></p><% } %>
+  <% if (b.message) { %><h2><%= t('page.your_message') %></h2><p class="small pre"><%= b.message %></p><% } %>
   <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b, token }) %><% }) %>
-  <p class="small muted noprint"><a href="#" onclick="window.print();return false">Drucken bzw. als PDF speichern</a> · <a href="/veranstaltungen/<%= b.event_slug %>">zur Veranstaltung</a></p>
+  <p class="small muted noprint"><a href="#" onclick="window.print();return false"><%= t('page.print') %></a> · <a href="/veranstaltungen/<%= b.event_slug %><%= lang !== 'de' ? '?lang=' + lang : '' %>"><%= t('page.to_event') %></a></p>
 </article>
 <%- include('partials/foot') %>

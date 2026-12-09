@@ -3,6 +3,7 @@ const multer = require('multer');
 const config = require('../../config');
 const repo = require('./bookings.repository');
 const service = require('./bookings.service');
+const i18n = require('../../lib/i18n');
 const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
 
 // Öffentliches Formular als multipart, damit Erweiterungen Dateien (z. B. Nachweise) mitschicken können
@@ -10,8 +11,8 @@ const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8'
 const parseForm = (req, res, next) => upload.any()(req, res, (err) => {
   if (err) {
     req.uploadError = err.code === 'LIMIT_FILE_SIZE'
-      ? `Eine Datei ist größer als ${Math.round(config.maxUploadBytes / 1024 / 1024)} MB.`
-      : 'Das Formular konnte nicht gelesen werden.';
+      ? i18n.t(req.lang, 'booking.err.file_too_big', { mb: Math.round(config.maxUploadBytes / 1024 / 1024) })
+      : i18n.t(req.lang, 'booking.err.form_unreadable');
     req.body = req.body || {};
   }
   next();
@@ -24,25 +25,25 @@ const pub = express.Router();
 async function renderForm(res, ctx, { form, errors = {}, status = 200 }) {
   const o = ctx.occurrence;
   res.status(status).render('bookings/public/form', {
-    title: `${ctx.isRequest ? 'Anfrage' : 'Buchung'}: ${o.event_title}`,
+    title: `${i18n.t(ctx.lang, ctx.isRequest ? 'booking.kind.request' : 'booking.kind.booking')}: ${o.event_title}`,
     ctx, o, form, errors, qtyField: service.qtyField,
   });
 }
 
 pub.get('/buchen/:id', asyncHandler(async (req, res) => {
-  const ctx = await service.formContext(req.params.id);
+  const ctx = await service.formContext(req.params.id, { lang: req.lang });
   await renderForm(res, ctx, { form: service.emptyForm(ctx) });
 }));
 
 pub.post('/buchen/:id', parseForm, asyncHandler(async (req, res) => {
   try {
     if (req.uploadError) throw new ValidationError({ booking: req.uploadError });
-    const r = await service.create(req.params.id, req.body, { source: 'public', files: req.files || [] });
+    const r = await service.create(req.params.id, req.body, { source: 'public', files: req.files || [], lang: req.lang });
     // Online bezahlen: gleich weiter zum Anbieter (Modul payments)
     res.redirect(303, r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : `/buchung/${r.token}?neu=1`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    const ctx = await service.formContext(req.params.id);
+    const ctx = await service.formContext(req.params.id, { lang: req.lang });
     await renderForm(res, ctx, { form: service.echo(req.body), errors: err.errors, status: 422 });
   }
 }));
@@ -54,25 +55,26 @@ async function byToken(token) {
   return b;
 }
 
-const PUBLIC_NOTICES = {
-  proof: 'Danke, Ihr Nachweis ist eingegangen. Wir prüfen ihn.',
-  paid: 'Danke, Ihre Zahlung ist eingegangen.',
-  payment_pending: 'Ihre Zahlung wird noch bestätigt. Sobald sie eingegangen ist, erhalten Sie eine E-Mail.',
-  payment_failed: 'Die Zahlung wurde nicht abgeschlossen. Sie können es unten noch einmal versuchen.',
-};
+// Hinweise nach Aktionen (Texte: page.notice.<key>)
+const PUBLIC_NOTICES = ['proof', 'paid', 'payment_pending', 'payment_failed'];
 
 /** Seite der Buchenden; auch für Aktionen anderer Module (z. B. Nachweis nachreichen) mit Fehlern */
 async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
   const b = await byToken(req.params.token);
   const d = await service.details(b);
+  // In der Sprache der Buchung, außer ?lang ist gesetzt
+  const lang = i18n.pick(req.query.lang ? req.lang : b.lang);
+  Object.assign(res.locals, require('../../lib/i18n-views').viewLocals(lang));
+  const t = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
+  if (t && t.title) b.event_title = t.title;
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   res.status(status).render('bookings/public/show', {
-    title: `${b.kind === 'request' ? 'Anfrage' : 'Buchung'} ${b.number}`,
+    title: `${i18n.t(lang, b.kind === 'request' ? 'booking.kind.request' : 'booking.kind.booking')} ${b.number}`,
     ...d, token: req.params.token, isNew: req.query.neu === '1', errors,
-    sections: await service.extensions.publicSections(b, d.participants),
+    sections: await service.extensions.publicSections(b, d.participants, lang),
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
-    notice: PUBLIC_NOTICES[req.query.notice] || null,
+    notice: PUBLIC_NOTICES.includes(req.query.notice) ? i18n.t(lang, `page.notice.${req.query.notice}`) : null,
     noticeWarn: req.query.notice === 'payment_failed',
   });
 }
@@ -126,7 +128,7 @@ api.post('/:id/bookings', jsonOrMultipart, asyncHandler(async (req, res) => {
 
 /** Was beim Buchen gewählt bzw. angegeben werden muss: Preise, Zustimmung, Verfügbarkeit */
 api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
-  const ctx = await service.formContext(req.params.id);
+  const ctx = await service.formContext(req.params.id, { lang: req.lang });
   res.json({
     data: {
       mode: ctx.setting.mode, open: ctx.open, state: ctx.availability.state, seats_left: ctx.availability.seats_left,

@@ -104,7 +104,21 @@ async function saveOverride(lang, key, value, userId) {
   (overrides[lang] = overrides[lang] || {})[key] = v;
 }
 
+/** Locale für Datums- und Zahlenformate (Deutsch wie in Österreich) */
+const LOCALES = { de: 'de-AT', en: 'en-GB', it: 'it-IT', es: 'es-ES', fr: 'fr-FR', nl: 'nl-NL', pt: 'pt-PT' };
+const locale = (lang) => LOCALES[lang] || lang || LOCALES[MAIN];
+
+/** Betrag in Cent als Text in einer Sprache, z. B. „€ 210,00“ bzw. „€210.00“ */
+const moneyFormats = {};
+function money(cents, currency, lang = MAIN) {
+  const k = locale(lang) + currency;
+  if (!moneyFormats[k]) {
+    try { moneyFormats[k] = new Intl.NumberFormat(locale(lang), { style: 'currency', currency }); } catch (err) { moneyFormats[k] = new Intl.NumberFormat(LOCALES[MAIN], { style: 'currency', currency }); }
+  }
+  return moneyFormats[k].format((cents || 0) / 100);
+}
+
 /** Vorschläge für neue Sprachen in der Verwaltung */
 const SUGGESTED = ['en', 'it', 'es', 'fr', 'nl', 'pl', 'cs', 'sk', 'sl', 'hr', 'hu', 'ro', 'pt', 'da', 'sv', 'fi', 'no', 'tr'];
 
-module.exports = { MAIN, CODE_RE, SUGGESTED, load, all, active, others, isActive, pick, t, entries, isKey, saveOverride, label, nativeLabel, hasFile: (l) => !!files[l] };
+module.exports = { locale, money, MAIN, CODE_RE, SUGGESTED, load, all, active, others, isActive, pick, t, entries, isKey, saveOverride, label, nativeLabel, hasFile: (l) => !!files[l] };

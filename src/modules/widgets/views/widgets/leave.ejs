@@ -1,8 +1,8 @@
 <%- include('partials/head') %>
 <%# Einbett-Modus: Zahlungsanbieter u. Ä. lassen sich nicht im Rahmen öffnen. Das Einbau-Skript wechselt automatisch, sonst der Knopf. %>
 <div class="leave-box panel">
-  <p>Weiter zur Zahlung beim Anbieter.</p>
-  <p><a class="btn" href="<%= url %>" target="_top" rel="noopener" data-widget-leave>Weiter zur Zahlung</a></p>
-  <p class="small muted">Die Seite öffnet sich im ganzen Fenster.</p>
+  <p><%= t('widget.leave_text') %></p>
+  <p><a class="btn" href="<%= url %>" target="_top" rel="noopener" data-widget-leave><%= t('widget.leave_button') %></a></p>
+  <p class="small muted"><%= t('widget.leave_hint') %></p>
 </div>
 <%- include('partials/foot') %>

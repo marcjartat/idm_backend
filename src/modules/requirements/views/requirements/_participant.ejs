@@ -1,14 +1,14 @@
 <%# Nachweise einer teilnehmenden Person im Buchungsformular. ext: { items }, i: Index (oder self, __i__), form: Eingaben %>
 <% const v = (name) => (form && form[name]) || ''; %>
 <div class="rq-proofs">
-  <% ext.items.forEach((r) => { const p = 'p' + i + '_rq' + r.k; %>
+  <% ext.items.forEach((r) => { const p = 'p' + i + '_rq' + r.k; const tr = (r.translations && r.translations[lang]) || {}; %>
   <fieldset class="rq-proof">
-    <legend><b><%= r.label %></b> <span class="small muted"><%= r.timing === 'booking' ? '(Pflicht)' : r.due_date ? '(kann bis ' + formatDate(r.due_date) + ' nachgereicht werden)' : '(kann nachgereicht werden)' %></span></legend>
-    <% if (r.description) { %><p class="small muted"><%= r.description %></p><% } %>
+    <legend><b><%= tr.label || r.label %></b> <span class="small muted">(<%= r.timing === 'booking' ? t('rq.required') : r.due_date ? t('rq.later_until', { date: formatDate(r.due_date) }) : t('rq.later') %>)</span></legend>
+    <% if (tr.description || r.description) { %><p class="small muted"><%= tr.description || r.description %></p><% } %>
     <div class="rq-proof-fields">
-      <% if (r.ask_confirm) { %><label class="check small"><input type="checkbox" name="<%= p %>_ok" value="1"<%= v(p + '_ok') === '1' ? ' checked' : '' %>> erfülle ich</label><% } %>
-      <% if (r.ask_value) { %><label class="field"><span class="lbl"><%= r.value_label %></span><input name="<%= p %>_value" value="<%= v(p + '_value') %>"></label><% } %>
-      <% if (r.ask_file) { %><label class="field"><span class="lbl">Nachweis (PDF oder Foto)</span><input type="file" name="<%= p %>_file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><% } %>
+      <% if (r.ask_confirm) { %><label class="check small"><input type="checkbox" name="<%= p %>_ok" value="1"<%= v(p + '_ok') === '1' ? ' checked' : '' %>> <%= t('rq.confirm') %></label><% } %>
+      <% if (r.ask_value) { %><label class="field"><span class="lbl"><%= tr.value_label || r.value_label %></span><input name="<%= p %>_value" value="<%= v(p + '_value') %>"></label><% } %>
+      <% if (r.ask_file) { %><label class="field"><span class="lbl"><%= t('rq.file') %></span><input type="file" name="<%= p %>_file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><% } %>
     </div>
   </fieldset>
   <% }) %>

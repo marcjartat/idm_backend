@@ -355,7 +355,7 @@ function registration(o, now = new Date()) {
 const isPast = (o) => !!o.ends_at && new Date(o.ends_at) < new Date();
 
 /** Termin für die API. eventExt: Ausgabe der Veranstaltungs-Erweiterungen (Kategorien, Felder), occExt: der Termin-Erweiterungen. */
-function toApi(o, { tree, eventExt = {}, occExt = {} }) {
+function toApi(o, { tree, eventExt = {}, occExt = {}, lang = null }) {
   const loc = (id) => tree.byId.get(id);
   return {
     id: o.id,
@@ -367,7 +367,7 @@ function toApi(o, { tree, eventExt = {}, occExt = {} }) {
     ends_at: o.ends_at,
     first_date: o.first_date,
     last_date: o.last_date,
-    date_text: time.formatDateRange(o.first_date, o.last_date),
+    date_text: time.formatDateRange(o.first_date, o.last_date, lang),
     sessions: o.sessions.map((s) => ({
       id: s.id,
       date: s.session_date,
@@ -375,7 +375,7 @@ function toApi(o, { tree, eventExt = {}, occExt = {} }) {
       start_time: s.start_time,
       end_time: s.end_time,
       end_date: time.sessionEndDate(s), // Folgetag, wenn der Block über Mitternacht geht
-      time_text: time.formatSessionTime(s),
+      time_text: time.formatSessionTime(s, lang),
       note: s.note,
       location_ids: s.locationIds, // Details unter locations
     })),

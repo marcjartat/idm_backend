@@ -1,31 +1,31 @@
-<%# Teilnehmende, Positionen und Summen einer Buchung. booking, participants, items, taxes %>
+<%# Teilnehmende, Positionen und Summen einer Buchung. booking, participants, items, taxes (Texte in der Sprache der Seite) %>
 <% const b = booking; %>
 <% if (participants.length) { %>
-<h2>Teilnehmende</h2>
+<h2><%= t('form.participants') %></h2>
 <ol class="small">
-  <% participants.forEach((p) => { %><li><b><%= p.first_name %> <%= p.last_name %></b><%= p.email ? ' · ' + p.email : '' %><%= p.is_booker ? ' (bucht selbst)' : '' %></li><% }) %>
+  <% participants.forEach((p) => { %><li><b><%= p.first_name %> <%= p.last_name %></b><%= p.email ? ' · ' + p.email : '' %><%= p.is_booker ? ' (' + t('summary.self') + ')' : '' %></li><% }) %>
 </ol>
 <% } else { %>
-<p><b>Anzahl: <%= b.quantity %></b></p>
+<p><b><%= t('summary.quantity', { n: b.quantity }) %></b></p>
 <% } %>
-<h2>Positionen</h2>
+<h2><%= t('summary.items') %></h2>
 <div class="scroll">
 <table class="table small">
-  <thead><tr><th>Position</th><th>Preis</th><th class="num">Menge</th><th class="num">Betrag</th></tr></thead>
+  <thead><tr><th><%= t('summary.item') %></th><th><%= t('form.price') %></th><th class="num"><%= t('summary.units') %></th><th class="num"><%= t('summary.amount') %></th></tr></thead>
   <tbody>
   <% items.forEach((it) => { %>
   <tr>
     <td><%= it.label %></td>
     <td><%= it.price_group_label || '' %><%= it.location_name ? ' · ' + it.location_name : '' %></td>
-    <td class="num"><%= it.persons > 1 && it.unit !== 'flat' ? it.persons + ' ×' : '' %> <%= it.unit === 'day' ? it.quantity + ' Tage' : it.unit === 'hour' ? String(it.quantity).replace('.', ',') + ' Std.' : '' %></td>
-    <td class="num"><%= it.total_cents == null ? 'offen' : formatMoneyBooking(it.total_cents) %></td>
+    <td class="num"><%= it.persons > 1 && it.unit !== 'flat' ? it.persons + ' ×' : '' %> <%= it.unit === 'day' ? t('summary.days', { n: it.quantity }) : it.unit === 'hour' ? t('summary.hours', { n: lang === 'en' ? String(it.quantity) : String(it.quantity).replace('.', ',') }) : '' %></td>
+    <td class="num"><%= it.total_cents == null ? t('summary.open') : formatMoneyBooking(it.total_cents) %></td>
   </tr>
   <% }) %>
   </tbody>
   <tfoot>
-  <tr><th colspan="3">Gesamt</th><th class="num"><%= b.total_cents == null ? 'Preis offen' : formatMoneyBooking(b.total_cents) %></th></tr>
-  <% taxes.forEach((t) => { %><tr><td colspan="3" class="muted">enthaltene USt. <%= String(t.rate).replace('.', ',') %> %</td><td class="num muted"><%= formatMoneyBooking(t.tax) %></td></tr><% }) %>
+  <tr><th colspan="3"><%= t('form.total') %></th><th class="num"><%= b.total_cents == null ? t('summary.price_open') : formatMoneyBooking(b.total_cents) %></th></tr>
+  <% taxes.forEach((x) => { %><tr><td colspan="3" class="muted"><%= t('summary.tax_included', { rate: lang === 'en' ? String(x.rate) : String(x.rate).replace('.', ',') }) %></td><td class="num muted"><%= formatMoneyBooking(x.tax) %></td></tr><% }) %>
   </tfoot>
 </table>
 </div>
-<% if (b.kind === 'request' && b.status === 'requested' && b.price_fixed_at === 'confirmation') { %><p class="small muted">Der endgültige Preis wird bei der Bestätigung festgelegt.</p><% } %>
+<% if (b.kind === 'request' && b.status === 'requested' && b.price_fixed_at === 'confirmation') { %><p class="small muted"><%= t('summary.price_on_confirmation') %></p><% } %>

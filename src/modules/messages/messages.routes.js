@@ -6,6 +6,7 @@ const mailer = require('../../lib/mailer');
 const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
 const service = require('./messages.service');
 const { byKey } = require('./templates');
+const i18n = require('../../lib/i18n');
 
 const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: config.maxUploadBytes, files: 1 } });
 const uploadLogo = (req, res, next) => upload.single('logo')(req, res, (err) => {
@@ -32,17 +33,23 @@ const NOTICES = {
 
 admin.get('/', asyncHandler(async (req, res) => {
   res.render('messages/admin/list', {
-    title: 'Nachrichten', templates: await service.listTemplates(), counts: await outbox.countByStatus(),
+    title: 'Nachrichten', templates: await service.listTemplates(), trStates: await service.translationStates(), counts: await outbox.countByStatus(),
     transport: mailer.describe(), sender: await service.getSettings(), notice: NOTICES[req.query.notice] || null,
   });
 }));
 
+/** Sprache, in der die Vorlage bearbeitet wird (?sprache=en); Standard Deutsch */
+const editLang = (req) => i18n.pick(req.query.sprache);
+
 async function renderTemplate(req, res, { form = null, errors = {}, status = 200, preview = null } = {}) {
-  const tpl = await service.getTemplate(req.params.key);
+  const lang = editLang(req);
+  const tpl = await service.getTemplateIn(req.params.key, lang);
+  const own = lang === i18n.MAIN ? service.toForm(tpl) : { subject: tpl.text.subject, body: tpl.text.body };
   res.status(status).render('messages/admin/template', {
-    title: tpl.label, tpl, form: form || service.toForm(tpl), errors, editor: true,
+    title: tpl.label, tpl, form: form || own, errors, editor: true,
+    langs: service.translatable(tpl) ? i18n.active() : [],
     placeholders: service.placeholdersFor(tpl.key),
-    preview: preview || await service.preview(tpl.key, form),
+    preview: preview || await service.preview(tpl.key, form, tpl.lang),
     notice: NOTICES[req.query.notice] || null,
   });
 }
@@ -51,18 +58,23 @@ admin.get('/templates/:key', asyncHandler((req, res) => renderTemplate(req, res)
 
 admin.post('/templates/:key', asyncHandler(async (req, res) => {
   if (req.body.action === 'preview') return renderTemplate(req, res, { form: req.body });
+  const lang = editLang(req);
+  const q = lang === i18n.MAIN ? '' : `sprache=${lang}&`;
   try {
-    await service.saveTemplate(req.params.key, req.body, req.user);
+    if (lang === i18n.MAIN) await service.saveTemplate(req.params.key, req.body, req.user);
+    else await service.saveTemplateTranslation(req.params.key, lang, req.body, req.user);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     return renderTemplate(req, res, { form: req.body, errors: err.errors, status: 422 });
   }
-  res.redirect(`/admin/messages/templates/${req.params.key}?notice=saved`);
+  res.redirect(`/admin/messages/templates/${req.params.key}?${q}notice=saved`);
 }));
 
 admin.post('/templates/:key/reset', asyncHandler(async (req, res) => {
-  await service.resetTemplate(req.params.key);
-  res.redirect(`/admin/messages/templates/${req.params.key}?notice=reset`);
+  const lang = editLang(req);
+  if (lang === i18n.MAIN) await service.resetTemplate(req.params.key);
+  else await service.resetTemplateTranslation(req.params.key, lang);
+  res.redirect(`/admin/messages/templates/${req.params.key}?${lang === i18n.MAIN ? '' : `sprache=${lang}&`}notice=reset`);
 }));
 
 async function renderSettings(req, res, { form = null, errors = {}, status = 200 } = {}) {

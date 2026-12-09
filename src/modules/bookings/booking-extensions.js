@@ -69,11 +69,12 @@ async function adminSections(booking, participants) {
   return out;
 }
 
-async function publicSections(booking, participants) {
+/** lang: Sprache der Seite (Standard: Sprache der Buchung) */
+async function publicSections(booking, participants, lang = booking.lang) {
   const out = [];
   for (const ext of active()) {
     if (!ext.publicView || !ext.publicData) continue;
-    const data = await ext.publicData(booking, participants);
+    const data = await ext.publicData(booking, participants, lang);
     if (data) out.push({ name: ext.name, view: ext.publicView, data });
   }
   return out;

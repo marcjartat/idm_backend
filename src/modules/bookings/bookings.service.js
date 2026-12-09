@@ -55,21 +55,22 @@ const MAX_PARTICIPANTS = 50;
 const { isAddress } = require('../../lib/mailer');
 const EMAIL_RE = { test: isAddress };
 
-const money = (cents) => new Intl.NumberFormat('de-AT', { style: 'currency', currency: config.currency }).format((cents || 0) / 100);
+/** Betrag als Text; lang: Sprache (Standard Deutsch) */
+const money = (cents, lang = i18n.MAIN) => i18n.money(cents, config.currency, lang);
 
 /* ---------- Termin und Preise ---------- */
 
 /** Preise eines Termins für die Buchung (alle öffentlichen Einzelpreise, nicht zusammengefasst) */
-async function pricingFor(occurrenceId, { publicOnly = true } = {}) {
+async function pricingFor(occurrenceId, { publicOnly = true, lang = i18n.MAIN } = {}) {
   if (!modules.isEnabled('pricing')) return { mode: null, options: [] };
   const pricing = modules.all().find((m) => m.name === 'pricing');
   const ext = pricing && pricing.extensionsFor('event');
   if (!ext) return { mode: null, options: [] };
-  const p = (await ext.childPricing([occurrenceId], { publicOnly, summarize: false }))[occurrenceId];
+  const p = (await ext.childPricing([occurrenceId], { publicOnly, summarize: false, lang }))[occurrenceId];
   if (!p) return { mode: null, options: [] };
   const options = p.mode === 'prices' ? p.prices.map((x) => ({
     key: `${x.group.key}|${x.location ? x.location.id : ''}`,
-    label: `${x.group.label}${x.location ? ' · ' + x.location.name : ''}: ${x.is_from ? 'ab ' : ''}${x.amount_text} ${x.unit_label}`,
+    label: `${x.group.label}${x.location ? ' · ' + x.location.name : ''}: ${x.is_from ? i18n.t(lang, 'pricing.from_prefix') : ''}${x.amount_text} ${x.unit_label}`,
     price: x,
   })) : [];
   return { mode: p.mode, options };
@@ -81,11 +82,17 @@ async function pricingFor(occurrenceId, { publicOnly = true } = {}) {
  * admin: Buchung durch die Verwaltung. Auch für Termine, die nicht öffentlich oder nicht (mehr) buchbar sind,
  * immer als bestätigte Buchung, mit allen Preisen (auch nicht öffentlichen), ohne Online-Zahlung und Zustimmung.
  */
-async function formContext(occurrenceId, { admin = false } = {}) {
+async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
+  // Öffentlich in der Sprache der Anfrage, die Verwaltung deutsch
+  lang = admin ? i18n.MAIN : i18n.pick(lang);
   const o = await occRepo.findById(occurrenceId);
   if (!o) throw new HttpError(404, 'Termin nicht gefunden');
   if (!admin && (!['published', 'cancelled'].includes(o.status) || o.event_status !== 'published')) throw new HttpError(404, 'Termin nicht gefunden');
   await occService.hydrate([o]);
+  if (lang !== i18n.MAIN) {
+    const t = (await require('../events/events.service').tr.forLang([o.event_id], lang))[o.event_id];
+    if (t && t.title) o.event_title = t.title;
+  }
   const s = (await settings.resolve([o.id]))[o.id];
   if (!admin && !['direct', 'request'].includes(s.mode)) throw new HttpError(404, 'Dieser Termin wird hier nicht gebucht.');
   const counts = (await repo.seatCounts([o.id]))[o.id];
@@ -94,16 +101,16 @@ async function formContext(occurrenceId, { admin = false } = {}) {
   const quantity = s.participant_mode === 'quantity';
   const open = admin ? o.status !== 'cancelled'
     : isRequest ? !['cancelled', 'past', 'unpublished', 'closed', 'not_yet_open'].includes(availability.state) : availability.can_book;
-  const pricing = await pricingFor(o.id, { publicOnly: !admin });
+  const pricing = await pricingFor(o.id, { publicOnly: !admin, lang });
   return {
-    occurrence: o, setting: s, isRequest, quantity, availability, open, admin,
+    occurrence: o, setting: s, lang, isRequest, quantity, availability, open, admin,
     counts,
     pricing,
     payment: admin || availability.state === 'waitlist' ? null : paymentChoices(s, pricing),
     holdMinutes: (paymentHook && paymentHook.holdMinutes) || 30,
     // Nur Anzahl: keine Personen, also auch keine Abfragen je Person
     sections: quantity ? [] : await extensions.formSections(o),
-    countries: countries.options(config.booking.topCountries),
+    countries: countries.options(config.booking.topCountries, lang),
     termsUrl: admin ? null : config.booking.termsUrl,
     currency: config.currency,
     defaultCountry: config.booking.defaultCountry,
@@ -135,40 +142,40 @@ function emptyForm(ctx) {
  */
 function readBooking(body, ctx) {
   const errors = {};
+  const T = (key, vars) => i18n.t(ctx.lang, key, vars);
   const b = {};
   for (const f of ['first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id', 'message'])
     b[f] = text(body[f]);
-  if (!b.first_name) errors.first_name = 'Bitte den Vornamen angeben.';
-  if (!b.last_name) errors.last_name = 'Bitte den Nachnamen angeben.';
-  if (!b.email) errors.email = 'Bitte eine E-Mail-Adresse angeben.';
-  else if (!EMAIL_RE.test(b.email)) errors.email = 'Bitte eine gültige E-Mail-Adresse angeben.';
+  if (!b.first_name) errors.first_name = T('booking.err.first_name');
+  if (!b.last_name) errors.last_name = T('booking.err.last_name');
+  if (!b.email) errors.email = T('booking.err.email');
+  else if (!EMAIL_RE.test(b.email)) errors.email = T('booking.err.email_invalid');
   if (b.country) {
     b.country = b.country.toUpperCase();
-    if (!countries.isCountry(b.country)) errors.country = 'Bitte ein Land aus der Liste wählen.';
+    if (!countries.isCountry(b.country)) errors.country = T('booking.err.country');
   }
   // Rechnungsadresse nur nötig, wenn etwas zu zahlen ist
   if (ctx.pricing.mode === 'prices') {
-    if (!b.street) errors.street = 'Bitte die Straße für die Rechnung angeben.';
-    if (!b.postal_code) errors.postal_code = 'Bitte die PLZ angeben.';
-    if (!b.city) errors.city = 'Bitte den Ort angeben.';
+    if (!b.street) errors.street = T('booking.err.street');
+    if (!b.postal_code) errors.postal_code = T('booking.err.postal_code');
+    if (!b.city) errors.city = T('booking.err.city');
   }
-  Object.assign(errors, lengthErrors(b, {
-    first_name: 100, last_name: 100, email: 320, phone: 50, company: 200, street: 200, postal_code: 20, city: 100, vat_id: 30, message: 5000,
-  }));
+  const limits = { first_name: 100, last_name: 100, email: 320, phone: 50, company: 200, street: 200, postal_code: 20, city: 100, vat_id: 30, message: 5000 };
+  for (const k of Object.keys(lengthErrors(b, limits))) errors[k] = T('booking.err.max_chars', { max: limits[k] });
 
   const options = ctx.pricing.options;
   const pickPrice = (raw, key) => {
     if (!options.length) return null;
     if (options.length === 1) return options[0].key;
-    if (!raw) { errors[key] = 'Bitte einen Preis wählen.'; return null; }
-    if (!options.some((o) => o.key === raw)) { errors[key] = 'Dieser Preis ist nicht (mehr) wählbar.'; return null; }
+    if (!raw) { errors[key] = T('booking.err.price_choose'); return null; }
+    if (!options.some((o) => o.key === raw)) { errors[key] = T('booking.err.price_invalid'); return null; }
     return raw;
   };
 
   const payWith = readPayment(body, ctx, errors);
   if (ctx.quantity) {
     const tickets = readTickets(body, ctx, errors);
-    if (ctx.termsUrl && body.terms !== '1') errors.terms = 'Bitte den Teilnahmebedingungen zustimmen.';
+    if (ctx.termsUrl && body.terms !== '1') errors.terms = T('booking.err.terms');
     return { booker: b, participants: [], tickets, quantity: tickets.reduce((s, t) => s + t.count, 0), payWith, errors };
   }
 
@@ -180,15 +187,15 @@ function readBooking(body, ctx) {
     const p = { index: i, first_name: text(body[`p${i}_first`]), last_name: text(body[`p${i}_last`]), email: text(body[`p${i}_email`]), is_booker: false };
     if (!p.first_name && !p.last_name && !p.email) continue; // leere Zeile
     const key = `p${i}`;
-    if (!p.first_name || !p.last_name) errors[key] = 'Bitte Vor- und Nachnamen angeben.';
-    else if (p.email && !EMAIL_RE.test(p.email)) errors[key] = 'Bitte eine gültige E-Mail-Adresse angeben.';
-    else if (Object.keys(lengthErrors(p, { first_name: 100, last_name: 100, email: 320 })).length) errors[key] = 'Name oder E-Mail ist zu lang.';
+    if (!p.first_name || !p.last_name) errors[key] = T('booking.err.participant_name');
+    else if (p.email && !EMAIL_RE.test(p.email)) errors[key] = T('booking.err.email_invalid');
+    else if (Object.keys(lengthErrors(p, { first_name: 100, last_name: 100, email: 320 })).length) errors[key] = T('booking.err.participant_long');
     p.price = pickPrice(text(body[`p${i}_price`]), key);
     participants.push(p);
   }
-  if (!participants.length) errors.participants = 'Bitte mindestens eine teilnehmende Person angeben.';
-  if (participants.length > MAX_PARTICIPANTS) errors.participants = `Höchstens ${MAX_PARTICIPANTS} Personen je Buchung.`;
-  if (ctx.termsUrl && body.terms !== '1') errors.terms = 'Bitte den Teilnahmebedingungen zustimmen.';
+  if (!participants.length) errors.participants = T('booking.err.participants_none');
+  if (participants.length > MAX_PARTICIPANTS) errors.participants = T('booking.err.participants_max', { max: MAX_PARTICIPANTS });
+  if (ctx.termsUrl && body.terms !== '1') errors.terms = T('booking.err.terms');
   return { booker: b, participants, tickets: null, quantity: participants.length, payWith, errors };
 }
 
@@ -200,7 +207,7 @@ function readPayment(body, ctx, errors) {
   if (raw === 'invoice' && p.invoice) return null;
   if (raw && p.online.some((x) => x.key === raw)) return raw;
   if (!raw && !p.invoice && p.online.length === 1) return p.online[0].key;
-  errors.payment = 'Bitte eine Zahlungsart wählen.';
+  errors.payment = i18n.t(ctx.lang, 'booking.err.payment');
   return null;
 }
 
@@ -216,12 +223,12 @@ function readTickets(body, ctx, errors) {
     const raw = text(body[qtyField(ctx, key)]);
     if (!raw) continue;
     const n = Number(raw);
-    if (!Number.isInteger(n) || n < 0) { errors.quantity = 'Bitte die Anzahl als ganze Zahl angeben.'; continue; }
+    if (!Number.isInteger(n) || n < 0) { errors.quantity = i18n.t(ctx.lang, 'booking.err.quantity_int'); continue; }
     if (n) tickets.push({ price: key, count: n });
   }
   const sum = tickets.reduce((s, t) => s + t.count, 0);
-  if (!errors.quantity && !sum) errors.quantity = 'Bitte die gewünschte Anzahl angeben.';
-  if (sum > MAX_PARTICIPANTS) errors.quantity = `Höchstens ${MAX_PARTICIPANTS} je Buchung.`;
+  if (!errors.quantity && !sum) errors.quantity = i18n.t(ctx.lang, 'booking.err.quantity_none');
+  if (sum > MAX_PARTICIPANTS) errors.quantity = i18n.t(ctx.lang, 'booking.err.quantity_max', { max: MAX_PARTICIPANTS });
   return tickets;
 }
 
@@ -231,7 +238,8 @@ function readTickets(body, ctx, errors) {
  * Positionen aus den gewählten Preisen. Pauschale Preise zählen einmal je Buchung.
  * participantIds: IDs in der Reihenfolge von participants
  */
-function buildItems(participants, participantIds, pricing) {
+function buildItems(participants, participantIds, pricing, lang = i18n.MAIN) {
+  const T = (key, vars) => i18n.t(lang, key, vars);
   const items = [];
   const flatDone = new Set();
   participants.forEach((p, i) => {
@@ -241,7 +249,7 @@ function buildItems(participants, participantIds, pricing) {
     if (!opt) {
       // kostenlos oder Preis offen (auf Anfrage, kein Preismodul)
       const free = pricing.mode === 'free';
-      items.push({ ...base, label: `Teilnahme ${name}`, unit_amount_cents: free ? 0 : null, total_cents: free ? 0 : null });
+      items.push({ ...base, label: T('booking.item.participation', { name }), unit_amount_cents: free ? 0 : null, total_cents: free ? 0 : null });
       return;
     }
     const x = opt.price;
@@ -252,7 +260,7 @@ function buildItems(participants, participantIds, pricing) {
     items.push({
       ...base,
       participant_id: x.unit === 'flat' ? null : participantIds[i],
-      label: x.unit === 'flat' ? `Pauschale ${x.group.label}` : `Teilnahme ${name}`,
+      label: x.unit === 'flat' ? T('booking.item.flat', { group: x.group.label }) : T('booking.item.participation', { name }),
       price_option: opt.key, price_group_key: x.group.key, price_group_label: x.group.label,
       location_id: x.location ? x.location.id : null, location_name: x.location ? x.location.name : null,
       unit: x.unit, quantity: x.quantity, unit_amount_cents: x.amount, total_cents: x.total, tax_rate: x.tax_rate,
@@ -262,18 +270,19 @@ function buildItems(participants, participantIds, pricing) {
 }
 
 /** Positionen bei „nur Anzahl“: eine je gewähltem Preis, pauschale Preise einmal */
-function buildTicketItems(tickets, pricing) {
+function buildTicketItems(tickets, pricing, lang = i18n.MAIN) {
+  const T = (key, vars) => i18n.t(lang, key, vars);
   return tickets.map((t) => {
     const opt = pricing.options.find((o) => o.key === t.price);
     const base = { id: crypto.randomUUID(), kind: 'participation', participant_id: null, quantity: 1, persons: t.count };
     if (!opt) {
       const free = pricing.mode === 'free';
-      return { ...base, label: 'Teilnahme', unit_amount_cents: free ? 0 : null, total_cents: free ? 0 : null };
+      return { ...base, label: T('booking.item.participation_plain'), unit_amount_cents: free ? 0 : null, total_cents: free ? 0 : null };
     }
     const x = opt.price;
     const flat = x.unit === 'flat';
     return {
-      ...base, label: flat ? `Pauschale ${x.group.label}` : `Teilnahme ${x.group.label}`,
+      ...base, label: flat ? T('booking.item.flat', { group: x.group.label }) : T('booking.item.participation', { name: x.group.label }),
       price_option: opt.key, price_group_key: x.group.key, price_group_label: x.group.label,
       location_id: x.location ? x.location.id : null, location_name: x.location ? x.location.name : null,
       unit: x.unit, quantity: x.quantity, unit_amount_cents: x.amount, total_cents: flat ? x.total : x.total * t.count, tax_rate: x.tax_rate,
@@ -311,18 +320,18 @@ const pageUrl = (token) => (config.booking.pageUrl
  */
 async function create(occurrenceId, body, { source = 'public', files = [], json = null, lang = null, user = null, allowOverbooking = false, notify = true, note = null } = {}) {
   const admin = source === 'admin';
-  const ctx = await formContext(occurrenceId, { admin });
+  const ctx = await formContext(occurrenceId, { admin, lang });
+  const T = (key, vars) => i18n.t(ctx.lang, key, vars);
   files = [...files];
   if (json) extensions.fromJson(json, body, files, ctx.sections);
   if (!ctx.open && admin) throw new ValidationError({ booking: 'Der Termin ist abgesagt.' });
   if (!ctx.open) {
-    const msg = ctx.availability.state === 'full' ? 'Der Termin ist leider ausgebucht.'
-      : ctx.isRequest ? 'Für diesen Termin sind keine Anfragen mehr möglich.' : 'Dieser Termin ist nicht (mehr) buchbar.';
+    const msg = T(ctx.availability.state === 'full' ? 'booking.err.full' : ctx.isRequest ? 'booking.err.request_closed' : 'booking.err.not_bookable');
     throw new ValidationError({ booking: msg });
   }
-  if (text(body.bk_hp)) throw new ValidationError({ booking: 'Die Anfrage konnte nicht verarbeitet werden.' }); // Falle für Bots
+  if (text(body.bk_hp)) throw new ValidationError({ booking: T('booking.err.rejected') }); // Falle für Bots
   const r = readBooking(body, ctx);
-  const ext = await extensions.read(body, { occurrence: ctx.occurrence, participants: r.participants, files }, ctx.sections);
+  const ext = await extensions.read(body, { occurrence: ctx.occurrence, participants: r.participants, files, lang: ctx.lang }, ctx.sections);
   const errors = { ...r.errors, ...ext.errors };
   if (Object.keys(errors).length) throw new ValidationError(errors);
 
@@ -330,7 +339,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
   const id = crypto.randomUUID();
   const token = newToken();
   const participantIds = r.participants.map(() => crypto.randomUUID());
-  const items = r.tickets ? buildTicketItems(r.tickets, ctx.pricing) : buildItems(r.participants, participantIds, ctx.pricing);
+  const items = r.tickets ? buildTicketItems(r.tickets, ctx.pricing, ctx.lang) : buildItems(r.participants, participantIds, ctx.pricing, ctx.lang);
   const need = r.quantity;
   const total = totalOf(items);
 
@@ -344,8 +353,8 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
       if (need <= left || (admin && allowOverbooking)) status = 'confirmed';
       else if (admin) throw new ValidationError({ booking: `Nicht genug Plätze frei (${Math.max(0, left)} frei, ${need} benötigt). Zum Überbuchen „Überbuchung zulassen“ anhaken.` });
       else if (o.waitlist_enabled && left <= 0) status = 'waitlisted';
-      else if (left > 0) throw new ValidationError({ participants: `Es ${left === 1 ? 'ist nur noch 1 Platz' : `sind nur noch ${left} Plätze`} frei.` });
-      else throw new ValidationError({ booking: 'Der Termin ist leider ausgebucht.' });
+      else if (left > 0) throw new ValidationError({ participants: left === 1 ? T('booking.err.seats_left_one') : T('booking.err.seats_left', { n: left }) });
+      else throw new ValidationError({ booking: T('booking.err.full') });
     }
     // Online bezahlen: Plätze halten, bestätigt wird mit der Zahlung
     const online = status === 'confirmed' && r.payWith && total > 0;
@@ -360,7 +369,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
       payment_method: online ? 'online' : 'invoice', payment_provider: online ? r.payWith : null,
       hold_until: online ? holdUntil() : null,
       payment_status: (status === 'confirmed' || online) && total > 0 ? 'open' : 'none',
-      terms_accepted_at: ctx.termsUrl ? new Date() : null, source, lang: i18n.pick(lang),
+      terms_accepted_at: ctx.termsUrl ? new Date() : null, source, lang: ctx.lang,
       confirmed_at: status === 'confirmed' ? new Date() : null,
     };
     await repo.insert(conn, id, booking);
@@ -391,7 +400,8 @@ async function details(b) {
 
 /** Preise neu berechnen (Anfrage mit „Preis gilt bei Bestätigung“) */
 async function repriceItems(b, participants, items) {
-  const pricing = await pricingFor(b.occurrence_id);
+  const lang = i18n.pick(b.lang);
+  const pricing = await pricingFor(b.occurrence_id, { lang });
   const choice = (p) => {
     const old = p.item || items.find((it) => it.participant_id === p.id) || items.find((it) => !it.participant_id);
     const key = old && old.price_option;
@@ -410,10 +420,10 @@ async function repriceItems(b, participants, items) {
       const t = tickets.find((x) => x.price === price);
       if (t) t.count += it.persons; else tickets.push({ price, count: it.persons });
     }
-    return buildTicketItems(tickets, pricing);
+    return buildTicketItems(tickets, pricing, lang);
   }
   const ps = participants.map((p) => ({ ...p, price: choice(p) }));
-  return buildItems(ps, participants.map((p) => p.id), pricing);
+  return buildItems(ps, participants.map((p) => p.id), pricing, lang);
 }
 
 /** opts: { allowOverbooking, notify: Person benachrichtigen (Vorgabe ja) } */
@@ -490,14 +500,14 @@ async function holdForPayment(id, provider) {
     await withTransaction((conn) => repo.update(conn, id, { payment_method: 'online', payment_provider: provider }, null));
     return;
   }
-  if (!['pending', 'expired'].includes(b.status)) throw new ValidationError({ payment: 'Diese Buchung lässt sich nicht mehr bezahlen.' });
+  if (!['pending', 'expired'].includes(b.status)) throw new ValidationError({ payment: i18n.t(b.lang, 'booking.err.not_payable') });
   await withTransaction(async (conn) => {
     await repo.lockOccurrence(conn, b.occurrence_id);
     const fresh = await repo.findById(id);
     const counts = (await repo.seatCounts([b.occurrence_id], conn))[b.occurrence_id];
     const holding = fresh.status === 'pending' && fresh.hold_until && new Date(fresh.hold_until) > new Date();
     const left = b.capacity ? b.capacity - (counts.taken - (holding ? fresh.quantity : 0)) : Infinity;
-    if (fresh.quantity > left) throw new ValidationError({ payment: 'Leider sind inzwischen nicht mehr genug Plätze frei. Bitte melden Sie sich bei uns.' });
+    if (fresh.quantity > left) throw new ValidationError({ payment: i18n.t(b.lang, 'booking.err.no_seats_pay') });
     await repo.update(conn, id, {
       status: 'pending', hold_until: holdUntil(), payment_method: 'online', payment_provider: provider, payment_status: 'open', cancelled_at: null,
     }, null);

@@ -1,6 +1,7 @@
 const path = require('path');
 const express = require('express');
 const i18n = require('../../lib/i18n');
+const views = require('../../lib/i18n-views');
 const modules = require('../../lib/modules');
 const db = require('../../db/pool');
 const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
@@ -103,7 +104,8 @@ module.exports = {
     // Sprache der Anfrage (öffentliche Seiten und API); die Verwaltung bleibt deutsch
     app.use((req, res, next) => {
       req.lang = i18n.pick(req.query.lang);
-      res.locals.lang = req.lang;
+      // Öffentliche Seiten in der Sprache der Anfrage; die Verwaltung bekommt nur t (deutsch)
+      Object.assign(res.locals, req.path.startsWith('/admin') ? views.textLocals(i18n.MAIN) : views.viewLocals(req.lang));
       next();
     });
     Object.assign(app.locals, { i18nOthers: i18n.others, langLabel: i18n.label, countryName: require('../../lib/countries').nameOf });

@@ -1,18 +1,26 @@
 <%- include('partials/head') %>
-<% const f = form; %>
+<% const f = form; const main = tpl.lang === 'de'; const q = main ? '' : '?sprache=' + tpl.lang; %>
 <p class="crumb"><a href="/admin/messages">‹ Nachrichten</a></p>
 <div class="pagehead"><h1><%= tpl.label %></h1><% if (tpl.edited) { %><span class="pill">geändert</span><% } %></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.placeholders) { %><br><%= errors.placeholders %><% } %></p><% } %>
-<p class="small muted"><b>Wann:</b> <%= tpl.when %> <b>An:</b> <%= tpl.recipient === 'staff' ? 'die Team-Adresse aus „Absender und Layout“' : 'die buchende Person' %>.</p>
+<p class="small muted"><b>Wann:</b> <%= tpl.when %> <b>An:</b> <%= tpl.recipient === 'staff' ? 'die Team-Adresse aus „Absender und Layout“ (immer deutsch)' : 'die buchende Person, in der Sprache der Buchung' %>.</p>
+<% if (langs.length > 1) { %>
+<nav class="chips" aria-label="Sprache">
+  <% langs.forEach((l) => { %><a class="chip" href="/admin/messages/templates/<%= tpl.key %><%= l === 'de' ? '' : '?sprache=' + l %>"<%- l === tpl.lang ? ' aria-current="true"' : '' %>><%= langLabel(l) %></a><% }) %>
+</nav>
+<% if (!main) { %><p class="small muted"><%= { own: 'Eigener Text für diese Sprache.', shipped: 'Mitgelieferte Übersetzung. Speichern Sie Änderungen, gilt Ihr eigener Text.', main: 'Keine Übersetzung: Mails in dieser Sprache gehen mit dem deutschen Text hinaus. Übersetzen Sie ihn hier.' }[tpl.text.source] %> PDF-Anhang und Versand stellen Sie unter Deutsch ein, sie gelten für alle Sprachen.</p><% } %>
+<% } %>
 <div class="layout">
-  <form class="panel" method="post" action="/admin/messages/templates/<%= tpl.key %>">
+  <form class="panel" method="post" action="/admin/messages/templates/<%= tpl.key %><%= q %>">
     <div class="grid">
-      <%- include('partials/field', { name: 'subject', label: 'Betreff', value: f.subject, error: errors.subject, required: true, wide: true }) %>
-      <%- include('partials/field', { name: 'body', label: 'Text', type: 'richtext', rows: 14, value: f.body, error: errors.body, required: true, wide: true }) %>
+      <%- include('partials/field', { name: 'subject', label: main ? 'Betreff' : 'Betreff (' + langLabel(tpl.lang) + ')', value: f.subject, error: errors.subject, required: true, wide: true }) %>
+      <%- include('partials/field', { name: 'body', label: main ? 'Text' : 'Text (' + langLabel(tpl.lang) + ')', type: 'richtext', rows: 14, value: f.body, error: errors.body, required: true, wide: true }) %>
     </div>
+    <% if (main) { %>
     <% if (tpl.recipient === 'booker') { %><label class="check"><input type="checkbox" name="attach_pdf" value="1"<%= f.attach_pdf === '1' ? ' checked' : '' %>> PDF der Buchung anhängen</label><% } %>
     <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> wird verschickt (nicht angehakt: diese Nachricht geht nicht hinaus)</label>
+    <% } %>
     <div class="actions">
       <button class="btn" type="submit" name="action" value="save">Speichern</button>
       <button class="btn ghost" type="submit" name="action" value="preview">Vorschau aktualisieren</button>
@@ -20,17 +28,20 @@
   </form>
   <aside class="panel side">
     <h2>Platzhalter</h2>
-    <p class="small muted">In Betreff oder Text einfügen, z. B. <code>{{vorname}}</code>. Listen und Tabellen am besten in eine eigene Zeile.</p>
+    <p class="small muted">In Betreff oder Text einfügen, z. B. <code>{{vorname}}</code>. Listen und Tabellen am besten in eine eigene Zeile.<% if (!main) { %> Die Namen bleiben in jeder Sprache deutsch, die Werte kommen in der Sprache der Buchung.<% } %></p>
     <dl class="meta small ph-list">
       <% placeholders.forEach((p) => { %><dt><code>{{<%= p.key %>}}</code></dt><dd><%= p.label %></dd><% }) %>
     </dl>
-    <% if (tpl.edited) { %>
+    <% if (main && tpl.edited) { %>
     <form method="post" action="/admin/messages/templates/<%= tpl.key %>/reset" onsubmit="return confirm('Eigenen Text verwerfen und den Standardtext wiederherstellen?')"><button class="btn ghost danger sm">Auf Standard zurücksetzen</button></form>
     <p class="small muted">Zuletzt geändert <%= formatDateTime(tpl.updated_at) %><%= tpl.updated_by_name ? ' von ' + tpl.updated_by_name : '' %></p>
+    <% } else if (!main && tpl.text.source === 'own') { %>
+    <form method="post" action="/admin/messages/templates/<%= tpl.key %>/reset<%= q %>" onsubmit="return confirm('Eigenen Text dieser Sprache verwerfen?')"><button class="btn ghost danger sm"><%= tpl.hasShipped ? 'Mitgelieferte Übersetzung wiederherstellen' : 'Eigenen Text verwerfen' %></button></form>
+    <p class="small muted">Zuletzt geändert <%= formatDateTime(tpl.text.updated_at) %><%= tpl.text.updated_by_name ? ' von ' + tpl.text.updated_by_name : '' %></p>
     <% } %>
   </aside>
 </div>
-<h2>Vorschau <span class="small muted">(<%= preview.source %>)</span></h2>
+<h2>Vorschau<%= main ? '' : ' (' + langLabel(tpl.lang) + ')' %> <span class="small muted">(<%= preview.source %>)</span></h2>
 <p class="small"><b>Betreff:</b> <%= preview.subject %></p>
 <iframe class="mail-preview" sandbox srcdoc="<%= preview.html %>" title="Vorschau der Nachricht"></iframe>
 <%- include('partials/foot') %>

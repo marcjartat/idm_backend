@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const cover = images.find((i) => i.role === 'cover'); const gallery = images.filter((i) => i.role !== 'cover'); %>
-<p class="crumb"><a href="/veranstaltungen">‹ Alle Veranstaltungen</a></p>
+<p class="crumb"><a href="<%= withLang('/veranstaltungen') %>">‹ <%= t('events.all') %></a></p>
 <article class="public">
   <% if (cover) { %>
   <figure class="hero">
@@ -16,7 +16,7 @@
   <%- include('../../occurrences/_public_list') %>
 
   <% if (gallery.length) { %>
-  <h2>Bilder</h2>
+  <h2><%= t('events.images') %></h2>
   <div class="gallery">
     <% gallery.forEach((img) => { %>
     <figure>

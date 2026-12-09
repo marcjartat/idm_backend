@@ -49,7 +49,7 @@
     const state = () => {
       const view = f.view.value;
       const cats = f.category ? [...f.category.selectedOptions].map((o) => o.value).join(',') : '';
-      return { theme: f.theme.value, view, event: f.event ? f.event.value : '', occurrence: f.occurrence ? f.occurrence.value : '', category: view === 'list' ? cats : '', height: Math.max(100, Number(f.min_height.value) || 600) };
+      return { theme: f.theme.value, view, event: f.event ? f.event.value : '', occurrence: f.occurrence ? f.occurrence.value : '', category: view === 'list' ? cats : '', lang: f.lang && f.lang.value !== 'de' ? f.lang.value : '', height: Math.max(100, Number(f.min_height.value) || 600) };
     };
     const pathOf = (s) => (s.view === 'event' && s.event ? `/veranstaltungen/${encodeURIComponent(s.event)}`
       : s.view === 'booking' && s.occurrence ? `/buchen/${encodeURIComponent(s.occurrence)}` : '/veranstaltungen');
@@ -59,6 +59,7 @@
       if (scopeOf(s) === 'event') a.push(`data-event="${esc(s.event)}"`);
       if (scopeOf(s) === 'booking') a.push(`data-occurrence="${esc(s.occurrence)}"`);
       if (s.category) a.push(`data-category="${esc(s.category)}"`);
+      if (s.lang) a.push(`data-lang="${esc(s.lang)}"`);
       a.push(`data-min-height="${s.height}"`);
       return a.join(' ');
     };
@@ -67,11 +68,13 @@
       form.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== s.view; });
       const q = new URLSearchParams({ embed: s.theme, wid: 'x', ws: scopeOf(s) });
       if (s.category) q.set('category', s.category);
+      if (s.lang) q.set('lang', s.lang);
       document.querySelector('[data-code="hosted"]').value = `<script src="${origin}/widget.js" ${attrs(s)}></script>`;
       document.querySelector('[data-code="self"]').value = `<script src="/PFAD/veranstaltungen-widget.js" ${attrs(s)}></script>`;
       document.querySelector('[data-code="iframe"]').value = `<iframe src="${esc(origin + pathOf(s) + '?' + q)}" title="Veranstaltungen" style="display:block;width:100%;height:${s.height}px;border:0"></iframe>`;
       const pq = new URLSearchParams({ embed: s.theme, wid: PREVIEW_ID, ws: scopeOf(s) });
       if (s.category) pq.set('category', s.category);
+      if (s.lang) pq.set('lang', s.lang);
       frame.style.height = `${s.height}px`;
       frame.src = `${pathOf(s)}?${pq}`;
     };

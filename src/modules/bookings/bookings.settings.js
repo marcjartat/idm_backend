@@ -1,4 +1,5 @@
 const config = require('../../config');
+const i18n = require('../../lib/i18n');
 const repo = require('./bookings.repository');
 const occRepo = require('../events/occurrences.repository');
 const occService = require('../events/occurrences.service');
@@ -184,8 +185,9 @@ function makeExtensions(isEnabled) {
     },
 
     /** { mode, label, url, state, seats_left, … } je Termin für öffentliche Ansicht und API */
-    async output(ids) {
+    async output(ids, { lang = i18n.MAIN } = {}) {
       if (!ids.length) return {};
+      lang = i18n.pick(lang);
       const settings = await resolve(ids);
       const occs = await occRepo.list({ ids });
       const counts = await repo.seatCounts(ids);
@@ -194,11 +196,11 @@ function makeExtensions(isEnabled) {
         const s = settings[o.id];
         const a = availability(o, counts[o.id], { ignoreCapacity: s.mode === 'external' });
         const base = { mode: s.mode, state: a.state, seats_left: a.seats_left, opens_at: a.opens_at, closes_at: a.closes_at };
-        if (s.mode === 'external') out[o.id] = { ...base, label: s.external_label || 'Zur Buchung', url: externalUrl(s, o), can_book: a.can_book };
+        if (s.mode === 'external') out[o.id] = { ...base, label: s.external_label || i18n.t(lang, 'book.btn.external'), url: externalUrl(s, o), can_book: a.can_book };
         else if (s.mode === 'direct' || s.mode === 'request') {
           out[o.id] = {
             ...base,
-            label: s.mode === 'request' ? 'Anfragen' : a.state === 'waitlist' ? 'Auf die Warteliste' : 'Buchen',
+            label: i18n.t(lang, s.mode === 'request' ? 'book.btn.request' : a.state === 'waitlist' ? 'book.btn.waitlist' : 'book.btn.book'),
             participant_mode: s.participant_mode || 'names',
             url: `/buchen/${o.id}`,
             api_url: `/api/occurrences/${o.id}/bookings`,

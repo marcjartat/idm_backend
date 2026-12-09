@@ -33,7 +33,7 @@ function unitLabelsFor(target, lang) {
 /* ---------- Beträge ---------- */
 
 const money = new Intl.NumberFormat('de-AT', { style: 'currency', currency: config.currency });
-const formatMoney = (cents) => (cents == null ? '' : money.format(cents / 100));
+const formatMoney = (cents, lang = null) => (cents == null ? '' : lang && lang !== 'de' ? require('../../lib/i18n').money(cents, config.currency, lang) : money.format(cents / 100));
 /** Betrag fürs Formular, z. B. 29000 → „290,00“ */
 const centsToInput = (cents) => (cents == null ? '' : (cents / 100).toFixed(2).replace('.', ','));
 const rateToInput = (r) => (r == null ? '' : String(Number(r)).replace('.', ','));
@@ -229,7 +229,7 @@ function conditionsText(r) {
 }
 
 /** Ein Ergebnis von calc.effective() für API und Ansicht */
-function priceOut(hit, { tree, unitLabels, groupLabels = {} }) {
+function priceOut(hit, { tree, unitLabels, groupLabels = {}, lang = null }) {
   const r = hit.row;
   const place = hit.place ? tree.byId.get(hit.place) : null;
   return {
@@ -238,9 +238,9 @@ function priceOut(hit, { tree, unitLabels, groupLabels = {} }) {
     unit: r.unit,
     unit_label: unitLabels[r.unit],
     amount: r.amount_cents,
-    amount_text: formatMoney(r.amount_cents),
+    amount_text: formatMoney(r.amount_cents, lang),
     total: hit.total,
-    total_text: formatMoney(hit.total),
+    total_text: formatMoney(hit.total, lang),
     quantity: hit.quantity,
     tax_rate: r.tax_rate,
     net_amount: calc.netOf(r.amount_cents, r.tax_rate),

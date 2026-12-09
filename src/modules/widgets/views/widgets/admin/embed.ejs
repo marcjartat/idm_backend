@@ -22,6 +22,9 @@
       <select name="event"><% events.forEach((e) => { %><option value="<%= e.slug %>"><%= e.title %></option><% }) %></select></label>
     <label class="field" data-for="booking" hidden><span class="lbl">Termin</span>
       <select name="occurrence"><% occurrences.forEach((o) => { %><option value="<%= o.id %>"><%= o.event_title %> · <%= formatDateRange(o.first_date, o.last_date) %></option><% }) %></select></label>
+    <% if (langs.length > 1) { %><label class="field"><span class="lbl">Sprache</span>
+      <select name="lang"><% langs.forEach((l) => { %><option value="<%= l %>"><%= langLabel(l) %></option><% }) %></select>
+      <small class="hint">Texte, Datum und Preise im Widget; Buchungen bekommen diese Sprache (Mails, PDF, Rechnung).</small></label><% } %>
     <label class="field"><span class="lbl">Höhe vor dem Laden (px)</span><input type="number" name="min_height" value="600" min="100" max="3000" step="50">
       <small class="hint">Mit Einbau-Skript passt sich die Höhe danach selbst an; ohne Skript bleibt sie fest.</small></label>
   </form>

@@ -12,11 +12,11 @@ const occRoutes = require('./occurrences.routes');
 const locations = require('../locations/locations.service');
 
 /** Kommende öffentliche Termine je Veranstaltung (abgesagte inklusive), nach Beginn */
-async function upcomingPublic(eventIds) {
+async function upcomingPublic(eventIds, lang = undefined) {
   if (!eventIds.length) return [];
   const list = await occService.hydrate(await occRepo.list({ eventIds, when: 'upcoming', publicOnly: true }));
-  // Öffentliche Abschnitte der Termin-Erweiterungen (z. B. Referent:innen, abweichende Felder)
-  const ext = await occService.extensions.output(list.map((o) => o.id), { publicOnly: true });
+  // Öffentliche Abschnitte der Termin-Erweiterungen (z. B. Referent:innen, abweichende Felder), in der Sprache der Seite
+  const ext = await occService.extensions.output(list.map((o) => o.id), { publicOnly: true, lang });
   for (const o of list) o.sections = occService.extensions.publicSections(ext[o.id]);
   return list;
 }
@@ -167,24 +167,27 @@ async function filtered(events, query) {
 
 pub.get('/', asyncHandler(async (req, res) => {
   const events = await filtered(await repo.listPublished(), req.query);
-  const covers = await service.coversFor(events.map((e) => e.id));
-  const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: true });
-  const next = nextByEvent(await upcomingPublic(events.map((e) => e.id)));
+  const ids = events.map((e) => e.id);
+  const covers = await service.coversFor(ids);
+  const ext = await service.extensions.output(ids, { publicOnly: true, lang: req.lang });
+  const trs = await service.tr.forLang(ids, req.lang);
+  const next = nextByEvent(await upcomingPublic(ids, req.lang));
   res.render('events/public/list', {
-    title: 'Veranstaltungen',
-    events: events.map((e) => ({ ...e, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]), next: next[e.id] || null })),
+    title: res.locals.t('site.title'),
+    events: events.map((e) => ({ ...e, ...service.tr.apply(e, trs[e.id]).values, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]), next: next[e.id] || null })),
   });
 }));
 
 pub.get('/:slug', asyncHandler(async (req, res, next) => {
   const event = await repo.findPublishedBySlug(req.params.slug);
   if (!event) return next();
-  const ext = (await service.extensions.output([event.id], { publicOnly: true }))[event.id];
+  const ext = (await service.extensions.output([event.id], { publicOnly: true, lang: req.lang }))[event.id];
+  Object.assign(event, service.tr.apply(event, (await service.tr.forLang([event.id], req.lang))[event.id]).values);
   res.render('events/public/show', {
     title: event.title, event, images: await service.listImages(event.id),
     sections: service.extensions.publicSections(ext),
-    occurrences: await upcomingPublic([event.id]),
-    tree: await locations.loadTree(),
+    occurrences: await upcomingPublic([event.id], req.lang),
+    tree: await locations.loadTree(req.lang),
   });
 }));
 
@@ -205,7 +208,7 @@ api.get('/', asyncHandler(async (req, res) => {
     out.push({
       ...service.toApi(e, await service.listImages(e.id), ext[e.id], { lang: req.lang, trRow: trs[e.id] }),
       next_occurrence: n
-        ? { id: n.id, starts_at: n.starts_at, first_date: n.first_date, last_date: n.last_date, date_text: formatDateRange(n.first_date, n.last_date) }
+        ? { id: n.id, starts_at: n.starts_at, first_date: n.first_date, last_date: n.last_date, date_text: formatDateRange(n.first_date, n.last_date, req.lang) }
         : null,
     });
   }

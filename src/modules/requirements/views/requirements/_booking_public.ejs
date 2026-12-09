@@ -1,24 +1,24 @@
 <%# Nachweise auf der Seite der Buchenden, mit Nachreichen. ext: [{ participant, proofs }], booking, token %>
 <% const ended = ['declined', 'cancelled'].includes(booking.status); %>
-<h2 id="nachweise">Nachweise</h2>
+<h2 id="nachweise"><%= t('rq.proofs') %></h2>
 <% ext.forEach((g) => { %>
 <h3><%= g.participant.first_name %> <%= g.participant.last_name %></h3>
 <div class="rq-review-list">
-  <% g.proofs.forEach((x) => { const canSubmit = !ended && (x.status === 'open' || x.status === 'rejected'); %>
+  <% g.proofs.forEach((x) => { const canSubmit = !ended && (x.status === 'open' || x.status === 'rejected'); const valueLabel = x.value_label || t('requirements.value_label_default'); %>
   <div class="rq-review">
     <div>
-      <b><%= x.label %></b> <span class="pill rq-<%= x.status %>"><%= proofStatuses[x.status] %></span>
-      <% if (x.status === 'open' && x.due_date) { %><div class="small">Bitte bis <b><%= formatDate(x.due_date) %></b> nachreichen.</div><% } %>
-      <% if (x.status === 'rejected' && x.review_note) { %><div class="small">Abgelehnt: <%= x.review_note %></div><% } %>
+      <b><%= x.label %></b> <span class="pill rq-<%= x.status %>"><%= t('requirements.proof_status.' + x.status) %></span>
+      <% if (x.status === 'open' && x.due_date) { %><div class="small"><%= t('rq.submit_until', { date: formatDate(x.due_date) }) %></div><% } %>
+      <% if (x.status === 'rejected' && x.review_note) { %><div class="small"><%= t('rq.rejected_note', { note: x.review_note }) %></div><% } %>
       <% if (x.file_id) { %><div class="small"><a href="/buchung/<%= token %>/nachweise/<%= x.id %>/datei" target="_blank" rel="noopener"><%= x.file_name %></a></div><% } %>
-      <% if (x.ask_value && x.value) { %><div class="small"><%= x.value_label || 'Angabe' %>: <%= x.value %></div><% } %>
+      <% if (x.ask_value && x.value) { %><div class="small"><%= valueLabel %>: <%= x.value %></div><% } %>
     </div>
     <% if (canSubmit) { %>
-    <form method="post" action="/buchung/<%= token %>/nachweise/<%= x.id %>" enctype="multipart/form-data" class="rq-submit noprint">
-      <% if (x.ask_confirm) { %><label class="check small"><input type="checkbox" name="proof_ok" value="1"<%= x.confirmed ? ' checked' : '' %>> erfülle ich</label><% } %>
-      <% if (x.ask_value) { %><label class="field"><span class="lbl"><%= x.value_label || 'Angabe' %></span><input name="proof_value" value="<%= x.value || '' %>"></label><% } %>
-      <% if (x.ask_file) { %><label class="field"><span class="lbl">Nachweis (PDF oder Foto)</span><input type="file" name="proof_file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><% } %>
-      <button class="btn sm">Nachweis senden</button>
+    <form method="post" action="/buchung/<%= token %>/nachweise/<%= x.id %><%= lang !== 'de' ? '?lang=' + lang : '' %>" enctype="multipart/form-data" class="rq-submit noprint">
+      <% if (x.ask_confirm) { %><label class="check small"><input type="checkbox" name="proof_ok" value="1"<%= x.confirmed ? ' checked' : '' %>> <%= t('rq.confirm') %></label><% } %>
+      <% if (x.ask_value) { %><label class="field"><span class="lbl"><%= valueLabel %></span><input name="proof_value" value="<%= x.value || '' %>"></label><% } %>
+      <% if (x.ask_file) { %><label class="field"><span class="lbl"><%= t('rq.file') %></span><input type="file" name="proof_file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><% } %>
+      <button class="btn sm"><%= t('rq.send') %></button>
     </form>
     <% } %>
   </div>

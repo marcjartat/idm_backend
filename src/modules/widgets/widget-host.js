@@ -6,6 +6,7 @@
  *   data-event       Adresse (Slug) der Veranstaltung, bei data-view="event"
  *   data-occurrence  Kennung des Termins, bei data-view="booking"
  *   data-category    Kategorien für die Liste, z. B. "kurse,technik"
+ *   data-lang        Sprache des Widgets, z. B. "en" (nur aktive Sprachen, sonst Deutsch)
  *   data-min-height  Höhe in Pixel, bis der Inhalt seine Höhe meldet (Vorgabe 400)
  *   data-title       Titel des Rahmens für Screenreader
  *
@@ -34,6 +35,7 @@
   else view = 'list';
   var q = ['embed=' + encodeURIComponent(d.theme || 'standard'), 'wid=' + id, 'ws=' + view];
   if (view === 'list' && d.category) q.push('category=' + encodeURIComponent(d.category));
+  if (d.lang && /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i.test(d.lang)) q.push('lang=' + encodeURIComponent(d.lang.toLowerCase()));
 
   // Rückkehr nach der Zahlung: Der Anbieter schickt zurück auf diese Seite mit ?vbw=<Einmal-Code>.
   // Das erste Widget der Seite öffnet dann die Buchung; der Code verschwindet aus der Adresszeile.
