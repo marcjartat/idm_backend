@@ -14,6 +14,12 @@
 //   publicView                 EJS-Partial: { ext, booking, token }
 //   cancelData(booking)        → Daten für cancelView oder null; cancelView: Felder im Formular „Stornieren“ { ext, booking }
 //   onCancel(conn, booking, body, user)  in der Transaktion der Stornierung (darf mit ValidationError abbrechen)
+// API (JSON statt Formular):
+//   apiOptions(data)           → was GET …/bookings/options unter dem Namen der Erweiterung zeigt (data aus formData)
+//   fromJson(json, body, files, data)  JSON einer Buchung in Formularfelder übersetzen (body und files ändern),
+//                              damit read() dieselben Prüfungen macht. json: { booker, participants }, je Person
+//                              mit Index wie im Formular (self bzw. 0, 1, …)
+//   apiData(booking, participants) → was GET /api/bookings/:token unter dem Namen der Erweiterung zeigt
 const list = [];
 const active = () => list.filter((e) => !e.isEnabled || e.isEnabled());
 
@@ -87,4 +93,33 @@ async function onCancel(conn, booking, body, user) {
   for (const ext of active()) if (ext.onCancel) await ext.onCancel(conn, booking, body, user);
 }
 
-module.exports = { extend, formSections, read, save, adminSections, publicSections, cancelSections, onCancel };
+/** { name: apiOptions(data) } für die Abschnitte des Formulars */
+function apiOptions(sections) {
+  const out = {};
+  for (const ext of active()) {
+    if (!ext.apiOptions) continue;
+    const s = sections.find((x) => x.name === ext.name);
+    if (s) out[ext.name] = ext.apiOptions(s.data);
+  }
+  return out;
+}
+
+function fromJson(json, body, files, sections) {
+  for (const ext of active()) {
+    if (!ext.fromJson) continue;
+    const s = sections.find((x) => x.name === ext.name);
+    if (s) ext.fromJson(json, body, files, s.data);
+  }
+}
+
+async function apiData(booking, participants) {
+  const out = {};
+  for (const ext of active()) {
+    if (!ext.apiData) continue;
+    const data = await ext.apiData(booking, participants);
+    if (data) out[ext.name] = data;
+  }
+  return out;
+}
+
+module.exports = { extend, formSections, read, save, adminSections, publicSections, cancelSections, onCancel, apiOptions, fromJson, apiData };

@@ -124,4 +124,34 @@ function makePublic(bookings) {
   return pub;
 }
 
-module.exports = { admin, makePublic };
+/* ---------- API: Nachweis nachreichen über den geheimen Link ---------- */
+
+/**
+ * POST /api/bookings/:token/proofs/:id
+ * JSON { confirmed: true, value: '…' } oder multipart/form-data mit Feldern confirmed (1), value und Datei im Feld file
+ * → der Nachweis als JSON
+ */
+function makeApi(bookings) {
+  const api = express.Router();
+  api.use(express.json({ limit: '50kb' }));
+  api.post('/:token/proofs/:id', bookings.jsonOrMultipart, asyncHandler(async (req, res) => {
+    const b = await bookings.bookingByToken(req.params.token);
+    const j = req.body && typeof req.body === 'object' ? req.body : {};
+    const body = {
+      proof_ok: j.confirmed === true || j.confirmed === '1' || j.confirmed === 'true' ? '1' : '',
+      proof_value: j.value == null || typeof j.value === 'object' ? '' : String(j.value),
+    };
+    const filesIn = (req.files || []).map((f) => (f.fieldname === 'file' ? { ...f, fieldname: 'proof_file' } : f));
+    try {
+      if (req.uploadError) throw new ValidationError({ upload: req.uploadError });
+      await service.submitProof(b, req.params.id, body, filesIn);
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      return res.status(422).json({ error: 'validation', errors: err.errors });
+    }
+    res.json({ data: service.proofApi(await repo.findProof(req.params.id)) });
+  }));
+  return api;
+}
+
+module.exports = { admin, makePublic, makeApi };

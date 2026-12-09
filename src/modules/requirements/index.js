@@ -56,8 +56,12 @@ module.exports = {
         adminView: 'requirements/_booking_admin',
         publicData: service.byParticipant,
         publicView: 'requirements/_booking_public',
+        apiOptions: service.apiOptions,
+        fromJson: service.fromJson,
+        apiData: service.apiData,
       });
       app.use(modules.gate('requirements', modules.gate('bookings', routes.makePublic(bookings))));
+      app.use('/api/bookings', modules.gate('requirements', modules.gate('bookings', routes.makeApi(bookings))));
     }
     app.locals.proofStatuses = service.PROOF_STATUSES;
     app.use('/admin/requirements', modules.gate('requirements', routes.admin));

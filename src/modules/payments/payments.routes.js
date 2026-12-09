@@ -37,6 +37,9 @@ function makePublic(bookings) {
     const b = await bookings.bookingByToken(req.params.token);
     const wasWaiting = ['pending', 'expired'].includes(b.status);
     const outcome = await service.handleReturn(b, req.params.paymentId, { query: req.query, cancelled: req.query.abbruch === '1' });
+    // Zahlung aus einem Frontend gestartet: dorthin zurück
+    const front = service.frontendReturn(await repo.findById(req.params.paymentId), outcome);
+    if (front) return res.redirect(303, front);
     const to = `/buchung/${req.params.token}`;
     if (outcome === 'paid') return res.redirect(`${to}?${wasWaiting ? 'neu=1&' : ''}notice=paid`);
     if (outcome === 'processing') return res.redirect(`${to}?notice=payment_pending`);
@@ -84,6 +87,37 @@ function makePublic(bookings) {
   }));
 
   return pub;
+}
+
+/* ---------- API für Frontends ---------- */
+
+/**
+ * POST /api/bookings/:token/payments { provider, return_url }
+ * Startet einen Zahlungsversuch. return_url (optional): Seite im Frontend, auf die es danach zurückgeht,
+ * mit ?zahlung=paid|processing|failed; nur Origins aus BOOKING_RETURN_ORIGINS. Ohne: zurück auf /buchung/:token.
+ * → { redirect_url }: dorthin den Browser schicken (Bezahlseite des Anbieters)
+ */
+function makeApi(bookings) {
+  const api = express.Router();
+  api.use(express.json({ limit: '20kb' }));
+  api.post('/:token/payments', asyncHandler(async (req, res) => {
+    const b = await bookings.bookingByToken(req.params.token);
+    const j = req.body && typeof req.body === 'object' ? req.body : {};
+    try {
+      let returnUrl = null;
+      if (j.return_url != null && j.return_url !== '') {
+        returnUrl = service.validReturnUrl(j.return_url);
+        if (!returnUrl) throw new ValidationError({ return_url: 'Diese Rückkehr-Adresse ist nicht erlaubt (BOOKING_RETURN_ORIGINS).' });
+      }
+      const provider = j.provider != null && typeof j.provider !== 'object' ? String(j.provider) : (b.payment_provider || '');
+      const url = await service.start(b, provider, { returnUrl });
+      res.status(201).json({ data: { redirect_url: url } });
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      res.status(422).json({ error: 'validation', errors: err.errors });
+    }
+  }));
+  return api;
 }
 
 /* ---------- Verwaltung ---------- */
@@ -146,4 +180,4 @@ function bookingActions(bookings) {
   return r;
 }
 
-module.exports = { makePublic, admin, bookingActions };
+module.exports = { makePublic, makeApi, admin, bookingActions };

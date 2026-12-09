@@ -117,10 +117,36 @@ const labelOf = (key) => (registry.has(key) ? registry.get(key).adapter.label : 
 const description = (b) => `Buchung ${b.number}: ${b.event_title}`.slice(0, 120);
 
 /**
+ * Rückkehr-Adresse eines Frontends prüfen: nur http(s), Origin aus BOOKING_RETURN_ORIGINS, ohne Zugangsdaten und Fragment.
+ * → bereinigte Adresse oder null
+ */
+function validReturnUrl(raw) {
+  const s = String(raw || '');
+  if (!s || s.length > 1000) return null;
+  let u;
+  try { u = new URL(s); } catch (err) { return null; }
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) return null;
+  if (!config.booking.returnOrigins.includes(u.origin)) return null;
+  u.hash = '';
+  u.searchParams.delete('zahlung');
+  return u.toString();
+}
+
+/** Wohin nach der Rückkehr vom Anbieter: Frontend-Adresse mit ?zahlung=paid|processing|failed oder null (Seite der Buchung) */
+function frontendReturn(payment, outcome) {
+  const url = payment && payment.return_url ? validReturnUrl(payment.return_url) : null;
+  if (!url) return null;
+  const u = new URL(url);
+  u.searchParams.set('zahlung', outcome === 'paid' ? 'paid' : outcome === 'processing' ? 'processing' : 'failed');
+  return u.toString();
+}
+
+/**
  * Neuen Zahlungsversuch starten: Plätze halten, Vorgang anlegen, Bezahlseite beim Anbieter holen.
  * → URL der Bezahlseite. Fehler als ValidationError (Schlüssel payment).
+ * opts.returnUrl: geprüfte Rückkehr-Adresse eines Frontends (sonst zurück auf die Seite der Buchung)
  */
-async function start(booking, providerKey) {
+async function start(booking, providerKey, { returnUrl = null } = {}) {
   if (!isEnabled()) throw new ValidationError({ payment: 'Online-Zahlung ist derzeit nicht möglich.' });
   const offered = (await bookingService.onlinePayable(booking)) || [];
   if (!offered.some((p) => p.key === providerKey)) {
@@ -131,7 +157,7 @@ async function start(booking, providerKey) {
   const adapter = adapterFor(providerKey);
   const payment = {
     id: crypto.randomUUID(), booking_id: b.id, provider: providerKey, mode: modeOf(providerKey),
-    amount_cents: b.total_cents, currency: b.currency || config.currency,
+    amount_cents: b.total_cents, currency: b.currency || config.currency, return_url: returnUrl,
   };
   await repo.insert(payment);
   const base = `${config.publicUrl}/buchung/${b.access_token}/zahlung/${payment.id}`;
@@ -381,6 +407,16 @@ async function publicData(booking) {
   };
 }
 
+/** GET /api/bookings/:token: ob und womit sich die Buchung jetzt online bezahlen lässt */
+async function apiData(booking) {
+  const d = await publicData(booking);
+  if (!d) return null;
+  return {
+    providers: d.providers.map((p) => ({ key: p.key, label: p.label, hint: p.hint || null })),
+    amount: d.amount, preselect: d.preselect || null, hold_until: d.holdUntil,
+  };
+}
+
 async function list(q) {
   const rows = await repo.list(q);
   return rows.map((p) => ({ ...p, provider_label: labelOf(p.provider), status_text: STATUSES[p.status] || p.status }));
@@ -389,6 +425,7 @@ async function list(q) {
 module.exports = {
   STATUSES, REFUND_STATUSES, MODES, isEnabled, registerProvider, providers, providerOverview, labelOf, loadModes, modeOf, setMode,
   start, apply, refresh, handleReturn, handleWebhook, reconcile,
-  refundable, refundManually, deliverRefund, cancelData, onCancel, adminData, publicData, list,
+  refundable, refundManually, deliverRefund, cancelData, onCancel, adminData, publicData, apiData, list,
+  validReturnUrl, frontendReturn,
   countByStatus: repo.countByStatus, findById: repo.findById,
 };

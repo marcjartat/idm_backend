@@ -132,7 +132,7 @@ async function eventOutput(ids) {
 /** Daten fürs Buchungsformular eines Termins oder null */
 async function bookingFormData(occurrence) {
   const items = ((await repo.forEvents([occurrence.event_id], { activeOnly: true }))[occurrence.event_id] || []).map((r, k) => ({
-    k, requirement_id: r.requirement_id, label: r.label, description: r.description, timing: r.timing,
+    k, key: r.slug, requirement_id: r.requirement_id, label: r.label, description: r.description, timing: r.timing,
     due_date: dueDate(r, occurrence.first_date),
     ask_confirm: r.ask_confirm, ask_value: r.ask_value, value_label: r.value_label || 'Angabe', ask_file: r.ask_file,
   }));
@@ -196,6 +196,59 @@ async function byParticipant(booking, participants) {
     .filter((g) => g.proofs.length);
 }
 
+/* ---------- API ---------- */
+
+/** GET …/bookings/options: was je Person abgefragt wird */
+function apiOptions(data) {
+  return data.items.map((it) => ({
+    key: it.key, label: it.label, description: it.description || null,
+    timing: it.timing, timing_text: TIMINGS[it.timing], due_date: it.due_date,
+    asks: { confirm: !!it.ask_confirm, value: !!it.ask_value, value_label: it.ask_value ? it.value_label : null, file: !!it.ask_file },
+  }));
+}
+
+/**
+ * JSON der Buchung in Formularfelder: je Person requirements: { <key>: { confirmed, value } },
+ * Dateien im Feld file.<person>.<key> (person: self oder Index in participants)
+ */
+function fromJson(json, body, filesIn, data) {
+  const byKey = new Map(data.items.map((it) => [it.key, it]));
+  const put = (index, reqs) => {
+    if (!reqs || typeof reqs !== 'object' || Array.isArray(reqs)) return;
+    for (const [key, v] of Object.entries(reqs)) {
+      const it = byKey.get(key);
+      if (!it || !v || typeof v !== 'object') continue;
+      const prefix = `p${index}_rq${it.k}`;
+      if (v.confirmed === true) body[`${prefix}_ok`] = '1';
+      if (v.value != null && typeof v.value !== 'object') body[`${prefix}_value`] = String(v.value);
+    }
+  };
+  const booker = json.booker && typeof json.booker === 'object' ? json.booker : {};
+  put('self', booker.requirements);
+  (Array.isArray(json.participants) ? json.participants : []).forEach((p, i) => put(i, p && p.requirements));
+  for (const f of filesIn) {
+    const m = /^file\.(self|\d+)\.(.+)$/.exec(f.fieldname || '');
+    const it = m && byKey.get(m[2]);
+    if (it) f.fieldname = `p${m[1]}_rq${it.k}_file`;
+  }
+}
+
+/** Ein Nachweis als JSON (ohne interne Angaben wie Prüfer:in) */
+const proofApi = (x) => ({
+  id: x.id, participant_id: x.participant_id, label: x.label, description: x.description || null,
+  timing: x.timing, due_date: x.due_date, status: x.status, status_text: PROOF_STATUSES[x.status],
+  asks: { confirm: x.ask_confirm, value: x.ask_value, value_label: x.ask_value ? x.value_label || 'Angabe' : null, file: x.ask_file },
+  confirmed: x.confirmed, value: x.value, file: x.file_id ? { name: x.file_name, size: x.file_size } : null,
+  review_note: x.status === 'rejected' ? x.review_note : null, submitted_at: x.submitted_at,
+  can_submit: x.status !== 'approved',
+});
+
+/** GET /api/bookings/:token: Nachweise je Person */
+async function apiData(booking) {
+  const proofs = await repo.proofsForBooking(booking.id);
+  return proofs.length ? proofs.map(proofApi) : null;
+}
+
 /** Nachweis nachreichen (Seite der Buchenden). booking: über den geheimen Link geladen */
 async function submitProof(booking, proofId, body, filesIn) {
   const proof = await repo.findProof(proofId);
@@ -234,4 +287,5 @@ async function review(proofId, action, note, user, { notify = true } = {}) {
 module.exports = {
   TIMINGS, PROOF_STATUSES, readInput, toForm, getOr404, create, update, remove, asksText,
   eventForm, readEvent, eventOutput, bookingFormData, bookingRead, bookingSave, byParticipant, submitProof, review,
+  apiOptions, fromJson, apiData, proofApi,
 };

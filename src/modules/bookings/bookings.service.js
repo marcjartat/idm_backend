@@ -300,11 +300,14 @@ const newToken = () => crypto.randomBytes(32).toString('base64url');
 /**
  * Buchung oder Anfrage anlegen. → { id, token, status }
  * opts: { source: 'public' | 'api' | 'admin', files: Uploads (multer) }
+ * API: json = die Buchung als JSON (body kommt aus bodyFromJson); Erweiterungen übersetzen ihre Teile daraus
  * Verwaltung (source admin): user, allowOverbooking, notify (Bestätigung an die Person), note (interne Notiz)
  */
-async function create(occurrenceId, body, { source = 'public', files = [], user = null, allowOverbooking = false, notify = true, note = null } = {}) {
+async function create(occurrenceId, body, { source = 'public', files = [], json = null, user = null, allowOverbooking = false, notify = true, note = null } = {}) {
   const admin = source === 'admin';
   const ctx = await formContext(occurrenceId, { admin });
+  files = [...files];
+  if (json) extensions.fromJson(json, body, files, ctx.sections);
   if (!ctx.open && admin) throw new ValidationError({ booking: 'Der Termin ist abgesagt.' });
   if (!ctx.open) {
     const msg = ctx.availability.state === 'full' ? 'Der Termin ist leider ausgebucht.'
@@ -551,7 +554,30 @@ function bodyFromJson(j) {
   if (j && Array.isArray(j.tickets)) j.tickets.forEach((t) => { if (t && typeof t === 'object') body[`qty_${s(t.price)}`] = s(t.quantity); });
   if (j && j.terms_accepted === true) body.terms = '1';
   if (j && j.payment != null) body.payment = s(j.payment);
+  if (j && j.website != null) body.bk_hp = s(j.website); // Falle für Bots wie im Formular
   return body;
+}
+
+/** Was GET …/bookings/options über das Formular hinaus zeigt: Angaben der Erweiterungen und Uploads */
+function apiOptions(ctx) {
+  return {
+    ...extensions.apiOptions(ctx.sections),
+    uploads: { max_bytes: config.maxUploadBytes, types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] },
+  };
+}
+
+/** Buchung als JSON für die Seite der Buchenden (über den geheimen Link): mit Personen-IDs und Teilen der Erweiterungen */
+async function toApiFull(b) {
+  const d = await details(b);
+  const out = toApi(d);
+  out.participants = d.participants.map((p) => ({ id: p.id, first_name: p.first_name, last_name: p.last_name, is_booker: !!p.is_booker }));
+  out.booker = { first_name: b.first_name, last_name: b.last_name, email: b.email, company: b.company };
+  out.taxes = d.taxes.map((t) => ({ rate: t.rate, gross: t.gross, tax: t.tax }));
+  out.payment.status_text = PAYMENT_STATUSES[b.payment_status] || b.payment_status;
+  out.payment.method_text = paymentLabel(b);
+  out.payment.paid_at = b.paid_at || null;
+  Object.assign(out, await extensions.apiData(b, d.participants));
+  return out;
 }
 
 function toApi(d) {
@@ -570,6 +596,6 @@ function toApi(d) {
 module.exports = {
   STATUSES, PAYMENT_STATUSES, PAYMENT_METHODS, money, extensions,
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
-  bodyFromJson, toApi, taxBreakdown,
+  bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown,
   setPaymentHook, paymentLabel, onlinePayable, holdForPayment, markPaid, expireHolds,
 };

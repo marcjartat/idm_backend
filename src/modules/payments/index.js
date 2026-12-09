@@ -38,6 +38,7 @@ module.exports = {
       cancelData: (booking) => service.cancelData(booking),
       cancelView: 'payments/_cancel_fields',
       onCancel: (conn, booking, body, user) => service.onCancel(conn, booking, body, user),
+      apiData: (booking) => service.apiData(booking),
     });
     outbox.registerChannel('payment_refund', service.deliverRefund);
     jobs.register('payments-reconcile', 5 * 60 * 1000, service.reconcile);
@@ -45,6 +46,7 @@ module.exports = {
 
     const gate = (r) => modules.gate('payments', modules.gate('bookings', r));
     app.use(gate(routes.makePublic(bookings)));
+    app.use('/api/bookings', gate(routes.makeApi(bookings)));
     app.use('/admin/payments', gate(routes.bookingActions(bookings)));
     app.use('/admin/payments', gate(routes.admin));
     app.locals.nav.push({ href: '/admin/payments', label: 'Zahlungen', order: 17, group: 'sales', module: 'payments' });

@@ -29,6 +29,7 @@ module.exports = {
     Object.assign(app.locals, { bookingStatuses: service.STATUSES, formatMoneyBooking: service.money, countryName: require('../../lib/countries').nameOf });
     app.use(modules.gate('bookings', routes.pub));
     app.use('/api/occurrences', modules.gate('bookings', routes.api));
+    app.use('/api/bookings', modules.gate('bookings', routes.tokenApi));
     app.use('/admin/bookings', modules.gate('bookings', routes.admin));
     app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, group: 'sales', module: 'bookings' });
     // Gehaltene Plätze (Online-Zahlung) nach Ablauf freigeben
@@ -44,6 +45,8 @@ module.exports = {
   /** Buchung über den geheimen Link (für Seiten anderer Module unter /buchung/:token/…) */
   bookingByToken: routes.byToken,
   parseBookingForm: routes.parseForm,
+  /** API: JSON oder multipart lesen (für /api/bookings/:token/… anderer Module) */
+  jsonOrMultipart: routes.jsonOrMultipart,
   renderBookingPage: routes.renderBookingPage,
   renderAdminBooking: routes.renderAdminBooking,
 };

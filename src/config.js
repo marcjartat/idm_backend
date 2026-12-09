@@ -36,6 +36,10 @@ module.exports = {
     defaultCountry: process.env.BOOKING_DEFAULT_COUNTRY || 'AT',
     // Länder oben in der Auswahl, durch Komma getrennt
     topCountries: (process.env.BOOKING_TOP_COUNTRIES || 'AT,DE,CH,IT,LI').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
+    // Frontends, zu denen es nach der Online-Zahlung zurückgehen darf (Origins, durch Komma getrennt), z. B. http://localhost:3001
+    returnOrigins: (process.env.BOOKING_RETURN_ORIGINS || '').split(',').map((s) => {
+      try { return new URL(s.trim()).origin; } catch (err) { return null; }
+    }).filter((o) => o && o !== 'null'),
   },
   // Rechnungen (Modul invoices): Präfix der Rechnungsnummer, z. B. R-2026-00001
   invoice: {

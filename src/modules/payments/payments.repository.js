@@ -4,8 +4,8 @@ const db = require('../../db/pool');
 
 async function insert(p, conn = db) {
   await conn.query(
-    'INSERT INTO payments (id, booking_id, provider, mode, status, amount_cents, currency) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [p.id, p.booking_id, p.provider, p.mode || 'test', p.status || 'created', p.amount_cents, p.currency]);
+    'INSERT INTO payments (id, booking_id, provider, mode, status, amount_cents, currency, return_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [p.id, p.booking_id, p.provider, p.mode || 'test', p.status || 'created', p.amount_cents, p.currency, p.return_url || null]);
 }
 
 const FIELDS = ['status', 'provider_ref', 'provider_payment_id', 'provider_status', 'checkout_url', 'last_error', 'paid_at', 'refunded_cents'];

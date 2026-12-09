@@ -84,18 +84,37 @@ pub.get('/buchung/:token', asyncHandler((req, res) => renderBookingPage(req, res
 const api = express.Router();
 api.use(express.json({ limit: '200kb' }));
 
+/** JSON oder multipart/form-data (Feld booking = JSON, dazu Dateien); Dateien nur bei multipart */
+const jsonOrMultipart = (req, res, next) => (req.is('multipart/form-data') ? parseForm(req, res, next) : next());
+function bookingJson(req) {
+  if (!req.is('multipart/form-data')) return req.body && typeof req.body === 'object' ? req.body : {};
+  try {
+    const j = JSON.parse(String((req.body && req.body.booking) || '{}'));
+    return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+  } catch (err) {
+    throw new ValidationError({ booking: 'Das Feld booking enthält kein gültiges JSON.' });
+  }
+}
+
 /**
  * POST /api/occurrences/:id/bookings
- * { booker: { first_name, last_name, email, phone, company, street, postal_code, city, country, vat_id, participates, price },
- *   participants: [{ first_name, last_name, email, price }], message, terms_accepted }
+ * { booker: { first_name, last_name, email, phone, company, street, postal_code, city, country, vat_id, participates, price, requirements },
+ *   participants: [{ first_name, last_name, email, price, requirements }], message, terms_accepted, payment, website }
  * Bei participant_mode quantity statt participants: quantity (ein Preis) oder tickets: [{ price, quantity }]
  * price: Schlüssel aus GET …/bookings/options (nur nötig, wenn es mehrere Preise gibt)
+ * requirements (je Person, siehe options.requirements): { <key>: { confirmed: true, value: '…' } }
+ * Dateien: multipart/form-data mit Feld booking (das JSON) und je Datei Feld file.<person>.<key>
+ *   (person: self für die buchende Person, sonst Index in participants ab 0)
+ * website: Falle für Bots (Feld im Formular unsichtbar lassen; gefüllt = abgelehnt)
+ * Antwort: die Buchung, token (für GET /api/bookings/:token), url (Seite im Backend) und payment_url
  */
-api.post('/:id/bookings', asyncHandler(async (req, res) => {
+api.post('/:id/bookings', jsonOrMultipart, asyncHandler(async (req, res) => {
   try {
-    const r = await service.create(req.params.id, service.bodyFromJson(req.body || {}), { source: 'api' });
+    if (req.uploadError) throw new ValidationError({ booking: req.uploadError });
+    const json = bookingJson(req);
+    const r = await service.create(req.params.id, service.bodyFromJson(json), { source: 'api', json, files: req.files || [] });
     const b = await repo.findById(r.id);
-    res.status(201).json({ data: { ...service.toApi(await service.details(b)), url: `/buchung/${r.token}`, payment_url: r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : null } });
+    res.status(201).json({ data: { ...(await service.toApiFull(b)), token: r.token, url: `/buchung/${r.token}`, payment_url: r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : null } });
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     res.status(422).json({ error: 'validation', errors: err.errors });
@@ -115,8 +134,21 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
       participant_mode: ctx.quantity ? 'quantity' : 'names', // quantity: statt participants nur quantity bzw. tickets senden
       // payment: Wert für das Feld payment (Anbieter oder invoice); null = keine Wahl, auf Rechnung
       payment: ctx.payment ? { invoice: ctx.payment.invoice, online: ctx.payment.online.map((p) => ({ key: p.key, label: p.label })) } : null,
+      // Erweiterungen, z. B. requirements: was je Person abgefragt wird
+      ...service.apiOptions(ctx),
     },
   });
+}));
+
+/* Buchung über den geheimen Link (für Frontends): GET /api/bookings/:token, weitere Module hängen sich an */
+
+const tokenApi = express.Router();
+tokenApi.use(express.json({ limit: '50kb' }));
+
+tokenApi.get('/:token', asyncHandler(async (req, res) => {
+  const b = await byToken(req.params.token);
+  res.set('Cache-Control', 'no-store');
+  res.json({ data: await service.toApiFull(b) });
 }));
 
 /* ---------- Verwaltung ---------- */
@@ -214,4 +246,4 @@ admin.post('/:id/cancel', action((req) => service.cancel(req.params.id, req.user
 admin.post('/:id/payment', action((req) => service.setPayment(req.params.id, String(req.body.payment_status || ''), req.user), 'payment'));
 admin.post('/:id/note', action((req) => service.saveNote(req.params.id, req.body.internal_note, req.user), 'note'));
 
-module.exports = { pub, api, admin, byToken, parseForm, renderBookingPage, renderAdminBooking: renderDetail };
+module.exports = { pub, api, tokenApi, admin, byToken, parseForm, jsonOrMultipart, renderBookingPage, renderAdminBooking: renderDetail };
