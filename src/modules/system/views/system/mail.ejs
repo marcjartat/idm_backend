@@ -1,0 +1,79 @@
+<%- include('partials/head') %>
+<% const f = form; const a = o.active; const e = o.env; %>
+<div class="pagehead"><h1>Mailversand</h1></div>
+<p class="muted">Wie die App E-Mails verschickt (Buchungsbestätigungen, Rechnungen, Einladungen, Passwort-Links). Nur Admins sehen diese Seite.</p>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (o.problem) { %><p class="notice bad"><%= o.problem %></p><% } %>
+<% if (result) { %><p class="notice <%= result.ok ? 'ok' : 'bad' %>"><%= result.message %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="/admin/mail" autocomplete="off" data-mail-form data-presets="<%= JSON.stringify(presets) %>">
+    <h2>Versand festlegen</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'transport', label: 'Versandart', type: 'select', value: f.transport, error: errors.transport, options: Object.entries(transports).map(([value, label]) => ({ value, label })), placeholder: '– bitte wählen –' }) %>
+      <%- include('partials/field', { name: 'from_address', label: 'Absenderadresse', type: 'email', value: f.from_address, error: errors.from_address, required: true, placeholder: 'veranstaltungen@firma.at', hint: 'Der Server muss von dieser Adresse aus senden dürfen. Den angezeigten Namen legen Sie unter Nachrichten › Absender und Layout fest.' }) %>
+    </div>
+
+    <fieldset class="mail-smtp" data-smtp>
+      <legend>SMTP-Server</legend>
+      <label class="field"><span class="lbl">Vorlage für bekannte Anbieter</span>
+        <select data-preset>
+          <option value="">– eigener Server –</option>
+          <% presets.forEach((p) => { %><option value="<%= p.key %>"><%= p.label %></option><% }) %>
+        </select>
+        <small class="hint" data-preset-hint>Füllt Server, Port und Verschlüsselung aus. Zugangsdaten geben Sie selbst ein.</small>
+      </label>
+      <div class="grid">
+        <%- include('partials/field', { name: 'smtp_host', label: 'Server', value: f.smtp_host, error: errors.smtp_host, required: true, placeholder: 'smtp.firma.at' }) %>
+        <%- include('partials/field', { name: 'smtp_port', label: 'Port', type: 'number', min: 1, value: f.smtp_port, error: errors.smtp_port, required: true }) %>
+        <%- include('partials/field', { name: 'smtp_security', label: 'Verschlüsselung', type: 'select', value: f.smtp_security, error: errors.smtp_security, options: Object.entries(security).map(([value, label]) => ({ value, label })), placeholder: '– bitte wählen –' }) %>
+        <%- include('partials/field', { name: 'smtp_user', label: 'Benutzer', value: f.smtp_user, error: errors.smtp_user, hint: 'Leer: ohne Anmeldung (nur bei Servern im eigenen Netz üblich).' }) %>
+        <label class="field<%= errors.smtp_pass ? ' err' : '' %>"><span class="lbl">Passwort</span>
+          <input type="password" name="smtp_pass" value="" autocomplete="new-password"<%= o.canStorePass ? '' : ' disabled' %>
+            placeholder="<%= o.hasPass ? 'gespeichert, leer lassen zum Behalten' : '' %>">
+          <% if (!o.canStorePass) { %><small class="hint">Zum Speichern eines Passworts braucht die App einen Schlüssel: <code>SETTINGS_KEY</code> in der .env (mindestens 32 Zeichen, siehe .env.example), danach neu starten.</small>
+          <% } else { %><small class="hint">Wird verschlüsselt gespeichert und nie wieder angezeigt.</small><% } %>
+          <% if (errors.smtp_pass) { %><small class="errmsg"><%= errors.smtp_pass %></small><% } %>
+        </label>
+        <% if (o.hasPass) { %>
+        <div class="field"><span class="lbl">&nbsp;</span>
+          <input type="hidden" name="remove_pass" value="0">
+          <label class="check"><input type="checkbox" name="remove_pass" value="1"<%= f.remove_pass === '1' ? ' checked' : '' %>> Gespeichertes Passwort löschen</label>
+        </div>
+        <% } %>
+      </div>
+      <p class="small muted" data-security-none hidden>Unverschlüsselt gehen Passwort und Mails im Klartext über das Netz. Nur für einen Server im eigenen Netz verwenden.</p>
+    </fieldset>
+
+    <div class="actions">
+      <button class="btn" name="action" value="save">Speichern</button>
+      <button class="btn ghost" name="action" value="verify">Verbindung prüfen</button>
+    </div>
+    <div class="mail-test">
+      <label class="field<%= errors.test_to ? ' err' : '' %>"><span class="lbl">Testmail an</span>
+        <input type="email" name="test_to" value="<%= testTo %>">
+        <% if (errors.test_to) { %><small class="errmsg"><%= errors.test_to %></small><% } %></label>
+      <button class="btn ghost" name="action" value="test">Testmail senden</button>
+    </div>
+    <p class="small muted">„Verbindung prüfen“ und „Testmail senden“ verwenden die Angaben im Formular, ohne zu speichern. Erst „Speichern“ stellt den Versand um.</p>
+  </form>
+
+  <aside class="panel side">
+    <h2>Aktuell</h2>
+    <p class="small"><b><%= a.text %></b><br>Absender: <%= a.from %><br>Quelle: <%= a.sourceText %></p>
+    <h3>Konfiguration (.env)</h3>
+    <p class="small muted">
+      <% if (e.transport === 'smtp') { %>SMTP <%= e.host %>:<%= e.port %><br>Benutzer: <%= e.user || '–' %>, Passwort <%= e.hasPass ? 'gesetzt' : 'nicht gesetzt' %>
+      <% } else { %>Nur speichern, nicht verschicken<% } %><br>Absender: <%= e.from %>
+    </p>
+    <% if (a.source === 'custom') { %>
+    <form method="post" action="/admin/mail/env" class="stack" onsubmit="return confirm('Wieder die Angaben aus der .env verwenden? Das hier gespeicherte Passwort wird gelöscht.')">
+      <button class="btn ghost sm">Wieder die .env verwenden</button>
+    </form>
+    <% } else { %>
+    <p class="small muted">Solange hier nichts gespeichert ist, gilt die .env.</p>
+    <% } %>
+  </aside>
+</div>
+<script src="/static/js/mail-admin.js" defer></script>
+<%- include('partials/foot') %>

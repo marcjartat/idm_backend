@@ -95,6 +95,8 @@ module.exports = {
       pass: process.env.SMTP_PASS || null,
     },
   },
+  // Schlüssel für Geheimnisse, die in der Verwaltung eingegeben werden (z. B. SMTP-Passwort); mindestens 32 Zeichen
+  settingsKey: process.env.SETTINGS_KEY || null,
   uploadDir: path.resolve(root, process.env.UPLOAD_DIR || 'storage/uploads'),
   maxUploadBytes: (Number(process.env.MAX_UPLOAD_MB) || 10) * 1024 * 1024,
 };

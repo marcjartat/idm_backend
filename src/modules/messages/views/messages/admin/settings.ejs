@@ -30,7 +30,7 @@
   <aside class="panel side">
     <h2>Versand</h2>
     <p class="small"><%= transport.text %><br>Absenderadresse: <b><%= transport.from %></b></p>
-    <p class="small muted">Server und Absenderadresse stehen in der Konfiguration (MAIL_TRANSPORT, MAIL_FROM, SMTP_…).</p>
+    <p class="small muted">Server und Absenderadresse: <%= transport.sourceText %>.<% if (locals.currentUser && currentUser.is_admin) { %> <a href="/admin/mail">Mailversand einstellen</a><% } else { %> Ändern können das nur Admins.<% } %></p>
     <form method="post" action="/admin/messages/settings/test" class="stack">
       <label class="field<%= errors.test_to ? ' err' : '' %>"><span class="lbl">Testnachricht an</span><input type="email" name="test_to"></label>
       <button class="btn ghost sm">Testnachricht senden</button>

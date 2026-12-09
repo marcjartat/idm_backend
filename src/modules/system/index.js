@@ -1,9 +1,9 @@
 const path = require('path');
 const express = require('express');
 const modules = require('../../lib/modules');
-const { asyncHandler, ValidationError } = require('../../lib/errors');
+const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
 
-// Kernmodul: Verwaltung der Instanz. Vorerst nur das Ein- und Ausschalten optionaler Module.
+// Kernmodul: Verwaltung der Instanz. Ein- und Ausschalten optionaler Module, Mailversand.
 const router = express.Router();
 
 function render(res, { notice = null, error = null, status = 200 } = {}) {
@@ -34,6 +34,52 @@ router.post('/:name', asyncHandler(async (req, res) => {
   res.redirect(`/admin/modules?notice=${enabled ? 'on' : 'off'}`);
 }));
 
+/* ---------- Mailversand (nur Admins: /admin/mail gehört zu keinem Bereich) ---------- */
+
+const mail = require('./mail.service');
+const mailRouter = express.Router();
+// Zusätzlich zur allgemeinen Regel: nur Admins, auch falls später ein Bereich mit passendem Präfix dazukommt
+mailRouter.use((req, res, next) => next(req.user && req.user.is_admin ? undefined : new HttpError(403, 'Den Mailversand dürfen nur Admins einstellen.')));
+
+const MAIL_NOTICES = { saved: 'Mailversand gespeichert. Neue Mails gehen ab jetzt so hinaus.', env: 'Zurück auf die Konfiguration (.env).' };
+
+async function renderMail(req, res, { form = null, errors = {}, result = null, testTo = null, status = 200 } = {}) {
+  const o = await mail.overview();
+  res.status(status).render('system/mail', {
+    title: 'Mailversand', o, form: form || mail.toForm(o.row), errors, result,
+    testTo: testTo != null ? testTo : (req.user && req.user.email) || '',
+    transports: mail.TRANSPORTS, security: mail.SECURITY, presets: mail.PRESETS,
+    notice: MAIL_NOTICES[req.query.notice] || null,
+  });
+}
+
+mailRouter.get('/', asyncHandler((req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return renderMail(req, res);
+}));
+
+mailRouter.post('/', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const form = { ...req.body, smtp_pass: '' }; // Passwort nie zurück ins Formular
+  const action = ['verify', 'test'].includes(req.body.action) ? req.body.action : 'save';
+  try {
+    if (action === 'save') {
+      await mail.save(req.body, req.user);
+      return res.redirect('/admin/mail?notice=saved');
+    }
+    const result = await mail.test(req.body, action === 'test' ? req.body.test_to || '' : null);
+    return renderMail(req, res, { form, result, testTo: req.body.test_to });
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return renderMail(req, res, { form, errors: err.errors, testTo: req.body.test_to, status: 422 });
+  }
+}));
+
+mailRouter.post('/env', asyncHandler(async (req, res) => {
+  await mail.useEnv(req.user);
+  res.redirect('/admin/mail?notice=env');
+}));
+
 module.exports = {
   name: 'system',
   label: 'System',
@@ -41,6 +87,8 @@ module.exports = {
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
     app.use('/admin/modules', router);
-    app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70 });
+    app.use('/admin/mail', mailRouter);
+    modules.onLoad(() => mail.load());
+    app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70 }, { href: '/admin/mail', label: 'Mailversand', order: 71 });
   },
 };
