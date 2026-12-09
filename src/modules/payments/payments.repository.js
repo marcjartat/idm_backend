@@ -72,7 +72,9 @@ async function lockRefund(conn, id) {
 /** Erstattungen der Zahlungen einer Buchung */
 async function refundsForBooking(bookingId, conn = db) {
   const [rows] = await conn.query(
-    `SELECT r.*, p.provider FROM payment_refunds r JOIN payments p ON p.id = r.payment_id WHERE p.booking_id = ? ORDER BY r.created_at`, [bookingId]);
+    `SELECT r.*, p.provider, p.mode, COALESCE(p.provider_payment_id, p.provider_ref) AS payment_ref, u.name AS created_by_name
+     FROM payment_refunds r JOIN payments p ON p.id = r.payment_id LEFT JOIN users u ON u.id = r.created_by_user_id
+     WHERE p.booking_id = ? ORDER BY r.created_at`, [bookingId]);
   return rows;
 }
 
