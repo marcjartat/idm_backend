@@ -114,7 +114,7 @@ api.post('/:id/bookings', jsonOrMultipart, asyncHandler(async (req, res) => {
     const json = bookingJson(req);
     const r = await service.create(req.params.id, service.bodyFromJson(json), { source: 'api', json, files: req.files || [] });
     const b = await repo.findById(r.id);
-    res.status(201).json({ data: { ...(await service.toApiFull(b)), token: r.token, url: `/buchung/${r.token}`, payment_url: r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : null } });
+    res.status(201).json({ data: { ...(await service.toApiFull(b)), token: r.token, url: `/buchung/${r.token}`, page_url: service.pageUrl(r.token), payment_url: r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : null } });
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     res.status(422).json({ error: 'validation', errors: err.errors });

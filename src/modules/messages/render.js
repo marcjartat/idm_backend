@@ -33,7 +33,7 @@ async function bookingData(bookingId) {
   const [sessions, locations] = await Promise.all([repo.sessionsFor(b.occurrence_id), repo.locationNamesFor(b.occurrence_id)]);
   let proofs = [];
   if (modules.isEnabled('requirements')) proofs = await require('../requirements/requirements.repository').proofsForBooking(b.id);
-  return { ...d, sessions, locations, proofs, url: `${config.publicUrl}/buchung/${b.access_token}` };
+  return { ...d, sessions, locations, proofs, url: bookingService.pageUrl(b.access_token) };
 }
 
 const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };

@@ -297,6 +297,11 @@ function taxBreakdown(items) {
 
 const newToken = () => crypto.randomBytes(32).toString('base64url');
 
+/** Adresse der Seite einer Buchung für die Buchenden: eigenes Frontend (BOOKING_PAGE_URL) oder diese App */
+const pageUrl = (token) => (config.booking.pageUrl
+  ? config.booking.pageUrl.replace('{token}', encodeURIComponent(token))
+  : `${config.publicUrl}/buchung/${token}`);
+
 /**
  * Buchung oder Anfrage anlegen. → { id, token, status }
  * opts: { source: 'public' | 'api' | 'admin', files: Uploads (multer) }
@@ -594,7 +599,7 @@ function toApi(d) {
 }
 
 module.exports = {
-  STATUSES, PAYMENT_STATUSES, PAYMENT_METHODS, money, extensions,
+  STATUSES, PAYMENT_STATUSES, PAYMENT_METHODS, money, extensions, pageUrl,
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
   bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown,
   setPaymentHook, paymentLabel, onlinePayable, holdForPayment, markPaid, expireHolds,

@@ -94,7 +94,8 @@ function makePublic(bookings) {
 /**
  * POST /api/bookings/:token/payments { provider, return_url }
  * Startet einen Zahlungsversuch. return_url (optional): Seite im Frontend, auf die es danach zurückgeht,
- * mit ?zahlung=paid|processing|failed; nur Origins aus BOOKING_RETURN_ORIGINS. Ohne: zurück auf /buchung/:token.
+ * mit ?zahlung=paid|processing|failed; nur Origins aus BOOKING_RETURN_ORIGINS bzw. von BOOKING_PAGE_URL.
+ * Ohne: zurück auf BOOKING_PAGE_URL, falls gesetzt, sonst auf /buchung/:token.
  * → { redirect_url }: dorthin den Browser schicken (Bezahlseite des Anbieters)
  */
 function makeApi(bookings) {
@@ -108,6 +109,9 @@ function makeApi(bookings) {
       if (j.return_url != null && j.return_url !== '') {
         returnUrl = service.validReturnUrl(j.return_url);
         if (!returnUrl) throw new ValidationError({ return_url: 'Diese Rückkehr-Adresse ist nicht erlaubt (BOOKING_RETURN_ORIGINS).' });
+      } else if (config.booking.pageUrl) {
+        // Ohne Angabe: zurück auf die Seite der Buchung im eigenen Frontend
+        returnUrl = service.validReturnUrl(require('../bookings/bookings.service').pageUrl(b.access_token));
       }
       const provider = j.provider != null && typeof j.provider !== 'object' ? String(j.provider) : (b.payment_provider || '');
       const url = await service.start(b, provider, { returnUrl });

@@ -36,6 +36,13 @@ module.exports = {
     defaultCountry: process.env.BOOKING_DEFAULT_COUNTRY || 'AT',
     // Länder oben in der Auswahl, durch Komma getrennt
     topCountries: (process.env.BOOKING_TOP_COUNTRIES || 'AT,DE,CH,IT,LI').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
+    // Seite der Buchung in einem eigenen Frontend, mit {token} als Platzhalter, z. B. https://www.example.com/buchung/{token}.
+    // Gilt für Links in E-Mails und PDF und als Rückkehr nach der Zahlung, wenn das Frontend keine return_url schickt.
+    // Leer = die Buchungsseite dieser App.
+    pageUrl: (() => {
+      const v = (process.env.BOOKING_PAGE_URL || '').trim();
+      try { return v.includes('{token}') && /^https?:$/.test(new URL(v.replace('{token}', 'x')).protocol) ? v : null; } catch (err) { return null; }
+    })(),
     // Frontends, zu denen es nach der Online-Zahlung zurückgehen darf (Origins, durch Komma getrennt), z. B. http://localhost:3001
     returnOrigins: (process.env.BOOKING_RETURN_ORIGINS || '').split(',').map((s) => {
       try { return new URL(s.trim()).origin; } catch (err) { return null; }
