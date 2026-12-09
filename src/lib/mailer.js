@@ -9,9 +9,8 @@ const config = require('../config');
 // Die Angaben kommen aus der Konfiguration (.env) oder, wenn ein Admin sie unter Verwaltung › Mailversand
 // festgelegt hat, von dort (configure()).
 //
-// Hinweis: nodemailer 6 (die letzte Version für Node 16) hat bekannte Schwachstellen beim Zerlegen von
-// Adressen. Darum gehen hier nur einzelne, streng geprüfte Adressen hinein, und Datei- bzw. URL-Zugriffe
-// sind abgeschaltet. Mit dem Wechsel auf Node 24 auf eine aktuelle nodemailer-Version gehen.
+// Vorsicht wie gehabt: nur einzelne, streng geprüfte Adressen (ohne Namen, Listen, Kommentare), und Datei- bzw.
+// URL-Zugriffe beim Zusammenbauen der Mail sind abgeschaltet.
 
 // Eine einzelne Adresse ohne Namen, Kommentare oder Listen
 const ADDRESS_RE = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;

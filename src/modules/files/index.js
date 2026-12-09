@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
-const sizeOf = require('image-size');
+const { imageSize: sizeOf } = require('image-size');
 const db = require('../../db/pool');
 const storage = require('./storage');
 const { text, lengthErrors } = require('../../lib/input');

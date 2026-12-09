@@ -8,16 +8,21 @@ Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8.
 
 ## Starten
 
+App und Datenbank laufen in Docker; Node muss lokal nicht installiert sein.
+
 ```powershell
 Copy-Item .env.example .env
-npm install
-npm run db:up
-npm start
+docker compose up -d --build
 ```
 
-`.env` enthält die Zugangsdaten für die lokale Datenbank aus `docker-compose.yml`. Ohne sie schlägt die Verbindung fehl.
+`.env` enthält die Zugangsdaten für die lokale Datenbank aus `docker-compose.yml`. Ohne sie schlägt die Verbindung fehl. `DB_HOST` und `PORT` setzt `docker-compose.yml` für den Container selbst (Datenbank heißt dort `db`); die `.env` bleibt auch für einen Start ohne Docker brauchbar.
 
-`npm run db:up` startet MySQL in Docker (`docker-compose.yml`). `npm start` spielt beim Start fehlende Migrationen ein und läuft dann auf http://localhost:3000.
+Die App (Node 24) spielt beim Start fehlende Migrationen ein und läuft dann auf http://localhost:3000. `src/` und `public/` sind in den Container eingebunden; bei Änderungen unter `src/` startet sie selbst neu (nodemon, per Abfrage, weil Dateiereignisse unter Windows nicht im Container ankommen). Uploads, PDFs und Mails liegen weiter in `storage/` auf dem Rechner, die Datenbank im Docker-Volume `dbdata`.
+
+- Nach Änderungen an der `.env`: `docker compose up -d` (legt die App mit den neuen Werten neu an; `docker compose restart` liest die `.env` nicht neu)
+- Nach Änderungen an `package.json`: `docker compose up -d --build`
+- Ausgaben: `docker compose logs -f app`
+- Für den Betrieb: `docker build --target prod` (ohne Entwicklungswerkzeuge, ohne eingebundenen Code; `storage/` als Volume nach `/app/storage`)
 
 - Verwaltung: http://localhost:3000/admin/events
 - Öffentliche Ausgabe: http://localhost:3000/veranstaltungen
@@ -26,7 +31,7 @@ npm start
 Die Verwaltung ist nur nach Anmeldung erreichbar (`/anmelden`). Den ersten Admin legt man auf der Kommandozeile an:
 
 ```powershell
-npm run user:admin -- name@firma.at "Vorname Nachname"
+docker compose exec app npm run user:admin -- name@firma.at "Vorname Nachname"
 ```
 
 Das gibt einen Link aus, über den die Person ihr Passwort selbst festlegt (7 Tage gültig, nur einmal). Für eine bestehende Adresse macht der Befehl die Person zum Admin und entsperrt sie.
@@ -60,7 +65,7 @@ src/
 
 Jedes Modul exportiert `register(app)` und optional `viewsDir`. Neue Module werden in `src/app.js` eingetragen. Module, die auf `files` verweisen, melden das mit `files.registerReference(tabelle, spalte)`; so löscht das Dateimodul nur Dateien, die niemand mehr verwendet.
 
-Optionale Module erweitern Entitäten wie Veranstaltungen oder Orte über deren `extend(…)` (gemeinsame Vorlage `src/lib/extensions.js`): eigener Formularabschnitt, Prüfung und Speichern in derselben Transaktion, Gründe gegen das Veröffentlichen, Ausgabe auf der Detailseite und in der API. Menüpunkte tragen Module selbst in `app.locals.nav` ein. Wird ein optionales Modul aus `src/app.js` entfernt, läuft der Rest unverändert.
+Optionale Module erweitern Entitäten wie Veranstaltungen oder Orte über deren `extend(…)` (gemeinsame Vorlage `src/lib/extensions.js`): eigener Formularabschnitt, Prüfung und Speichern in derselben Transaktion, Gründe gegen das Veröffentlichen, Ausgabe auf der Detailseite und in der API. Menüpunkte tragen Module selbst in `app.locals.nav` ein (`{ href, label, order, group, module? }`). Angemeldete sehen sie in einer Seitenleiste links, gruppiert nach `group` (`content` Inhalte, `sales` Buchung und Abrechnung, `settings` Einstellungen, `views` Ansichten, Liste `app.locals.navGroups` in `src/app.js`; ohne bekannte Gruppe unter „Weitere“). Aktiv markiert ist der Punkt mit dem längsten passenden Pfad; auf schmalen Bildschirmen klappt die Leiste über „Menü“ auf (`public/js/nav.js`). Wird ein optionales Modul aus `src/app.js` entfernt, läuft der Rest unverändert.
 
 ### Module ein- und ausschalten
 
@@ -166,7 +171,7 @@ Modul `messages` (optional, standardmäßig an, braucht `bookings`). Menü *Nach
 - **Erinnerung** an fehlende Nachweise einmal je Nachweis, n Tage vor der Frist (Einstellung; stündlich geprüft).
 - Konfiguration: `PUBLIC_URL` (Links in Mails und PDF), `MAIL_TRANSPORT` (`file` = nur nach `MAIL_DIR` schreiben, nichts geht hinaus; `smtp` = verschicken), `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`.
 - **Mailversand in der Verwaltung** (*Mailversand*, `/admin/mail`, nur Admins, Kernmodul `system`): Versandart (SMTP oder nur speichern), Absenderadresse, Server, Port, Verschlüsselung (STARTTLS Pflicht, TLS von Anfang an, unverschlüsselt), Benutzer und Passwort, mit Vorlagen für bekannte Anbieter. „Verbindung prüfen“ und „Testmail senden“ probieren die Angaben im Formular aus, ohne zu speichern. Gespeichert (`mail_settings`, Migration 032) gelten sie sofort statt der .env; „Wieder die .env verwenden“ schaltet zurück. Das Passwort liegt verschlüsselt in der Datenbank (AES-256-GCM, `src/lib/secret-box.js`) mit dem Schlüssel `SETTINGS_KEY` aus der .env (mindestens 32 Zeichen). Ohne diesen Schlüssel lässt sich kein Passwort speichern; fehlt er später oder wird er geändert, zeigt die Seite einen Hinweis und das Passwort muss neu eingegeben werden. Der Ordner für `file` (`MAIL_DIR`) bleibt in der .env.
-- Hinweis: `nodemailer` 6 ist die letzte Version für Node 16 und hat bekannte Schwachstellen beim Zerlegen von Adressen. Darum nur einzelne, streng geprüfte Adressen (auch schon im Buchungsformular) und kein Datei- oder URL-Zugriff. Mit dem Wechsel auf Node 24 auf die aktuelle Version gehen.
+- Vorsicht beim Adressieren: nur einzelne, streng geprüfte Adressen (auch schon im Buchungsformular) und kein Datei- oder URL-Zugriff beim Zusammenbauen der Mail.
 
 ## Rechnungen
 

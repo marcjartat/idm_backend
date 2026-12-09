@@ -1,7 +1,7 @@
 const https = require('https');
 const http = require('http');
 
-// Kleiner HTTP-Client für Anbieter-Schnittstellen (Node 16 hat noch kein fetch).
+// Kleiner HTTP-Client für Anbieter-Schnittstellen (entstanden unter Node 16, das noch kein fetch hatte).
 // request({ method, url, headers, json, form, auth: { user, pass } | bearer, timeoutMs }) → { status, headers, body, json }
 
 class HttpError extends Error {

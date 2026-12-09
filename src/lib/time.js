@@ -1,6 +1,6 @@
 // Datum und Uhrzeit für Termine. Gespeichert werden lokale Daten und Zeiten in der Zeitzone
 // des Termins ('YYYY-MM-DD', 'HH:MM'); UTC wird nur abgeleitet (Sortieren, Fristen, API).
-// Ohne Bibliothek: Zeitzonen-Versatz über Intl (Node 16 kennt alle IANA-Zonen).
+// Ohne Bibliothek: Zeitzonen-Versatz über Intl (Node kennt alle IANA-Zonen).
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DE_DATE_RE = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/;

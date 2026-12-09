@@ -1,4 +1,31 @@
+# Lokale Entwicklung: App und Datenbank in Docker.
+#   docker compose up -d --build     starten (beim ersten Mal und nach Änderungen an package.json)
+#   docker compose up -d             nach Änderungen an der .env (legt die App neu an; „restart“ reicht dafür nicht)
+#   docker compose logs -f app       Ausgaben der App
+# Code unter src/ und public/ ist eingebunden; die App startet bei Änderungen unter src/ selbst neu (nodemon).
+# Ansichten (.ejs) und public/ wirken ohne Neustart.
 services:
+  app:
+    build:
+      context: .
+      target: dev
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Im Container heißt die Datenbank „db“, nicht localhost; Port im Container immer 3000
+      DB_HOST: db
+      DB_PORT: "3306"
+      PORT: "3000"
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
   db:
     image: mysql:8.4
     restart: unless-stopped
@@ -12,6 +39,12 @@ services:
       - "3306:3306"
     volumes:
       - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot_local_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
 
 volumes:
   dbdata:
