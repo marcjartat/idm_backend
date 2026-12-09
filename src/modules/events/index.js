@@ -91,10 +91,10 @@ module.exports = {
     app.use('/admin/occurrences', occRoutes.admin);
     app.use('/api/occurrences', occRoutes.api);
     app.locals.nav.push(
-      { href: '/admin/events', label: 'Verwaltung', order: 10 },
-      { href: '/admin/occurrences', label: 'Termine', order: 12 },
-      { href: '/veranstaltungen', label: 'Öffentliche Ansicht', order: 80 },
-      { href: '/api/events', label: 'API', order: 90 },
+      { href: '/admin/events', label: 'Veranstaltungen', order: 10, group: 'content' },
+      { href: '/admin/occurrences', label: 'Termine', order: 12, group: 'content' },
+      { href: '/veranstaltungen', label: 'Öffentliche Ansicht', order: 80, group: 'views' },
+      { href: '/api/events', label: 'API', order: 90, group: 'views' },
     );
   },
 };

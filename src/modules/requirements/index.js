@@ -61,6 +61,6 @@ module.exports = {
     }
     app.locals.proofStatuses = service.PROOF_STATUSES;
     app.use('/admin/requirements', modules.gate('requirements', routes.admin));
-    app.locals.nav.push({ href: '/admin/requirements', label: 'Voraussetzungen', order: 21, module: 'requirements' });
+    app.locals.nav.push({ href: '/admin/requirements', label: 'Voraussetzungen', order: 21, group: 'content', module: 'requirements' });
   },
 };

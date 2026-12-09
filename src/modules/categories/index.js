@@ -23,6 +23,6 @@ module.exports = {
     }
     app.use('/admin/categories', modules.gate('categories', routes.admin));
     app.use('/api/categories', modules.gate('categories', routes.api));
-    app.locals.nav.push({ href: '/admin/categories', label: 'Kategorien', order: 18, module: 'categories' });
+    app.locals.nav.push({ href: '/admin/categories', label: 'Kategorien', order: 18, group: 'content', module: 'categories' });
   },
 };

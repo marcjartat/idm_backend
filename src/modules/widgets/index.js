@@ -21,6 +21,6 @@ module.exports = {
     require('../../lib/jobs').register('widget-returns', 60 * 60 * 1000, service.purgeReturns);
     app.use('/', modules.gate('widgets', routes.pub));
     app.use('/admin/widgets', modules.gate('widgets', routes.admin));
-    app.locals.nav.push({ href: '/admin/widgets', label: 'Widgets', order: 75, module: 'widgets' });
+    app.locals.nav.push({ href: '/admin/widgets', label: 'Widgets', order: 75, group: 'settings', module: 'widgets' });
   },
 };

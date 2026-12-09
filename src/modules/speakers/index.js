@@ -17,6 +17,6 @@ module.exports = {
     const events = modules.all().find((m) => m.name === 'events');
     events.extendOccurrence(makeOccurrenceExtension(() => modules.isEnabled('speakers')));
     app.use('/admin/speakers', modules.gate('speakers', routes.admin));
-    app.locals.nav.push({ href: '/admin/speakers', label: 'Referent:innen', order: 19, module: 'speakers' });
+    app.locals.nav.push({ href: '/admin/speakers', label: 'Referent:innen', order: 19, group: 'content', module: 'speakers' });
   },
 };

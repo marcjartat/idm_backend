@@ -11,6 +11,7 @@
 <% } %>
 <link rel="stylesheet" href="/static/css/app.css">
 <script src="/static/js/color.js" defer></script>
+<script src="/static/js/nav.js" defer></script>
 <% const embed = locals.embed; %>
 <% if (embed) { %>
 <%# Widget im Rahmen einer fremden Seite: Werte des Erscheinungsbilds sind geprüft (widgets.service normalize) %>
@@ -22,21 +23,40 @@
 <body class="<%= embed.classes %>" data-embed="<%= JSON.stringify({ id: embed.id, scope: embed.scope, params: embed.params }) %>">
 <main class="embed-main">
 <% } else { %>
-<body<% if (locals.writePaths) { %> data-write="<%= JSON.stringify(writePaths) %>"<% } %>>
+<% const me = locals.currentUser; %>
+<body class="<%= me ? 'with-side' : '' %>"<% if (locals.writePaths) { %> data-write="<%= JSON.stringify(writePaths) %>"<% } %>>
 <header class="top">
-  <div class="wrap top-in">
-    <% const me = locals.currentUser; %>
-    <a class="brand" href="<%= me ? '/admin/events' : '/veranstaltungen' %>">Veranstaltungen</a>
+  <div class="top-in<%= me ? '' : ' wrap' %>">
+    <% if (me) { %><button type="button" class="navtoggle" data-navtoggle aria-controls="sidenav" aria-expanded="false">Menü</button><% } %>
+    <span class="brand">Verwaltung</span>
     <% if (me) { %>
-    <%# Menü nur für Angemeldete und nur mit den Bereichen, die sie ansehen dürfen %>
-    <nav>
-      <% nav.filter((n) => (!n.module || isModuleEnabled(n.module)) && (!n.href.startsWith('/admin') || canPath(n.href, 'GET'))).forEach((n) => { %><a href="<%= n.href %>"><%= n.label %></a>
-      <% }) %>
-    </nav>
     <span class="who"><a href="/admin/profil"><%= me.name %></a><%= me.is_admin ? ' (Admin)' : '' %>
       <form method="post" action="/abmelden" class="logout"><button class="linkish">Abmelden</button></form></span>
     <% } %>
   </div>
 </header>
+<% if (me) {
+  // Menü nur für Angemeldete und nur mit den Bereichen, die sie ansehen dürfen
+  const items = nav.filter((n) => (!n.module || isModuleEnabled(n.module)) && (!n.href.startsWith('/admin') || canPath(n.href, 'GET')));
+  // Aktiv: der Punkt mit dem längsten passenden Pfad (z. B. /admin/events/… → Veranstaltungen)
+  const here = locals.currentPath || '';
+  let active = null;
+  items.forEach((n) => { if ((here === n.href || here.startsWith(n.href + '/')) && (!active || n.href.length > active.href.length)) active = n; });
+  const known = navGroups.map((g) => g.key);
+  const groups = [...navGroups, { key: null, label: 'Weitere' }]
+    .map((g) => ({ ...g, items: items.filter((n) => (g.key ? n.group === g.key : !known.includes(n.group))) }))
+    .filter((g) => g.items.length);
+%>
+<div class="shell">
+<nav class="side-nav" id="sidenav" aria-label="Hauptmenü">
+  <% groups.forEach((g) => { %>
+  <div class="navgroup">
+    <span class="navhead"><%= g.label %></span>
+    <% g.items.forEach((n) => { %><a href="<%= n.href %>"<% if (n === active) { %> class="on" aria-current="page"<% } %>><%= n.label %></a>
+    <% }) %>
+  </div>
+  <% }) %>
+</nav>
+<% } %>
 <main class="wrap">
 <% } %>

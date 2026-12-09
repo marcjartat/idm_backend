@@ -25,6 +25,6 @@ module.exports = {
     require('../../lib/access').registerArea({ key: 'locations', label: 'Orte', prefixes: ['/admin/locations'] });
     app.use('/admin/locations', routes.admin);
     app.use('/api/locations', routes.api);
-    app.locals.nav.push({ href: '/admin/locations', label: 'Orte', order: 15 });
+    app.locals.nav.push({ href: '/admin/locations', label: 'Orte', order: 15, group: 'content' });
   },
 };

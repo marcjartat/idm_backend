@@ -89,6 +89,6 @@ module.exports = {
     app.use('/admin/modules', router);
     app.use('/admin/mail', mailRouter);
     modules.onLoad(() => mail.load());
-    app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70 }, { href: '/admin/mail', label: 'Mailversand', order: 71 });
+    app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70, group: 'settings' }, { href: '/admin/mail', label: 'Mailversand', order: 71, group: 'settings' });
   },
 };

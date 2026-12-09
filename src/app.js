@@ -36,9 +36,16 @@ Object.assign(app.locals, format, {
   toPlainText: require('./lib/richtext').toPlainText,
   badgeStyle: require('./lib/color').badgeStyle,
 });
-// Menüpunkte tragen die Module selbst ein: { href, label, order, module? }.
-// Mit module verschwindet der Punkt, wenn das Modul ausgeschaltet ist.
+// Menüpunkte tragen die Module selbst ein: { href, label, order, group, module? }.
+// Mit module verschwindet der Punkt, wenn das Modul ausgeschaltet ist. group ordnet ihn in der Seitenleiste ein
+// (Schlüssel aus navGroups; unbekannt oder fehlend = „Weitere“).
 app.locals.nav = [];
+app.locals.navGroups = [
+  { key: 'content', label: 'Inhalte' },
+  { key: 'sales', label: 'Buchung und Abrechnung' },
+  { key: 'settings', label: 'Einstellungen' },
+  { key: 'views', label: 'Ansichten' },
+];
 app.locals.isModuleEnabled = registry.isEnabled;
 
 // Keine Seite darf von fremden Seiten in einen Rahmen geladen werden (Schutz vor Clickjacking).
@@ -50,6 +57,8 @@ app.use((req, res, next) => {
 });
 
 app.use('/static', express.static(path.join(__dirname, '..', 'public')));
+// Für den aktiven Menüpunkt
+app.use((req, res, next) => { res.locals.currentPath = req.path; next(); });
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
 app.get('/', (req, res) => res.redirect('/admin/events'));

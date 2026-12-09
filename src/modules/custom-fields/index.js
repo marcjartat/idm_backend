@@ -31,6 +31,6 @@ module.exports = {
       }
     }
     app.use('/admin/fields', modules.gate('custom-fields', routes.admin));
-    app.locals.nav.push({ href: '/admin/fields', label: 'Inhaltsfelder', order: 20, module: 'custom-fields' });
+    app.locals.nav.push({ href: '/admin/fields', label: 'Inhaltsfelder', order: 20, group: 'content', module: 'custom-fields' });
   },
 };

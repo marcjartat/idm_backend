@@ -51,7 +51,7 @@ module.exports = {
     routes.setLists(lists);
     app.locals.formatMoney = service.formatMoney;
     app.use('/admin/price-groups', modules.gate('pricing', routes.admin));
-    app.locals.nav.push({ href: '/admin/price-groups', label: 'Preisgruppen', order: 20, module: 'pricing' });
+    app.locals.nav.push({ href: '/admin/price-groups', label: 'Preisgruppen', order: 20, group: 'content', module: 'pricing' });
   },
   /** Wirksame Preise für spätere Module (z. B. Buchungen): { type: { childPricing } } */
   extensionsFor: (type) => extensionsByTarget.get(type) || null,

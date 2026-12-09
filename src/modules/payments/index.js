@@ -47,7 +47,7 @@ module.exports = {
     app.use(gate(routes.makePublic(bookings)));
     app.use('/admin/payments', gate(routes.bookingActions(bookings)));
     app.use('/admin/payments', gate(routes.admin));
-    app.locals.nav.push({ href: '/admin/payments', label: 'Zahlungen', order: 17, module: 'payments' });
+    app.locals.nav.push({ href: '/admin/payments', label: 'Zahlungen', order: 17, group: 'sales', module: 'payments' });
   },
   /** Für die Anbieter-Module: registerProvider(adapter, moduleName) */
   registerProvider: service.registerProvider,

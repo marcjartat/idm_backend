@@ -45,6 +45,6 @@ module.exports = {
     app.use(gate(routes.makePublic(bookings)));
     app.use('/admin/invoices', gate(routes.bookingActions(bookings)));
     app.use('/admin/invoices', gate(routes.admin));
-    app.locals.nav.push({ href: '/admin/invoices', label: 'Rechnungen', order: 16, module: 'invoices' });
+    app.locals.nav.push({ href: '/admin/invoices', label: 'Rechnungen', order: 16, group: 'sales', module: 'invoices' });
   },
 };

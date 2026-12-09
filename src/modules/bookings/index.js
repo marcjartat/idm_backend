@@ -30,7 +30,7 @@ module.exports = {
     app.use(modules.gate('bookings', routes.pub));
     app.use('/api/occurrences', modules.gate('bookings', routes.api));
     app.use('/admin/bookings', modules.gate('bookings', routes.admin));
-    app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, module: 'bookings' });
+    app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, group: 'sales', module: 'bookings' });
     // Gehaltene Plätze (Online-Zahlung) nach Ablauf freigeben
     require('../../lib/jobs').register('booking-holds', 60 * 1000, service.expireHolds);
   },

@@ -48,6 +48,6 @@ module.exports = {
     });
     app.use(modules.gate('messages', modules.gate('bookings', routes.makePublic(bookings))));
     app.use('/admin/messages', modules.gate('messages', routes.admin));
-    app.locals.nav.push({ href: '/admin/messages', label: 'Nachrichten', order: 15, module: 'messages' });
+    app.locals.nav.push({ href: '/admin/messages', label: 'Nachrichten', order: 15, group: 'sales', module: 'messages' });
   },
 };

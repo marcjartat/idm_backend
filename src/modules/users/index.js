@@ -24,7 +24,7 @@ module.exports = {
     app.use(routes.pub);
     app.use('/admin/profil', routes.profile);
     app.use('/admin/users', routes.admin);
-    app.locals.nav.push({ href: '/admin/users', label: 'Benutzer:innen', order: 69 });
+    app.locals.nav.push({ href: '/admin/users', label: 'Benutzer:innen', order: 69, group: 'settings' });
     jobs.register('user-sessions', 60 * 60 * 1000, service.purge);
   },
   findById: repo.findById,
