@@ -21,7 +21,7 @@
   <% fields.forEach((f) => { %>
   <tr<%= f.is_active ? '' : ' class="inactive"' %>>
     <td><%= f.sort_order %></td>
-    <td><a href="/admin/fields/<%= target.type %>/<%= f.id %>"><b><%= f.label %></b></a><%= f.is_required ? ' *' : '' %>
+    <td><a href="/admin/fields/<%= target.type %>/<%= f.id %>"><b><%= f.label %></b></a><%= f.is_required ? ' *' : '' %><%- include('partials/langchips', { langs: f.langs }) %>
       <% if (!f.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %>
       <% if (f.help_text) { %><br><span class="small muted"><%= f.help_text %></span><% } %></td>
     <td><code><%= f.field_key %></code></td>

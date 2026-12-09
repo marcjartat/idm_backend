@@ -9,6 +9,26 @@ const { HttpError, ValidationError } = require('../../lib/errors');
 
 const MODE_LABELS = { prices: 'Preise', free: 'Kostenlos', on_request: 'Preis auf Anfrage' };
 const UNIT_LABELS = { piece: 'pro Stück', hour: 'pro Stunde', day: 'pro Tag', flat: 'pauschal' };
+const db = require('../../db/pool');
+const i18n = require('../../lib/i18n');
+
+// Bezeichnung der Preisgruppe je Sprache; Beschreibung ist intern und bleibt deutsch
+const tr = require('../../lib/translations').create({
+  table: 'price_group_translations', idColumn: 'price_group_id', fields: { label: { max: 100 } },
+});
+
+/**
+ * Einheiten in einer Sprache. Ziele mit eigenen Einheiten (z. B. Veranstaltungen: „pro Person“) haben
+ * Schlüssel pricing.unit.<ziel>.<einheit>, sonst pricing.unit.<einheit>.
+ */
+function unitLabelsFor(target, lang) {
+  const out = {};
+  for (const u of Object.keys(UNIT_LABELS)) {
+    const key = target.unitLabels && target.unitLabels[u] ? `pricing.unit.${target.type}.${u}` : `pricing.unit.${u}`;
+    out[u] = i18n.isKey(key) ? i18n.t(lang, key) : (target.unitLabels || {})[u] || UNIT_LABELS[u];
+  }
+  return out;
+}
 
 /* ---------- Beträge ---------- */
 
@@ -58,7 +78,9 @@ function readGroupInput(body, existing) {
   if (sort.error) errors.sort_order = sort.error;
   v.sort_order = sort.value;
   v.is_active = existing ? (body.is_active === '1' ? 1 : 0) : 1;
-  return { values: v, errors };
+  const t = tr.read(body);
+  Object.assign(errors, t.errors);
+  return { values: v, errors, trValues: t.values };
 }
 
 const groupToForm = (g) => ({
@@ -72,22 +94,24 @@ async function getGroupOr404(id) {
 }
 
 async function createGroup(body, user) {
-  const { values, errors } = readGroupInput(body, null);
+  const { values, errors, trValues } = readGroupInput(body, null);
   if (!errors.slug && (await repo.groupSlugExists(values.slug))) errors.slug = 'Dieses Kürzel gibt es schon.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (values.sort_order == null) values.sort_order = await repo.nextGroupSortOrder();
   const id = crypto.randomUUID();
   await repo.insertGroup(id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
   return id;
 }
 
 async function updateGroup(id, body, user) {
   const existing = await getGroupOr404(id);
-  const { values, errors } = readGroupInput(body, existing);
+  const { values, errors, trValues } = readGroupInput(body, existing);
   if (!errors.slug && (await repo.groupSlugExists(values.slug, id))) errors.slug = 'Dieses Kürzel gibt es schon.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (values.sort_order == null) values.sort_order = existing.sort_order;
   await repo.updateGroup(id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
 }
 
 async function removeGroup(id, lists) {
@@ -205,11 +229,11 @@ function conditionsText(r) {
 }
 
 /** Ein Ergebnis von calc.effective() für API und Ansicht */
-function priceOut(hit, { tree, unitLabels }) {
+function priceOut(hit, { tree, unitLabels, groupLabels = {} }) {
   const r = hit.row;
   const place = hit.place ? tree.byId.get(hit.place) : null;
   return {
-    group: { key: r.group_slug, label: r.group_label },
+    group: { key: r.group_slug, label: groupLabels[r.price_group_id] || r.group_label },
     location: place ? { id: place.id, name: place.name } : null,
     unit: r.unit,
     unit_label: unitLabels[r.unit],
@@ -228,7 +252,7 @@ function priceOut(hit, { tree, unitLabels }) {
 }
 
 module.exports = {
-  MODE_LABELS, UNIT_LABELS, formatMoney, formatRate, centsToInput, rateToInput, parseAmount, parseRate,
+  tr, unitLabelsFor, MODE_LABELS, UNIT_LABELS, formatMoney, formatRate, centsToInput, rateToInput, parseAmount, parseRate,
   readGroupInput, groupToForm, getGroupOr404, createGroup, updateGroup, removeGroup,
   rowIndexes, rawRow, rowToRaw, readRows, conditionsText, priceOut,
   loadTree: locations.loadTree,

@@ -1,0 +1,29 @@
+<%#
+  Sprach-Reiter für Formulare mit übersetzbaren Feldern. Aufruf in drei Teilen:
+    include('partials/langtabs', { status, start: true })  Reiterleiste, öffnet den Bereich Deutsch
+    include('partials/langtabs', { panel: 'en' })          schließt den vorigen Bereich, öffnet den nächsten
+    include('partials/langtabs', { end: true })            schließt den letzten Bereich
+  status: [{ lang, state: complete | partial | missing }] (optional). Ohne JavaScript stehen alle Bereiche untereinander.
+  Gibt es nur Deutsch, entsteht keine Leiste.
+%>
+<% const others = i18nOthers(); %>
+<% if (locals.start) { %>
+<input type="hidden" name="tr_present" value="1">
+<div class="langtabs-wrap" data-langtabs>
+<% if (others.length) { %>
+<div class="langtabs" role="tablist" aria-label="Sprache">
+  <button type="button" role="tab" aria-selected="true" data-lang="de"><%= langLabel('de') %></button>
+  <% others.forEach((l) => { const st = (locals.status || []).find((s) => s.lang === l); %>
+  <button type="button" role="tab" aria-selected="false" data-lang="<%= l %>"><%= langLabel(l) %><% if (st) { %><span class="st st-<%= st.state %>"><%= { complete: '✓', partial: 'teilweise', missing: 'fehlt' }[st.state] %></span><% } %></button>
+  <% }) %>
+</div>
+<% } %>
+<div class="langpanel" data-panel="de">
+<% } else if (locals.panel) { %>
+</div>
+<div class="langpanel" data-panel="<%= panel %>">
+<% } else if (locals.end) { %>
+</div>
+</div>
+<script src="/static/js/langtabs.js" defer></script>
+<% } %>

@@ -17,6 +17,7 @@
     <label class="check"><input type="checkbox" name="ask_value" value="1"<%= f.ask_value === '1' ? ' checked' : '' %>> Angabe, z. B. Nummer des Scheins</label>
     <div class="grid"><%- include('partials/field', { name: 'value_label', label: 'Bezeichnung der Angabe', value: f.value_label, error: errors.value_label, placeholder: 'z. B. Nummer des Kältescheins' }) %></div>
     <label class="check"><input type="checkbox" name="ask_file" value="1"<%= f.ask_file === '1' ? ' checked' : '' %>> Nachweis als Datei (PDF oder Foto)</label>
+    <%- include('partials/trfields', { fields: [{ name: 'label', label: 'Bezeichnung', wide: true }, { name: 'description', label: 'Erläuterung', type: 'textarea', rows: 2, wide: true }, { name: 'value_label', label: 'Bezeichnung der Angabe' }], tr: trForm, de: f, errors }) %>
     <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> aktiv (deaktivierte sind nicht mehr wählbar und werden nicht mehr abgefragt)</label><% } %>
     <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Speichern' %></button></div>
   </form>

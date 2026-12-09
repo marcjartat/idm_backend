@@ -11,13 +11,24 @@
 <div class="layout">
   <form class="panel" method="post" action="<%= isNew ? '/admin/events' : '/admin/events/' + event.id %>">
     <h2>Grunddaten</h2>
+    <%- include('partials/langtabs', { status: locals.trStatus, start: true }) %>
     <div class="grid">
       <%- include('partials/field', { name: 'title', label: 'Titel', value: f.title, error: errors.title, required: true, wide: true }) %>
       <%- include('partials/field', { name: 'slug', label: 'Adresse (Slug)', value: f.slug, error: errors.slug, wide: true,
-           hint: isNew ? 'Leer lassen: wird aus dem Titel erzeugt.' : 'Ändern bricht bestehende Links.' }) %>
+           hint: isNew ? 'Leer lassen: wird aus dem Titel erzeugt. Gilt für alle Sprachen.' : 'Ändern bricht bestehende Links. Gilt für alle Sprachen.' }) %>
       <%- include('partials/field', { name: 'summary', label: 'Kurzbeschreibung', type: 'richtext', rows: 2, value: f.summary, error: errors.summary, wide: true, hint: 'Für Listen und Vorschauen.' }) %>
       <%- include('partials/field', { name: 'description', label: 'Beschreibung', type: 'richtext', value: f.description, error: errors.description, wide: true }) %>
     </div>
+    <% i18nOthers().forEach((l) => { const v = (locals.trForm || {})[l] || {}; %>
+    <%- include('partials/langtabs', { panel: l }) %>
+    <p class="muted small">Übersetzung: <%= langLabel(l) %>. Leere Felder: Es erscheint der deutsche Text.</p>
+    <div class="grid">
+      <%- include('partials/field', { name: `tr_${l}_title`, label: `Titel (${langLabel(l)})`, value: v.title, error: errors[`tr_${l}_title`], wide: true, placeholder: f.title || '' }) %>
+      <%- include('partials/field', { name: `tr_${l}_summary`, label: `Kurzbeschreibung (${langLabel(l)})`, type: 'richtext', rows: 2, value: v.summary, error: errors[`tr_${l}_summary`], wide: true }) %>
+      <%- include('partials/field', { name: `tr_${l}_description`, label: `Beschreibung (${langLabel(l)})`, type: 'richtext', value: v.description, error: errors[`tr_${l}_description`], wide: true }) %>
+    </div>
+    <% }) %>
+    <%- include('partials/langtabs', { end: true }) %>
 
     <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>
 

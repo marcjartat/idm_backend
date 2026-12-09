@@ -14,7 +14,7 @@
   <tbody>
   <% groups.forEach((g) => { %>
   <tr<%= g.is_active ? '' : ' class="inactive"' %>>
-    <td><a href="/admin/price-groups/<%= g.id %>"><b><%= g.label %></b></a><% if (!g.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td><a href="/admin/price-groups/<%= g.id %>"><b><%= g.label %></b></a><%- include('partials/langchips', { langs: g.langs }) %><% if (!g.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
     <td class="small"><code><%= g.slug %></code></td>
     <td class="small"><%= g.description || '' %></td>
     <td class="small"><%= g.usage_count %></td>

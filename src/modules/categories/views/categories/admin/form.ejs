@@ -19,6 +19,7 @@
       <%- include('partials/color', { label: 'Farbe (Badge)', form: f, error: errors.badge, sample: f.label || 'Kategorie',
            hint: 'Ohne eigene Farbe erscheint die Kategorie neutral.' }) %>
     </div>
+    <%- include('partials/trfields', { fields: [{ name: 'label', label: 'Bezeichnung' }], tr: trForm, de: f, errors }) %>
     <% if (!isNew) { %>
     <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: wählbar und in Ausgabe und API sichtbar</label>
     <% } %>

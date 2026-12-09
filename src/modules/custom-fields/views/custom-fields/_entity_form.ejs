@@ -19,6 +19,16 @@
         required: !!d.is_required, hint: d.help_text, options: d.options || [], rows: 3,
         placeholder: d.type === 'number' ? 'z. B. 12 oder 7,5' : '',
         error: errors[x.name] }) %>
+  <% if (x.translations && x.translations.length) { const done = x.translations.filter((t) => t.value !== '').length;
+       const open = x.translations.some((t) => errors[t.name]); %>
+  <details class="tr-details wide"<%= open ? ' open' : '' %>>
+    <summary>Übersetzungen: <%= d.label %> <span class="muted small">(<%= done %> von <%= x.translations.length %>)</span></summary>
+    <p class="muted small">Leere Felder: Es erscheint der deutsche Text.</p>
+    <% x.translations.forEach((t) => { %>
+    <%- include('partials/field', { name: t.name, label: d.label + ' (' + langLabel(t.lang) + ')', type: d.type === 'richtext' ? 'richtext' : 'text', rows: 3, value: t.value, wide: true, error: errors[t.name] }) %>
+    <% }) %>
+  </details>
+  <% } %>
   <% }) %>
 </div>
 <% } %>

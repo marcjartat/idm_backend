@@ -8,6 +8,13 @@ const { text, int, toKey, lengthErrors, KEY_RE } = require('../../lib/input');
 const { richText, toPlainText } = require('../../lib/richtext');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const color = require('../../lib/color');
+const countries = require('../../lib/countries');
+const i18n = require('../../lib/i18n');
+
+const tr = require('../../lib/translations').create({
+  table: 'location_translations', idColumn: 'location_id',
+  fields: { name: { max: 255 }, directions: { richtext: true } },
+});
 
 /* ---------- Verweise anderer Module (z. B. Termine) ---------- */
 
@@ -29,7 +36,7 @@ async function usage(id) {
 
 /* ---------- Baum und Vererbung ---------- */
 
-const ADDRESS = ['street', 'postal_code', 'city', 'country'];
+const ADDRESS = ['street', 'postal_code', 'city', 'country_code'];
 const hasAddress = (n) => ADDRESS.some((f) => n[f] != null);
 
 /** Wirksamer Wert: eigener, vom nächsthöheren Ort geerbter oder Vorgabe der Instanz. */
@@ -52,9 +59,22 @@ function effectiveOf(n, ancestors) {
   return { address, timezone, directions, badge };
 }
 
-/** Lädt alle Orte als Baum: { byId, roots, flat } mit path, depth, ancestors und effective je Ort. */
-async function loadTree() {
-  const rows = await repo.listAll();
+/**
+ * Lädt alle Orte als Baum: { byId, roots, flat } mit path, depth, ancestors und effective je Ort.
+ * lang (außer Deutsch): Name und Anfahrt übersetzt, sofern vorhanden; je Ort steht in fallback,
+ * was auf Deutsch bleibt. Für die Verwaltung immer ohne lang.
+ */
+async function loadTree(lang = i18n.MAIN) {
+  lang = i18n.pick(lang);
+  let rows = await repo.listAll();
+  if (lang !== i18n.MAIN) {
+    const t = await tr.forLang(rows.map((r) => r.id), lang);
+    rows = rows.map((r) => {
+      const a = tr.apply(r, t[r.id]);
+      return { ...r, ...a.values, fallback: a.fallback };
+    });
+  }
+  rows = rows.map((r) => ({ ...r, lang }));
   const byId = new Map(rows.map((r) => [r.id, { ...r, children: [] }]));
   const roots = [];
   for (const n of byId.values()) {
@@ -139,6 +159,8 @@ async function readInput(body, { node = null, tree }) {
 
   const online = type ? !!type.is_online : false;
   for (const f of ADDRESS) v[f] = online ? null : text(body[f]);
+  if (v.country_code) v.country_code = v.country_code.toUpperCase();
+  if (v.country_code && !countries.isCountry(v.country_code)) errors.country_code = 'Bitte ein Land aus der Liste wählen.';
   v.online_url = online ? text(body.online_url) : null;
   if (v.online_url && !isHttpUrl(v.online_url)) errors.online_url = 'Bitte eine vollständige Adresse mit https:// angeben.';
 
@@ -157,7 +179,7 @@ async function readInput(body, { node = null, tree }) {
   v.badge_fg = b.values.fg;
   Object.assign(errors, b.errors);
 
-  Object.assign(errors, lengthErrors(v, { name: 255, street: 255, postal_code: 20, city: 120, country: 100, online_url: 500 }));
+  Object.assign(errors, lengthErrors(v, { name: 255, street: 255, postal_code: 20, city: 120, online_url: 500 }));
 
   // Aktiv/inaktiv nur beim Bearbeiten; neue Orte sind aktiv
   v.is_active = node ? (body.is_active === '1' ? 1 : 0) : 1;
@@ -166,14 +188,16 @@ async function readInput(body, { node = null, tree }) {
   if (v.is_active && parent && !parent.is_active && !errors.parent_id)
     errors.is_active = 'Der übergeordnete Ort ist deaktiviert.';
 
-  return { values: v, errors };
+  const t = tr.read(body);
+  Object.assign(errors, t.errors);
+  return { values: v, errors, trValues: t.values };
 }
 
 function toForm(n) {
   const s = (x) => (x == null ? '' : String(x));
   return {
     name: n.name, type_id: n.type_id, parent_id: s(n.parent_id),
-    street: s(n.street), postal_code: s(n.postal_code), city: s(n.city), country: s(n.country),
+    street: s(n.street), postal_code: s(n.postal_code), city: s(n.city), country_code: s(n.country_code),
     timezone: s(n.timezone), directions: s(n.directions), capacity: s(n.capacity),
     online_url: s(n.online_url), is_active: n.is_active ? '1' : '',
     ...color.badgeToForm(n.badge_bg, n.badge_fg),
@@ -183,16 +207,17 @@ function toForm(n) {
 async function readAll(body, ctx) {
   const core = await readInput(body, ctx);
   const ext = await extensions.read(body, { entity: ctx.node || null });
-  return { values: core.values, extValues: ext.values, errors: { ...core.errors, ...ext.errors } };
+  return { values: core.values, trValues: core.trValues, extValues: ext.values, errors: { ...core.errors, ...ext.errors } };
 }
 
 async function create(body, user) {
   const tree = await loadTree();
-  const { values, extValues, errors } = await readAll(body, { tree });
+  const { values, trValues, extValues, errors } = await readAll(body, { tree });
   if (Object.keys(errors).length) throw new ValidationError(errors);
   const id = crypto.randomUUID();
   await withTransaction(async (conn) => {
     await repo.insert(conn, id, values, user.id);
+    await tr.save(conn, id, trValues, user.id);
     await extensions.save(conn, id, extValues);
   });
   return id;
@@ -200,10 +225,11 @@ async function create(body, user) {
 
 async function update(id, body, user) {
   const { node, tree } = await getOr404(id);
-  const { values, extValues, errors } = await readAll(body, { node, tree });
+  const { values, trValues, extValues, errors } = await readAll(body, { node, tree });
   if (Object.keys(errors).length) throw new ValidationError(errors);
   await withTransaction(async (conn) => {
     await repo.update(conn, id, values, user.id);
+    await tr.save(conn, id, trValues, user.id);
     await extensions.save(conn, id, extValues);
   });
 }
@@ -280,17 +306,26 @@ async function deleteType(id) {
 const pathText = (n) => n.path.join(' · ');
 
 /** Ort für die API. online_url bleibt intern (geht später nur an Angemeldete). */
+/** Anschrift für die API: Land als ISO-Code und als Name in der Sprache des Baums */
+function addressApi(a, lang) {
+  if (!a) return null;
+  const { country_code: code, ...rest } = a;
+  return { ...rest, country_code: code || null, country: code ? countries.nameOf(code, lang) : null };
+}
+
 function toApi(n, ext = {}) {
   const e = n.effective;
   return {
     id: n.id,
+    lang: n.lang || i18n.MAIN,
+    fallback: n.fallback || [],
     type: { key: n.type_key, label: n.type_label },
     name: n.name,
     parent_id: n.parent_id,
     path: n.path,
     path_text: pathText(n),
     is_online: !!n.is_online,
-    address: e.address.value,
+    address: addressApi(e.address.value, n.lang),
     address_from: e.address.from,
     timezone: e.timezone.value,
     directions: e.directions.value, // HTML (bereinigt)
@@ -303,7 +338,7 @@ function toApi(n, ext = {}) {
 }
 
 module.exports = {
-  extensions, registerReference, loadTree, getOr404, descendantIds, readInput, toForm,
+  tr, addressApi, extensions, registerReference, loadTree, getOr404, descendantIds, readInput, toForm,
   create, update, remove, usage, pathText, toApi,
   readTypeInput, typeToForm, getTypeOr404, createType, updateType, deleteType,
 };

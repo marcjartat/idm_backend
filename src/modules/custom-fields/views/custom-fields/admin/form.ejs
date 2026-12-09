@@ -29,6 +29,13 @@
       <%- include('partials/field', { name: 'help_text', label: 'Hilfetext', value: f.help_text, error: errors.help_text, wide: true, hint: 'Erscheint unter dem Feld im Formular.' }) %>
       <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst.' }) %>
     </div>
+    <% const deOpts = String(f.options || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+       const trFields = [{ name: 'label', label: 'Bezeichnung', wide: true }, { name: 'help_text', label: 'Hilfetext', wide: true }];
+       if (!isNew && field.type === 'select') trFields.push({ name: 'options', label: 'Auswahlwerte', type: 'textarea', rows: Math.max(deOpts.length, 2), wide: true,
+         hint: 'Eine Zeile je deutschem Wert, in derselben Reihenfolge: ' + deOpts.join(' · ') + '. Leere Zeile = deutscher Wert.',
+         format: (o) => deOpts.map((x) => o[x] || '').join('\n') }); %>
+    <%- include('partials/trfields', { fields: trFields, tr: trForm, de: f, errors }) %>
+    <% if (isNew) { %><p class="muted small">Übersetzungen der Auswahlwerte lassen sich nach dem Anlegen eintragen.</p><% } %>
 
     <h2>Verhalten</h2>
     <label class="check"><input type="checkbox" name="is_public" value="1"<%= f.is_public === '1' ? ' checked' : '' %>> Öffentlich: auf der Detailseite und in der API ausgeben</label>

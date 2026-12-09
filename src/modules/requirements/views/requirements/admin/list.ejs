@@ -16,7 +16,7 @@
   <tbody>
   <% requirements.forEach((r) => { %>
   <tr<%= r.is_active ? '' : ' class="inactive"' %>>
-    <td><a href="/admin/requirements/<%= r.id %>"><b><%= r.label %></b></a><% if (!r.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %>
+    <td><a href="/admin/requirements/<%= r.id %>"><b><%= r.label %></b></a><%- include('partials/langchips', { langs: r.langs }) %><% if (!r.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %>
       <% if (r.description) { %><div class="small muted"><%= r.description %></div><% } %></td>
     <td class="small"><%= asksText(r) %></td>
     <td class="small"><%= r.usage_count %></td>

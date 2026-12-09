@@ -64,7 +64,7 @@ function makeExtensions(target, isEnabled) {
    * summarize: false liefert auch öffentlich jeden einzelnen Preis (z. B. Auswahl beim Buchen).
    * → { [id]: { mode, display, inherited, currency, prices: [...], from, from_text } }
    */
-  async function childPricing(ids, { publicOnly, summarize = publicOnly }) {
+  async function childPricing(ids, { publicOnly, summarize = publicOnly, lang = 'de' }) {
     if (!child || !ids.length) return {};
     const ctxs = await target.children.contexts(ids);
     const present = ids.filter((id) => ctxs[id]);
@@ -73,7 +73,11 @@ function makeExtensions(target, isEnabled) {
     const parentIds = unique(present.map((id) => ctxs[id].parentId));
     const parentSettings = await repo.settingsFor(parent, parentIds);
     const parentRows = await repo.rowsFor(parent, parentIds);
-    const tree = await service.loadTree();
+    const tree = await service.loadTree(lang);
+    // Bezeichnungen in der Sprache der Anfrage (Gruppen, Einheiten, Orte)
+    const groupIds = unique([...ownRows, ...parentRows].map((r) => r.price_group_id));
+    const groupLabels = Object.fromEntries(Object.entries(await service.tr.forLang(groupIds, lang)).filter(([, t]) => t.label).map(([id, t]) => [id, t.label]));
+    const units = service.unitLabelsFor(target, lang);
     const out = {};
     for (const id of present) {
       const ctx = ctxs[id];
@@ -81,7 +85,7 @@ function makeExtensions(target, isEnabled) {
       const st = (own ? ownSettings[id] : parentSettings[ctx.parentId]) || { mode: null, display: 'all' };
       const rows = own ? ownRows.filter((r) => r.entity_id === id) : parentRows.filter((r) => r.entity_id === ctx.parentId);
       let prices = st.mode === 'prices'
-        ? calc.effective(rows, ctx, { publicOnly, tree }).map((h) => service.priceOut(h, { tree, unitLabels }))
+        ? calc.effective(rows, ctx, { publicOnly, tree }).map((h) => service.priceOut(h, { tree, unitLabels: units, groupLabels }))
         : [];
       if (summarize && st.display === 'from') prices = summarizeFrom(prices);
       const from = prices.length ? Math.min(...prices.map((p) => p.total)) : null;
@@ -134,10 +138,10 @@ function makeExtensions(target, isEnabled) {
     },
 
     /** { mode, from, from_text }: from = günstigster Preis der kommenden Termine (null ohne Preis) */
-    async output(ids, { publicOnly } = {}) {
+    async output(ids, { publicOnly, lang } = {}) {
       const settings = await repo.settingsFor(parent, ids);
       const kids = child ? await target.children.upcoming(ids) : [];
-      const priced = await childPricing(kids.map((k) => k.id), { publicOnly });
+      const priced = await childPricing(kids.map((k) => k.id), { publicOnly, lang });
       const out = {};
       for (const id of ids) {
         const totals = kids.filter((k) => k.parentId === id && priced[k.id] && priced[k.id].from != null).map((k) => priced[k.id].from);
@@ -218,8 +222,8 @@ function makeExtensions(target, isEnabled) {
       await repo.copy(conn, child, fromId, toId);
     },
 
-    async output(ids, { publicOnly } = {}) {
-      return childPricing(ids, { publicOnly });
+    async output(ids, { publicOnly, lang } = {}) {
+      return childPricing(ids, { publicOnly, lang });
     },
   };
 

@@ -3,6 +3,12 @@ const repo = require('./categories.repository');
 const color = require('../../lib/color');
 const { text, int, slugify, lengthErrors, SLUG_RE } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
+const db = require('../../db/pool');
+const i18n = require('../../lib/i18n');
+
+const tr = require('../../lib/translations').create({
+  table: 'category_translations', idColumn: 'category_id', fields: { label: { max: 100 } },
+});
 
 /* ---------- Kategorien ---------- */
 
@@ -25,7 +31,9 @@ function readInput(body, existing) {
   if (sort.error) errors.sort_order = sort.error;
   v.sort_order = sort.value;
   v.is_active = existing ? (body.is_active === '1' ? 1 : 0) : 1;
-  return { values: v, errors };
+  const t = tr.read(body);
+  Object.assign(errors, t.errors);
+  return { values: v, errors, trValues: t.values };
 }
 
 function toForm(c) {
@@ -42,22 +50,24 @@ async function getOr404(target, id) {
 }
 
 async function create(target, body, user) {
-  const { values, errors } = readInput(body, null);
+  const { values, errors, trValues } = readInput(body, null);
   if (!errors.slug && (await repo.slugExists(target, values.slug))) errors.slug = 'Dieses Kürzel gibt es schon.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (values.sort_order == null) values.sort_order = await repo.nextSortOrder(target);
   const id = crypto.randomUUID();
   await repo.insert(target, id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
   return id;
 }
 
 async function update(target, id, body, user) {
   const existing = await getOr404(target, id);
-  const { values, errors } = readInput(body, existing);
+  const { values, errors, trValues } = readInput(body, existing);
   if (!errors.slug && (await repo.slugExists(target, values.slug, id))) errors.slug = 'Dieses Kürzel gibt es schon.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (values.sort_order == null) values.sort_order = existing.sort_order;
   await repo.update(target, id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
 }
 
 /** Löschen nur, solange die Kategorie nirgends zugeordnet ist. Sonst deaktivieren. */
@@ -71,7 +81,14 @@ async function remove(target, id) {
 /* ---------- Erweiterung der Zielentität ---------- */
 
 const asList = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]).map(String);
-const forOutput = (c) => ({ key: c.slug, label: c.label, badge: color.badgeApi(color.badge(c.badge_bg, c.badge_fg)) });
+/** Kategorie für Ausgabe und API; trRow: Übersetzung in der gewünschten Sprache (oder leer) */
+const forOutput = (c, trRow) => ({ key: c.slug, label: tr.apply(c, trRow).values.label, badge: color.badgeApi(color.badge(c.badge_bg, c.badge_fg)) });
+
+/** Kategorien in einer Sprache für Ausgabe und API */
+async function localized(list, lang) {
+  const t = await tr.forLang([...new Set(list.map((c) => c.id))], i18n.pick(lang));
+  return list.map((c) => ({ c, out: forOutput(c, t[c.id]) }));
+}
 
 /**
  * Erweiterung für eine Zielentität (z. B. Veranstaltungen), Vertrag siehe src/lib/extensions.js.
@@ -110,9 +127,9 @@ function makeExtension(target, isEnabled) {
     },
 
     /** Nur aktive Kategorien; jeder Eintrag bekommt eine Liste, auch wenn sie leer ist. */
-    async output(entityIds) {
+    async output(entityIds, opts = {}) {
       const out = Object.fromEntries(entityIds.map((id) => [id, []]));
-      for (const r of await repo.activeFor(target, entityIds)) out[r.entity_id].push(forOutput(r));
+      for (const { c, out: o } of await localized(await repo.activeFor(target, entityIds), opts.lang)) out[c.entity_id].push(o);
       return out;
     },
 
@@ -131,4 +148,4 @@ function makeExtension(target, isEnabled) {
   };
 }
 
-module.exports = { readInput, toForm, getOr404, create, update, remove, makeExtension };
+module.exports = { tr, localized, readInput, toForm, getOr404, create, update, remove, makeExtension };

@@ -58,10 +58,14 @@ const uploadImage = (req, res, next) =>
 /** Zeigt die Bearbeiten-Seite, optional mit Fehlern und den eingegebenen Werten. */
 async function renderEdit(req, res, { errors = {}, form = null, status = 200 } = {}) {
   const event = await service.getOr404(req.params.id);
+  const stored = (await service.tr.allFor([event.id]))[event.id];
   res.status(status).render('events/admin/form', {
     title: event.title,
     event,
     form: form || service.toForm(event),
+    // Sprach-Reiter: Werte je Sprache und Stand (vollständig, teilweise, fehlt)
+    trForm: service.tr.form(stored, form ? req.body : null),
+    trStatus: service.tr.status(event, stored),
     errors,
     images: await service.listImages(event.id),
     sections: await service.extensions.formSections(event, form),
@@ -76,6 +80,7 @@ async function renderEdit(req, res, { errors = {}, form = null, status = 200 } =
 async function renderNew(res, { errors = {}, form = null, status = 200 } = {}) {
   res.status(status).render('events/admin/form', {
     title: 'Neue Veranstaltung', event: null, form: form || {}, errors, images: [], notice: null,
+    trForm: service.tr.form(null, form), trStatus: null,
     sections: await service.extensions.formSections(null, form),
   });
 }
@@ -100,9 +105,10 @@ admin.get('/', asyncHandler(async (req, res) => {
   const events = await repo.list({ status });
   const covers = await service.coversFor(events.map((e) => e.id));
   const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: false });
+  const trs = await service.tr.allFor(events.map((e) => e.id));
   res.render('events/admin/list', {
     title: 'Veranstaltungen',
-    events: events.map((e) => ({ ...e, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]) })),
+    events: events.map((e) => ({ ...e, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]), langs: service.tr.status(e, trs[e.id]) })),
     counts: await repo.countByStatus(),
     status,
     notice: NOTICES[req.query.notice] || null,
@@ -117,7 +123,7 @@ admin.post('/', asyncHandler(async (req, res) => {
     res.redirect(`/admin/events/${id}?notice=created`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    await renderNew(res, { errors: err.errors, form: echo(req.body), status: 422 });
+    await renderNew(res, { errors: err.errors, form: { ...req.body, ...echo(req.body) }, status: 422 });
   }
 }));
 
@@ -186,15 +192,18 @@ pub.get('/:slug', asyncHandler(async (req, res, next) => {
 
 const api = express.Router();
 
+// Sprache: ?lang=en (nur aktive Sprachen); fehlende Übersetzungen kommen auf Deutsch und stehen in fallback
 api.get('/', asyncHandler(async (req, res) => {
   const events = await filtered(await repo.listPublished(), req.query);
-  const ext = await service.extensions.output(events.map((e) => e.id), { publicOnly: true });
-  const next = nextByEvent(await upcomingPublic(events.map((e) => e.id)));
+  const ids = events.map((e) => e.id);
+  const ext = await service.extensions.output(ids, { publicOnly: true, lang: req.lang });
+  const trs = await service.tr.forLang(ids, req.lang);
+  const next = nextByEvent(await upcomingPublic(ids));
   const out = [];
   for (const e of events) {
     const n = next[e.id];
     out.push({
-      ...service.toApi(e, await service.listImages(e.id), ext[e.id]),
+      ...service.toApi(e, await service.listImages(e.id), ext[e.id], { lang: req.lang, trRow: trs[e.id] }),
       next_occurrence: n
         ? { id: n.id, starts_at: n.starts_at, first_date: n.first_date, last_date: n.last_date, date_text: formatDateRange(n.first_date, n.last_date) }
         : null,
@@ -206,10 +215,11 @@ api.get('/', asyncHandler(async (req, res) => {
 api.get('/:slug', asyncHandler(async (req, res) => {
   const event = await repo.findPublishedBySlug(req.params.slug);
   if (!event) return res.status(404).json({ error: 'not_found' });
-  const ext = (await service.extensions.output([event.id], { publicOnly: true }))[event.id];
+  const ext = (await service.extensions.output([event.id], { publicOnly: true, lang: req.lang }))[event.id];
   const list = await occRepo.list({ eventIds: [event.id], when: 'upcoming', publicOnly: true });
-  const occurrences = await occRoutes.apiList(list, await locations.loadTree());
-  res.json({ data: { ...service.toApi(event, await service.listImages(event.id), ext), occurrences } });
+  const occurrences = await occRoutes.apiList(list, await locations.loadTree(req.lang), req.lang);
+  const trRow = (await service.tr.forLang([event.id], req.lang))[event.id];
+  res.json({ data: { ...service.toApi(event, await service.listImages(event.id), ext, { lang: req.lang, trRow }), occurrences } });
 }));
 
 module.exports = { admin, pub, api };

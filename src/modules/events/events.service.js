@@ -10,7 +10,15 @@ const { MIN_PER_DAY } = require('../../lib/format');
 const { parseTime } = require('../../lib/time');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
+const i18n = require('../../lib/i18n');
+
 const STATUSES = ['draft', 'published', 'archived'];
+
+// Übersetzungen von Titel, Kurzbeschreibung und Beschreibung (Deutsch steht in events)
+const tr = require('../../lib/translations').create({
+  table: 'event_translations', idColumn: 'event_id',
+  fields: { title: { max: 255 }, summary: { richtext: true }, description: { richtext: true, maxBytes: 16 * 1024 * 1024 } },
+});
 const ROLES = ['cover', 'gallery'];
 
 /* ---------- Veranstaltung ---------- */
@@ -101,11 +109,12 @@ async function getOr404(id) {
 async function readAll(body, event) {
   const core = readEventInput(body);
   const ext = await extensions.read(body, { event, entity: event });
-  return { values: core.values, extValues: ext.values, errors: { ...core.errors, ...ext.errors } };
+  const t = tr.read(body);
+  return { values: core.values, extValues: ext.values, trValues: t.values, errors: { ...core.errors, ...ext.errors, ...t.errors } };
 }
 
 async function create(body, user) {
-  const { values, extValues, errors } = await readAll(body, null);
+  const { values, extValues, trValues, errors } = await readAll(body, null);
   if (values.slug && !errors.slug && (await repo.slugExists(values.slug)))
     errors.slug = 'Diese Adresse ist schon vergeben.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
@@ -114,13 +123,14 @@ async function create(body, user) {
   await withTransaction(async (conn) => {
     await repo.insert(id, values, user.id, conn);
     await extensions.save(conn, id, extValues);
+    await tr.save(conn, id, trValues, user.id);
   });
   return id;
 }
 
 async function update(id, body, user) {
   const event = await getOr404(id);
-  const { values, extValues, errors } = await readAll(body, event);
+  const { values, extValues, trValues, errors } = await readAll(body, event);
   if (values.slug && values.slug !== event.slug && !errors.slug && (await repo.slugExists(values.slug, id)))
     errors.slug = 'Diese Adresse ist schon vergeben.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
@@ -128,6 +138,7 @@ async function update(id, body, user) {
   await withTransaction(async (conn) => {
     await repo.update(id, values, user.id, conn);
     await extensions.save(conn, id, extValues);
+    await tr.save(conn, id, trValues, user.id);
     await repo.touch(id, user.id, conn); // auch wenn sich nur Erweiterungsfelder geändert haben
   });
 }
@@ -276,15 +287,21 @@ async function updateFileMeta(eventId, fileId, body, user) {
 
 /* ---------- Ausgabe ---------- */
 
-/** ext: Ausgabe der Erweiterungen für diese Veranstaltung, z. B. { fields: [...] } */
-function toApi(e, imgs, ext = {}) {
+/**
+ * ext: Ausgabe der Erweiterungen für diese Veranstaltung, z. B. { fields: [...] }
+ * lang/trRow: Sprache der Anfrage und Übersetzung dazu (fehlende Felder auf Deutsch, in fallback genannt)
+ */
+function toApi(e, imgs, ext = {}, { lang = i18n.MAIN, trRow = null } = {}) {
+  const { values: v, fallback } = tr.apply(e, trRow);
   return {
     id: e.id,
     slug: e.slug,
-    title: e.title,
-    summary: e.summary, // HTML (bereinigt)
-    summary_text: toPlainText(e.summary),
-    description: e.description, // HTML (bereinigt)
+    lang,
+    fallback: lang === i18n.MAIN ? [] : fallback, // Felder, die mangels Übersetzung auf Deutsch kommen
+    title: v.title,
+    summary: v.summary, // HTML (bereinigt)
+    summary_text: toPlainText(v.summary),
+    description: v.description, // HTML (bereinigt)
     status: e.status,
     defaults: {
       days: e.default_days,
@@ -314,6 +331,7 @@ function toApi(e, imgs, ext = {}) {
 module.exports = {
   STATUSES,
   extensions,
+  tr,
   readEventInput,
   toForm,
   getOr404,

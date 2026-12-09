@@ -7,6 +7,26 @@ const { text, int, slugify, lengthErrors, SLUG_RE } = require('../../lib/input')
 const { richText } = require('../../lib/richtext');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const events = require('../../lib/events');
+const i18n = require('../../lib/i18n');
+const db = require('../../db/pool');
+const translations = require('../../lib/translations');
+
+const tr = translations.create({
+  table: 'requirement_translations', idColumn: 'requirement_id',
+  fields: { label: { max: 200 }, description: { max: 1000 }, value_label: { max: 100 } },
+});
+// Hinweistext je Veranstaltung („Weitere Hinweise“)
+const trNote = translations.create({
+  table: 'event_requirement_note_translations', idColumn: 'event_id', fields: { note: { richtext: true, maxBytes: 65535 } },
+});
+const NOTE_SEP = '__'; // Formularfeld der Übersetzung: rq_note__<sprache>
+
+/** Bezeichnung, Erläuterung und Bezeichnung der Angabe in einer Sprache (Deutsch, wo nichts übersetzt ist) */
+function localize(item, t) {
+  if (!t) return item;
+  const a = tr.apply({ label: item.label, description: item.description, value_label: item.value_label }, t);
+  return { ...item, ...a.values };
+}
 
 const TIMINGS = { booking: 'beim Buchen verpflichtend', later: 'kann nachgereicht werden' };
 const PROOF_STATUSES = { open: 'offen', submitted: 'eingereicht', approved: 'geprüft', rejected: 'abgelehnt' };
@@ -32,7 +52,9 @@ async function readInput(body, existing) {
   v.sort_order = so.value != null ? so.value : existing ? existing.sort_order : await repo.nextSortOrder();
   v.is_active = existing ? (body.is_active === '1' ? 1 : 0) : 1;
   Object.assign(errors, lengthErrors(v, { label: 200, slug: 100, description: 1000, value_label: 100 }));
-  return { values: v, errors };
+  const t = tr.read(body);
+  Object.assign(errors, t.errors);
+  return { values: v, errors, trValues: t.values };
 }
 
 const toForm = (r) => ({
@@ -47,18 +69,20 @@ async function getOr404(id) {
 }
 
 async function create(body, user) {
-  const { values, errors } = await readInput(body, null);
+  const { values, errors, trValues } = await readInput(body, null);
   if (Object.keys(errors).length) throw new ValidationError(errors);
   const id = crypto.randomUUID();
   await repo.insert(id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
   return id;
 }
 
 async function update(id, body, user) {
   const existing = await getOr404(id);
-  const { values, errors } = await readInput(body, existing);
+  const { values, errors, trValues } = await readInput(body, existing);
   if (Object.keys(errors).length) throw new ValidationError(errors);
   await repo.update(id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
 }
 
 async function remove(id) {
@@ -92,7 +116,12 @@ async function eventForm(entity, body) {
       days: body ? body[`rq_${r.id}_days`] || '' : c && c.due_days_before != null ? String(c.due_days_before) : '',
     };
   });
-  return { rows, note: body ? richText(body.rq_note) || '' : note, timings: TIMINGS };
+  const stored = entity && entity.id ? await trNote.of(entity.id) : {};
+  const noteTr = i18n.others().map((lang) => {
+    const name = 'rq_note' + NOTE_SEP + lang;
+    return { lang, name, value: body ? richText(body[name]) || '' : (stored[lang] && stored[lang].note) || '' };
+  });
+  return { rows, note: body ? richText(body.rq_note) || '' : note, noteTr, timings: TIMINGS };
 }
 
 async function readEvent(body) {
@@ -109,17 +138,32 @@ async function readEvent(body) {
   }
   const note = richText(body.rq_note);
   if (note && Buffer.byteLength(note) > 65535) errors.rq_note = 'Der Text ist zu lang.';
-  return { values: { items, note }, errors };
+  // Übersetzungen nur mit deutschem Text; Formular ohne diese Felder lässt sie unverändert
+  let noteTr = null;
+  if (i18n.others().some((l) => Object.prototype.hasOwnProperty.call(body, 'rq_note' + NOTE_SEP + l))) {
+    noteTr = {};
+    for (const l of i18n.others()) {
+      const v = note ? richText(body['rq_note' + NOTE_SEP + l]) : null;
+      if (v && Buffer.byteLength(v) > 65535) errors['rq_note' + NOTE_SEP + l] = 'Der Text ist zu lang.';
+      noteTr[l] = { note: v };
+    }
+  }
+  return { values: { items, note, noteTr }, errors };
 }
 
 /** Öffentliche Ausgabe je Veranstaltung: { items, note } oder nichts, wenn leer */
-async function eventOutput(ids) {
+async function eventOutput(ids, { lang = i18n.MAIN } = {}) {
+  lang = i18n.pick(lang);
   const all = await repo.forEvents(ids, { activeOnly: true });
   const notes = await repo.notesFor(ids);
+  const reqIds = [...new Set(Object.values(all).flat().map((r) => r.requirement_id))];
+  const t = await tr.forLang(reqIds, lang);
+  const tn = await trNote.forLang(ids, lang);
+  for (const id of ids) if (notes[id] && tn[id] && tn[id].note) notes[id] = tn[id].note;
   const out = {};
   for (const id of ids) {
-    const items = (all[id] || []).map((r) => ({
-      key: r.slug, label: r.label, description: r.description, timing: r.timing, timing_text: TIMINGS[r.timing],
+    const items = (all[id] || []).map((x) => localize(x, t[x.requirement_id])).map((r) => ({
+      key: r.slug, label: r.label, description: r.description, timing: r.timing, timing_text: i18n.t(lang, `requirements.timing.${r.timing}`),
       due_days_before: r.due_days_before, asks: { confirm: r.ask_confirm, value: r.ask_value, value_label: r.value_label, file: r.ask_file },
     }));
     if (items.length || notes[id]) out[id] = { items, note: notes[id] || null };
@@ -136,7 +180,10 @@ async function bookingFormData(occurrence) {
     due_date: dueDate(r, occurrence.first_date),
     ask_confirm: r.ask_confirm, ask_value: r.ask_value, value_label: r.value_label || 'Angabe', ask_file: r.ask_file,
   }));
-  return items.length ? { items } : null;
+  if (!items.length) return null;
+  const t = await tr.allFor(items.map((it) => it.requirement_id));
+  for (const it of items) it.translations = t[it.requirement_id] || {};
+  return { items };
 }
 
 /** Eingaben eines Nachweises (Formularfelder mit Präfix) lesen. → { confirmed, value, upload, error } */
@@ -199,10 +246,10 @@ async function byParticipant(booking, participants) {
 /* ---------- API ---------- */
 
 /** GET …/bookings/options: was je Person abgefragt wird */
-function apiOptions(data) {
-  return data.items.map((it) => ({
+function apiOptions(data, lang = i18n.MAIN) {
+  return data.items.map((x) => localize(x, (x.translations || {})[lang])).map((it) => ({
     key: it.key, label: it.label, description: it.description || null,
-    timing: it.timing, timing_text: TIMINGS[it.timing], due_date: it.due_date,
+    timing: it.timing, timing_text: i18n.t(lang, `requirements.timing.${it.timing}`), due_date: it.due_date,
     asks: { confirm: !!it.ask_confirm, value: !!it.ask_value, value_label: it.ask_value ? it.value_label : null, file: !!it.ask_file },
   }));
 }
@@ -234,19 +281,27 @@ function fromJson(json, body, filesIn, data) {
 }
 
 /** Ein Nachweis als JSON (ohne interne Angaben wie Prüfer:in) */
-const proofApi = (x) => ({
+const proofApi = (y, lang = i18n.MAIN, t = null) => { const x = localize(y, t); return {
   id: x.id, participant_id: x.participant_id, label: x.label, description: x.description || null,
-  timing: x.timing, due_date: x.due_date, status: x.status, status_text: PROOF_STATUSES[x.status],
-  asks: { confirm: x.ask_confirm, value: x.ask_value, value_label: x.ask_value ? x.value_label || 'Angabe' : null, file: x.ask_file },
+  timing: x.timing, due_date: x.due_date, status: x.status, status_text: i18n.t(lang, `requirements.proof_status.${x.status}`),
+  asks: { confirm: x.ask_confirm, value: x.ask_value, value_label: x.ask_value ? x.value_label || i18n.t(lang, 'requirements.value_label_default') : null, file: x.ask_file },
   confirmed: x.confirmed, value: x.value, file: x.file_id ? { name: x.file_name, size: x.file_size } : null,
   review_note: x.status === 'rejected' ? x.review_note : null, submitted_at: x.submitted_at,
   can_submit: x.status !== 'approved',
-});
+}; };
+
+/** Nachweis als JSON in einer Sprache (lädt die Übersetzung der Voraussetzung) */
+async function proofApiIn(x, lang) {
+  const t = await tr.forLang([x.requirement_id], i18n.pick(lang));
+  return proofApi(x, lang, t[x.requirement_id]);
+}
 
 /** GET /api/bookings/:token: Nachweise je Person */
-async function apiData(booking) {
+async function apiData(booking, participants, lang) {
   const proofs = await repo.proofsForBooking(booking.id);
-  return proofs.length ? proofs.map(proofApi) : null;
+  if (!proofs.length) return null;
+  const t = await tr.forLang([...new Set(proofs.map((p) => p.requirement_id))], i18n.pick(lang));
+  return proofs.map((p) => proofApi(p, lang, t[p.requirement_id]));
 }
 
 /** Nachweis nachreichen (Seite der Buchenden). booking: über den geheimen Link geladen */
@@ -287,5 +342,5 @@ async function review(proofId, action, note, user, { notify = true } = {}) {
 module.exports = {
   TIMINGS, PROOF_STATUSES, readInput, toForm, getOr404, create, update, remove, asksText,
   eventForm, readEvent, eventOutput, bookingFormData, bookingRead, bookingSave, byParticipant, submitProof, review,
-  apiOptions, fromJson, apiData, proofApi,
+  apiOptions, fromJson, apiData, proofApi, proofApiIn, tr, trNote,
 };

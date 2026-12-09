@@ -3,6 +3,45 @@ const repo = require('./fields.repository');
 const { text, int, toKey, KEY_RE } = require('../../lib/input');
 const { richText, toPlainText } = require('../../lib/richtext');
 const { HttpError, ValidationError } = require('../../lib/errors');
+const db = require('../../db/pool');
+const i18n = require('../../lib/i18n');
+
+/**
+ * Übersetzungen der Felddefinition. options: { "deutscher Auswahlwert": "Übersetzung" }; im Formular
+ * eine Zeile je deutschem Wert in derselben Reihenfolge. Gespeichert wird bei Einträgen immer der deutsche Wert.
+ */
+const germanOptions = (body) => String(body.options || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+const tr = require('../../lib/translations').create({
+  table: 'field_definition_translations', idColumn: 'field_id',
+  fields: {
+    label: { max: 255 },
+    help_text: { max: 500 },
+    options: {
+      json: true,
+      parse(raw, body) {
+        const de = [...new Set(germanOptions(body))];
+        const lines = String(raw || '').split(/\r?\n/).map((x) => x.trim());
+        const out = {};
+        de.forEach((o, i) => { if (lines[i]) out[o] = lines[i].slice(0, 255); });
+        return Object.keys(out).length ? out : null;
+      },
+    },
+  },
+});
+
+/** Felddefinitionen in einer Sprache: label, help_text und optionLabels (deutscher Wert → Anzeige) */
+async function localizeDefs(defs, lang) {
+  lang = i18n.pick(lang);
+  const t = await tr.forLang(defs.map((d) => d.id), lang);
+  return defs.map((d) => {
+    const row = t[d.id] || {};
+    const a = tr.apply({ label: d.label, help_text: d.help_text }, { label: row.label, help_text: row.help_text });
+    return { ...d, ...a.values, lang, optionLabels: row.options || {} };
+  });
+}
+
+const TRANSLATABLE = ['text', 'richtext']; // Werte dieser Typen lassen sich je Sprache übersetzen
+const TR_SEP = '__'; // Formularfeld einer Übersetzung: xf_<field_key>__<sprache>
 
 const TYPES = {
   richtext: 'Text mit Formatierung',
@@ -54,7 +93,9 @@ function readDefinitionInput(target, body, existing) {
   const sort = int(body.sort_order, { min: 0, max: 100000 });
   if (sort.error) errors.sort_order = sort.error;
   v.sort_order = sort.value;
-  return { values: v, errors };
+  const t = tr.read(v.type === 'select' ? body : { ...body, options: '' });
+  Object.assign(errors, t.errors);
+  return { values: v, errors, trValues: t.values };
 }
 
 function definitionToForm(d) {
@@ -79,22 +120,24 @@ async function getDefinitionOr404(target, id) {
 }
 
 async function createDefinition(target, body, user) {
-  const { values, errors } = readDefinitionInput(target, body, null);
+  const { values, errors, trValues } = readDefinitionInput(target, body, null);
   if (!errors.field_key && (await repo.keyExists(target, values.field_key)))
     errors.field_key = 'Diesen Schlüssel gibt es schon.';
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (values.sort_order == null) values.sort_order = await repo.nextSortOrder(target);
   const id = crypto.randomUUID();
   await repo.insertDefinition(target, id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
   return id;
 }
 
 async function updateDefinition(target, id, body, user) {
   const existing = await getDefinitionOr404(target, id);
-  const { values, errors } = readDefinitionInput(target, body, existing);
+  const { values, errors, trValues } = readDefinitionInput(target, body, existing);
   if (Object.keys(errors).length) throw new ValidationError(errors);
   if (values.sort_order == null) values.sort_order = existing.sort_order;
   await repo.updateDefinition(target, id, values, user.id);
+  await tr.save(db, id, trValues, user.id);
 }
 
 /** Löschen nur, solange kein Eintrag einen Wert hat. Sonst deaktivieren. */
@@ -154,18 +197,27 @@ function apiValue(def, value) {
 
 /** Gespeicherter Wert → Anzeige (bei richtext HTML, sonst Text). */
 function displayValue(def, value) {
-  if (def.type === 'number') return Number(value).toLocaleString('de-AT');
-  if (def.type === 'boolean') return value === '1' ? 'Ja' : 'Nein';
+  const lang = def.lang || i18n.MAIN;
+  if (def.type === 'number') return Number(value).toLocaleString(lang === 'de' ? 'de-AT' : lang);
+  if (def.type === 'boolean') return i18n.t(lang, value === '1' ? 'fields.yes' : 'fields.no');
+  if (def.type === 'select') return (def.optionLabels && def.optionLabels[value]) || value;
   return value;
 }
 
-/** Ein Feld mit Wert für Ausgabe und API */
-function outputItem(d, value) {
+/**
+ * Ein Feld mit Wert für Ausgabe und API. translated: übersetzter Wert (Text) oder undefined.
+ * fallback: true, wenn ein übersetzbarer Wert mangels Übersetzung auf Deutsch kommt.
+ */
+function outputItem(d, value, translated) {
+  const lang = d.lang || i18n.MAIN;
+  const tr = TRANSLATABLE.includes(d.type) && lang !== i18n.MAIN;
+  if (tr && translated != null) value = translated;
   return {
     key: d.field_key,
     label: d.label,
     type: d.type,
     value: apiValue(d, value),
+    ...(tr ? { fallback: translated == null } : {}),
     // richtext: value ist HTML, text der reine Text; sonst display = formatierte Anzeige
     ...(d.type === 'richtext' ? { text: toPlainText(value) } : { display: displayValue(d, value) }),
   };
@@ -175,6 +227,30 @@ async function valueMap(target, entityIds) {
   const map = {};
   for (const r of await repo.valuesFor(target, entityIds)) (map[r.entity_id] ||= {})[r.field_id] = r.value;
   return map;
+}
+
+/** Übersetzte Werte: { [entityId]: { [fieldId]: { [lang]: Wert } } }, optional nur eine Sprache */
+async function translatedMap(type, entityIds, lang = null) {
+  const map = {};
+  for (const r of await repo.translatedValues(type, entityIds, lang)) ((map[r.entity_id] ||= {})[r.field_id] ||= {})[r.lang] = r.value;
+  return map;
+}
+
+/** Übersetzungen der Werte aus dem Formular (nur Felder, die im Formular stehen) */
+function readTranslations(d, body) {
+  const out = {};
+  if (!TRANSLATABLE.includes(d.type)) return { values: null, errors: {} };
+  const errors = {};
+  let seen = false;
+  for (const lang of i18n.others()) {
+    const name = PREFIX + d.field_key + TR_SEP + lang;
+    if (!Object.prototype.hasOwnProperty.call(body, name)) continue;
+    seen = true;
+    const r = parseValue(d, formValue(body[name]));
+    if (r.error) errors[name] = r.error;
+    else out[lang] = r.value;
+  }
+  return { values: seen ? out : null, errors };
 }
 
 /* ---------- Erweiterung für ein Ziel (z. B. Veranstaltungen) ---------- */
@@ -195,12 +271,21 @@ function makeExtension(target, isEnabled) {
 
     async form(entity, body) {
       const values = await stored(entity);
+      const trs = entity && entity.id ? (await translatedMap(target.type, [entity.id]))[entity.id] || {} : {};
       const items = (await defs()).map((d) => {
         const name = PREFIX + d.field_key;
         let value;
         if (body) value = formValue(body[name]);
         else value = values[d.id];
-        return { def: d, name, value: value == null ? '' : value };
+        // Übersetzungen nur bei Text-Feldern: [{ lang, name, value }]
+        const translations = TRANSLATABLE.includes(d.type) && d.is_public // interne Felder brauchen keine Übersetzung
+          ? i18n.others().map((lang) => {
+            const n = name + TR_SEP + lang;
+            const v = body ? formValue(body[n]) : (trs[d.id] || {})[lang];
+            return { lang, name: n, value: v == null ? '' : v };
+          })
+          : null;
+        return { def: d, name, value: value == null ? '' : value, translations };
       });
       return { target: { type: target.type, label: target.label, children: target.children || null }, items };
     },
@@ -209,6 +294,7 @@ function makeExtension(target, isEnabled) {
       const entity = ctx.entity || null;
       const current = await stored(entity);
       const values = {};
+      const translations = {};
       const errors = {};
       for (const d of await defs()) {
         const name = PREFIX + d.field_key;
@@ -221,13 +307,25 @@ function makeExtension(target, isEnabled) {
         // Bei veröffentlichten Einträgen dürfen Pflichtfelder nicht geleert werden
         if (!r.error && d.is_required && r.value == null && entity && entity.status === 'published')
           errors[name] = 'Pflichtfeld, solange veröffentlicht.';
+        const t = readTranslations(d, body);
+        Object.assign(errors, t.errors);
+        if (t.values) translations[d.id] = t.values;
       }
-      return { values, errors };
+      return { values: { set: values, translations }, errors };
     },
 
-    // Nur aktive Felder werden geschrieben; Werte deaktivierter Felder bleiben erhalten
-    async save(conn, entityId, values) {
-      for (const [fieldId, value] of Object.entries(values || {})) await repo.setValue(conn, target, entityId, fieldId, value);
+    // Nur aktive Felder werden geschrieben; Werte deaktivierter Felder bleiben erhalten.
+    // Ohne deutschen Wert gibt es auch keine Übersetzungen.
+    async save(conn, entityId, data) {
+      const { set = {}, translations = {} } = data || {};
+      for (const [fieldId, value] of Object.entries(set)) {
+        await repo.setValue(conn, target, entityId, fieldId, value);
+        if (value == null) await repo.setTranslatedValue(conn, target.type, entityId, fieldId, null, null);
+      }
+      for (const [fieldId, langs] of Object.entries(translations)) {
+        if (set[fieldId] === null) continue;
+        for (const [lang, value] of Object.entries(langs)) await repo.setTranslatedValue(conn, target.type, entityId, fieldId, lang, value);
+      }
     },
 
     async publishErrors(entityId) {
@@ -238,13 +336,16 @@ function makeExtension(target, isEnabled) {
       return missing.length ? [`Pflichtfelder fehlen: ${missing.join(', ')}.`] : [];
     },
 
-    async output(entityIds, { publicOnly = true } = {}) {
-      const list = (await defs()).filter((d) => !publicOnly || d.is_public);
+    async output(entityIds, { publicOnly = true, lang } = {}) {
+      lang = i18n.pick(lang);
+      const list = await localizeDefs((await defs()).filter((d) => !publicOnly || d.is_public), lang);
       const map = await valueMap(target, entityIds);
+      const trs = lang === i18n.MAIN ? {} : await translatedMap(target.type, entityIds, lang);
       const out = {};
       for (const id of entityIds) {
         const vals = map[id] || {};
-        out[id] = list.filter((d) => vals[d.id] != null).map((d) => outputItem(d, vals[d.id]));
+        const t = trs[id] || {};
+        out[id] = list.filter((d) => vals[d.id] != null).map((d) => outputItem(d, vals[d.id], (t[d.id] || {})[lang]));
       }
       return out;
     },
@@ -317,10 +418,13 @@ function makeChildExtension(target, isEnabled) {
     },
 
     /** Werte des übergeordneten Eintrags, wo erlaubt durch eigene ersetzt (overridden: true) */
-    async output(entityIds, { publicOnly = true } = {}) {
-      const list = (await defs()).filter((d) => !publicOnly || d.is_public);
+    async output(entityIds, { publicOnly = true, lang } = {}) {
+      lang = i18n.pick(lang);
+      const list = await localizeDefs((await defs()).filter((d) => !publicOnly || d.is_public), lang);
       const parentOf = await ch.parentIds(entityIds);
-      const parentVals = await valueMap(target, [...new Set(Object.values(parentOf))]);
+      const parentIds = [...new Set(Object.values(parentOf))];
+      const parentVals = await valueMap(target, parentIds);
+      const parentTr = lang === i18n.MAIN ? {} : await translatedMap(target.type, parentIds, lang);
       const ownVals = await valueMap(childTarget, entityIds);
       const out = {};
       for (const id of entityIds) {
@@ -331,7 +435,9 @@ function makeChildExtension(target, isEnabled) {
             const own = d.child_override ? o[d.id] : null;
             const value = own != null ? own : p[d.id];
             if (value == null || (d.type === 'boolean' && value === '0' && own == null)) return null;
-            return { ...outputItem(d, value), overridden: own != null };
+            // Eigene Werte der Termine haben (noch) keine Übersetzung; geerbte die der Veranstaltung
+            const translated = own != null ? undefined : ((parentTr[parentOf[id]] || {})[d.id] || {})[lang];
+            return { ...outputItem(d, value, translated), overridden: own != null };
           })
           .filter(Boolean);
       }
@@ -341,7 +447,7 @@ function makeChildExtension(target, isEnabled) {
 }
 
 module.exports = {
-  makeChildExtension,
+  tr, localizeDefs, makeChildExtension,
   TYPES, PREFIX, readDefinitionInput, definitionToForm, getDefinitionOr404,
   createDefinition, updateDefinition, deleteDefinition, makeExtension,
 };

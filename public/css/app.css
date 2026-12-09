@@ -294,3 +294,21 @@ textarea.code{width:100%;font:.8rem ui-monospace,SFMono-Regular,Consolas,monospa
 .mail-smtp legend{font-weight:600;padding:0 .3rem}
 .mail-test{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
 .mail-test .field{flex:1 1 16rem;margin:0}
+
+/* Mehrsprachigkeit: Übersetzungstabelle und Sprach-Reiter in Formularen */
+.tr-table input[type=text]{width:100%;min-width:12rem;font:inherit;padding:.3rem .45rem;border:1px solid var(--line);border-radius:var(--r,6px)}
+.tr-table .tr-group td{background:#f6f7f9;padding-top:.6rem}
+.tr-table td.tr-missing input{border-color:#e0b04a;background:#fffaf0}
+.langtabs{display:flex;gap:.25rem;flex-wrap:wrap;margin:.2rem 0 .8rem;border-bottom:1px solid var(--line)}
+.langtabs button{font:inherit;font-size:.9rem;padding:.35rem .8rem;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;background:none;cursor:pointer;color:inherit;margin-bottom:-1px}
+.langtabs button[aria-selected=true]{border-color:var(--line);background:var(--paper,#fff);font-weight:600}
+.langtabs .st{font-size:.75rem;margin-left:.3rem}
+.langtabs .st-complete{color:#2e7d32}.langtabs .st-partial{color:#b26a00}.langtabs .st-missing{color:#999}
+.js-langtabs .langpanel[hidden]{display:none}
+.langchips{display:inline-flex;gap:.2rem;margin-left:.3rem;vertical-align:middle}
+.langchip{font-size:.68rem;font-weight:600;padding:0 .3rem;border-radius:3px;border:1px solid #ccc;color:#999;text-transform:uppercase}
+.langchip.complete{border-color:#2e7d32;color:#2e7d32}.langchip.partial{border-color:#b26a00;color:#b26a00}
+.tr-head{font-size:1rem;margin:1.2rem 0 .2rem}
+.tr-lang{padding-top:.4rem;border-top:1px dashed var(--line)}
+.tr-details{margin:-.3rem 0 .4rem;padding:.3rem .6rem;border:1px dashed var(--line);border-radius:6px}
+.tr-details summary{cursor:pointer;font-size:.88rem}

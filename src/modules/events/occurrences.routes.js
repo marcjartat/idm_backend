@@ -174,27 +174,30 @@ admin.post('/:id/delete', asyncHandler(async (req, res) => {
 const api = express.Router();
 
 /** Termine samt Erweiterungen der Veranstaltung (Kategorien, Felder) und des Termins für die API */
-async function apiList(list, tree) {
+async function apiList(list, tree, lang = 'de') {
   await service.hydrate(list);
   const eventIds = [...new Set(list.map((o) => o.event_id))];
-  const eventExt = await eventExtensions.output(eventIds, { publicOnly: true });
-  const occExt = await service.extensions.output(list.map((o) => o.id), { publicOnly: true });
+  const eventExt = await eventExtensions.output(eventIds, { publicOnly: true, lang });
+  const occExt = await service.extensions.output(list.map((o) => o.id), { publicOnly: true, lang });
+  // Titel der Veranstaltung in der Sprache der Anfrage (sonst Deutsch)
+  const trs = await require('./events.service').tr.forLang(eventIds, lang);
+  for (const o of list) if (trs[o.event_id] && trs[o.event_id].title) o.event_title = trs[o.event_id].title;
   return list.map((o) => service.toApi(o, { tree, eventExt: eventExt[o.event_id], occExt: occExt[o.id] }));
 }
 
 api.get('/', asyncHandler(async (req, res) => {
-  const tree = await locations.loadTree();
+  const tree = await locations.loadTree(req.lang);
   const f = await filters(req.query, tree);
   delete f.status; // öffentlich: immer veröffentlichte und abgesagte
-  res.json({ data: await apiList(await repo.list({ ...f, publicOnly: true }), tree) });
+  res.json({ data: await apiList(await repo.list({ ...f, publicOnly: true }), tree, req.lang) });
 }));
 
 api.get('/:id', asyncHandler(async (req, res) => {
-  const tree = await locations.loadTree();
+  const tree = await locations.loadTree(req.lang);
   const o = await repo.findById(req.params.id);
   const visible = o && ['published', 'cancelled'].includes(o.status) && o.event_status === 'published';
   if (!visible) throw new HttpError(404, 'not_found');
-  res.json({ data: (await apiList([o], tree))[0] });
+  res.json({ data: (await apiList([o], tree, req.lang))[0] });
 }));
 
 module.exports = { admin, api, apiList };

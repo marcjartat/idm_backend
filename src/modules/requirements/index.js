@@ -33,10 +33,15 @@ module.exports = {
       form: service.eventForm,
       read: service.readEvent,
       async save(conn, id, values) {
-        if (values) await repo.saveForEvent(conn, id, values.items, values.note);
+        if (!values) return;
+        await repo.saveForEvent(conn, id, values.items, values.note);
+        // Ohne deutschen Hinweis keine Übersetzungen
+        if (!values.note) await conn.query('DELETE FROM event_requirement_note_translations WHERE event_id = ?', [id]);
+        else await service.trNote.save(conn, id, values.noteTr);
       },
       async copy(conn, fromId, toId) {
         await repo.copyForEvent(conn, fromId, toId);
+        await service.trNote.copy(conn, fromId, toId);
       },
       output: service.eventOutput,
     });

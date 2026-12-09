@@ -22,5 +22,12 @@
   <p class="muted small">Beim Buchen fragt das Formular diese Voraussetzungen je teilnehmender Person ab. Termine übernehmen sie. <a href="/admin/requirements">Liste bearbeiten</a></p>
   <% } %>
   <%- include('partials/field', { name: 'rq_note', label: 'Weitere Hinweise', type: 'richtext', rows: 3, value: ext.note, error: errors.rq_note, wide: true, hint: 'Freier Text, z. B. empfohlene Vorkenntnisse. Erscheint öffentlich unter den Voraussetzungen.' }) %>
+  <% if (ext.noteTr && ext.noteTr.length) { const done = ext.noteTr.filter((t) => t.value).length; %>
+  <details class="tr-details wide"<%= ext.noteTr.some((t) => errors[t.name]) ? ' open' : '' %>>
+    <summary>Übersetzungen: Weitere Hinweise <span class="muted small">(<%= done %> von <%= ext.noteTr.length %>)</span></summary>
+    <p class="muted small">Leere Felder: Es erscheint der deutsche Text.</p>
+    <% ext.noteTr.forEach((t) => { %><%- include('partials/field', { name: t.name, label: 'Weitere Hinweise (' + langLabel(t.lang) + ')', type: 'richtext', rows: 3, value: t.value, error: errors[t.name], wide: true }) %><% }) %>
+  </details>
+  <% } %>
 </div>
 <script src="/static/js/requirements.js" defer></script>

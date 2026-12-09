@@ -6,6 +6,7 @@ const registry = require('./lib/modules');
 // Module in Abhängigkeitsreihenfolge. Ein neues Modul wird hier eingetragen.
 const modules = [
   require('./modules/users'),
+  require('./modules/i18n'), // Sprache je Anfrage, vor allen öffentlichen Seiten und der API
   require('./modules/widgets'), // optional, Einbett-Modus muss vor den öffentlichen Seiten greifen
   require('./modules/files'),
   require('./modules/locations'),

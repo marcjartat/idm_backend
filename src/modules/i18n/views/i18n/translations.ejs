@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Übersetzungen</h1></div>
+<p class="muted">Texte, die Kund:innen sehen, z. B. Status einer Buchung. Die Vorgaben kommen mit der App und werden bei Updates ergänzt. Was Sie hier ändern, gilt statt der Vorgabe; ein leeres Feld stellt die Vorgabe wieder her. Redaktionelle Inhalte (Veranstaltungen usw.) übersetzen Sie direkt in deren Formularen.</p>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+<form class="filters" method="get" action="/admin/translations">
+  <input type="search" name="q" value="<%= q %>" placeholder="Suchen (Schlüssel oder Text)">
+  <label class="check"><input type="checkbox" name="missing" value="1"<%= missing ? ' checked' : '' %>> nur fehlende (<%= missingCount %>)</label>
+  <button class="btn ghost">Anzeigen</button>
+</form>
+<% if (!rows.length) { %>
+<p class="panel muted"><%= missing ? 'Keine fehlenden Übersetzungen.' : 'Nichts gefunden.' %></p>
+<% } else { %>
+<form method="post" action="/admin/translations">
+  <input type="hidden" name="q" value="<%= q %>"><% if (missing) { %><input type="hidden" name="missing" value="1"><% } %>
+  <div class="scroll">
+  <table class="table tr-table">
+    <thead><tr><th>Text</th><% langs.forEach((l) => { %><th><%= l.label %></th><% }) %></tr></thead>
+    <tbody>
+    <% let group = null; rows.forEach((r) => { const g = groupOf(r.key); if (g !== group) { group = g; %>
+    <tr class="tr-group"><td colspan="<%= langs.length + 1 %>"><code><%= g %></code></td></tr>
+    <% } %>
+    <tr>
+      <td><code class="small"><%= r.key.slice(g.length + 1) || r.key %></code></td>
+      <% langs.forEach((l) => { const v = r.values[l.code]; %>
+      <td class="<%= v.value == null ? 'tr-missing' : '' %>">
+        <input type="text" name="v__<%= l.code %>__<%= r.key %>" value="<%= v.override != null ? v.override : (v.file || '') %>" placeholder="<%= v.file || r.values.de.value || '' %>">
+        <% if (v.override != null) { %><small class="hint">geändert<% if (v.file) { %> · Vorgabe: <%= v.file %><% } %></small><% } else if (v.value == null) { %><small class="hint">fehlt, es erscheint Deutsch</small><% } %>
+      </td>
+      <% }) %>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <div class="actions"><button class="btn" type="submit">Speichern</button></div>
+</form>
+<% } %>
+<%- include('partials/foot') %>

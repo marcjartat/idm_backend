@@ -13,13 +13,17 @@ const admin = express.Router();
 
 admin.get('/', asyncHandler(async (req, res) => {
   const usage = await repo.groupUsage(lists);
-  const groups = (await repo.listGroups()).map((g) => ({ ...g, usage_count: usage[g.id] || 0 }));
+  const list = await repo.listGroups();
+  const trs = await service.tr.allFor(list.map((g) => g.id));
+  const groups = list.map((g) => ({ ...g, usage_count: usage[g.id] || 0, langs: service.tr.status(g, trs[g.id]) }));
   res.render('pricing/admin/list', { title: 'Preisgruppen', groups, notice: NOTICES[req.query.notice] || null });
 }));
 
 async function renderForm(res, { group = null, form = {}, errors = {}, status = 200, notice = null }) {
   const usage = group ? (await repo.groupUsage(lists))[group.id] || 0 : 0;
-  res.status(status).render('pricing/admin/form', { title: group ? group.label : 'Neue Preisgruppe', group, usage, form, errors, notice });
+  // Nach einem Fehler stehen die Übersetzungen im Formular (tr_present), sonst gespeicherte
+  const trForm = service.tr.form(group ? await service.tr.of(group.id) : null, form.tr_present === '1' ? form : null);
+  res.status(status).render('pricing/admin/form', { title: group ? group.label : 'Neue Preisgruppe', group, usage, form, errors, notice, trForm });
 }
 
 admin.get('/new', asyncHandler(async (req, res) => renderForm(res, {})));

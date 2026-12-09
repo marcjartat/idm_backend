@@ -11,6 +11,7 @@ const { text, lengthErrors } = require('../../lib/input');
 const countries = require('../../lib/countries');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const events = require('../../lib/events');
+const i18n = require('../../lib/i18n');
 
 const STATUSES = {
   requested: 'Angefragt',
@@ -308,7 +309,7 @@ const pageUrl = (token) => (config.booking.pageUrl
  * API: json = die Buchung als JSON (body kommt aus bodyFromJson); Erweiterungen übersetzen ihre Teile daraus
  * Verwaltung (source admin): user, allowOverbooking, notify (Bestätigung an die Person), note (interne Notiz)
  */
-async function create(occurrenceId, body, { source = 'public', files = [], json = null, user = null, allowOverbooking = false, notify = true, note = null } = {}) {
+async function create(occurrenceId, body, { source = 'public', files = [], json = null, lang = null, user = null, allowOverbooking = false, notify = true, note = null } = {}) {
   const admin = source === 'admin';
   const ctx = await formContext(occurrenceId, { admin });
   files = [...files];
@@ -359,7 +360,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
       payment_method: online ? 'online' : 'invoice', payment_provider: online ? r.payWith : null,
       hold_until: online ? holdUntil() : null,
       payment_status: (status === 'confirmed' || online) && total > 0 ? 'open' : 'none',
-      terms_accepted_at: ctx.termsUrl ? new Date() : null, source,
+      terms_accepted_at: ctx.termsUrl ? new Date() : null, source, lang: i18n.pick(lang),
       confirmed_at: status === 'confirmed' ? new Date() : null,
     };
     await repo.insert(conn, id, booking);
@@ -564,31 +565,31 @@ function bodyFromJson(j) {
 }
 
 /** Was GET …/bookings/options über das Formular hinaus zeigt: Angaben der Erweiterungen und Uploads */
-function apiOptions(ctx) {
+function apiOptions(ctx, lang = i18n.MAIN) {
   return {
-    ...extensions.apiOptions(ctx.sections),
+    ...extensions.apiOptions(ctx.sections, lang),
     uploads: { max_bytes: config.maxUploadBytes, types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] },
   };
 }
 
 /** Buchung als JSON für die Seite der Buchenden (über den geheimen Link): mit Personen-IDs und Teilen der Erweiterungen */
-async function toApiFull(b) {
+async function toApiFull(b, lang = i18n.MAIN) {
   const d = await details(b);
-  const out = toApi(d);
+  const out = toApi(d, lang);
   out.participants = d.participants.map((p) => ({ id: p.id, first_name: p.first_name, last_name: p.last_name, is_booker: !!p.is_booker }));
   out.booker = { first_name: b.first_name, last_name: b.last_name, email: b.email, company: b.company };
   out.taxes = d.taxes.map((t) => ({ rate: t.rate, gross: t.gross, tax: t.tax }));
-  out.payment.status_text = PAYMENT_STATUSES[b.payment_status] || b.payment_status;
-  out.payment.method_text = paymentLabel(b);
+  out.payment.status_text = i18n.t(lang, `booking.payment_status.${b.payment_status}`);
+  out.payment.method_text = b.payment_method === 'online' && b.payment_provider ? paymentLabel(b) : i18n.t(lang, `booking.payment_method.${b.payment_method}`);
   out.payment.paid_at = b.paid_at || null;
-  Object.assign(out, await extensions.apiData(b, d.participants));
+  Object.assign(out, await extensions.apiData(b, d.participants, lang));
   return out;
 }
 
-function toApi(d) {
+function toApi(d, lang = i18n.MAIN) {
   const b = d.booking;
   return {
-    id: b.id, number: b.number, kind: b.kind, status: b.status, status_text: STATUSES[b.status], quantity: b.quantity,
+    id: b.id, number: b.number, kind: b.kind, lang: b.lang || i18n.MAIN, status: b.status, status_text: i18n.t(lang, `booking.status.${b.status}`), quantity: b.quantity,
     occurrence: { id: b.occurrence_id, event_title: b.event_title, first_date: b.first_date, last_date: b.last_date },
     participants: d.participants.map((p) => ({ first_name: p.first_name, last_name: p.last_name })),
     items: d.items.map((it) => ({ label: it.label, price_group: it.price_group_label, location: it.location_name, persons: it.persons, quantity: it.quantity, unit_amount: it.unit_amount_cents, total: it.total_cents, tax_rate: it.tax_rate })),

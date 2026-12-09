@@ -1,0 +1,2 @@
+<%# Stand der Übersetzungen in Listen. langs: [{ lang, state: complete | partial | missing }] %>
+<% if (locals.langs && langs.length) { %><span class="langchips" title="Übersetzungen"><% langs.forEach((s) => { %><span class="langchip <%= s.state %>" title="<%= langLabel(s.lang) %>: <%= { complete: 'vollständig', partial: 'teilweise', missing: 'fehlt' }[s.state] %>"><%= s.lang %></span><% }) %></span><% } %>

@@ -93,7 +93,42 @@ async function copyValues(conn, target, fromId, toId) {
   );
 }
 
+/* ---------- Übersetzte Werte (Text, Text mit Formatierung) ---------- */
+
+/** [{ entity_id, field_id, lang, value }]; lang null = alle Sprachen */
+async function translatedValues(type, entityIds, lang = null) {
+  if (!entityIds.length) return [];
+  const [rows] = await db.query(
+    `SELECT entity_id, field_id, lang, value FROM field_value_translations
+      WHERE entity_type = ? AND entity_id IN (?) ${lang ? 'AND lang = ?' : ''}`,
+    lang ? [type, entityIds, lang] : [type, entityIds]
+  );
+  return rows;
+}
+
+/** value null löscht; lang null löscht alle Sprachen dieses Werts */
+async function setTranslatedValue(conn, type, entityId, fieldId, lang, value) {
+  if (value == null) {
+    await conn.query(
+      `DELETE FROM field_value_translations WHERE entity_type = ? AND entity_id = ? AND field_id = ? ${lang ? 'AND lang = ?' : ''}`,
+      lang ? [type, entityId, fieldId, lang] : [type, entityId, fieldId]);
+    return;
+  }
+  await conn.query(
+    `INSERT INTO field_value_translations (entity_type, entity_id, field_id, lang, value) VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE value = VALUES(value)`,
+    [type, entityId, fieldId, lang, value]);
+}
+
+async function copyTranslatedValues(conn, type, fromId, toId) {
+  await conn.query(
+    `INSERT INTO field_value_translations (entity_type, entity_id, field_id, lang, value)
+     SELECT entity_type, ?, field_id, lang, value FROM field_value_translations WHERE entity_type = ? AND entity_id = ?`,
+    [toId, type, fromId]);
+}
+
 module.exports = {
+  translatedValues, setTranslatedValue, copyTranslatedValues,
   copyValues,
   listDefinitions, findDefinition, keyExists, nextSortOrder, insertDefinition, updateDefinition, deleteDefinition,
   valuesFor, setValue,

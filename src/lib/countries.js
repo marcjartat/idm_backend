@@ -10,11 +10,14 @@ const CODES = (
 ).split(' ');
 
 const names = new Intl.DisplayNames(['de'], { type: 'region' });
+const byLang = { de: names };
+const namesIn = (lang) => (byLang[lang] ||= new Intl.DisplayNames([lang || 'de', 'de'], { type: 'region' }));
 const collator = new Intl.Collator('de');
 const ALL = CODES.map((code) => ({ value: code, label: names.of(code) })).sort((a, b) => collator.compare(a.label, b.label));
 
 const isCountry = (code) => CODES.includes(code);
-const nameOf = (code) => (code && isCountry(code) ? names.of(code) : code || '');
+/** Name in einer Sprache (Standard Deutsch); unbekannte Codes kommen unverändert zurück */
+const nameOf = (code, lang = 'de') => (code && isCountry(code) ? namesIn(lang).of(code) : code || '');
 
 /** Auswahlliste: bevorzugte Länder oben, dann alle (ohne Doppelte) */
 function options(top = []) {

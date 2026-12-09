@@ -30,20 +30,23 @@ admin.param('type', (req, res, next, type) => {
 const base = (req) => `/admin/categories/${req.target.type}`;
 
 admin.get('/:type', asyncHandler(async (req, res) => {
-  const categories = (await repo.list(req.target)).map((c) => ({ ...c, badge: color.badge(c.badge_bg, c.badge_fg) }));
+  const list = await repo.list(req.target);
+  const trs = await service.tr.allFor(list.map((c) => c.id));
+  const categories = list.map((c) => ({ ...c, badge: color.badge(c.badge_bg, c.badge_fg), langs: service.tr.status(c, trs[c.id]) }));
   res.render('categories/admin/list', {
     title: `Kategorien (${req.target.label})`, target: req.target, targets: targets.active(), categories,
     notice: NOTICES[req.query.notice] || null,
   });
 }));
 
-function renderForm(req, res, { category = null, form = {}, errors = {}, status = 200, notice = null }) {
+async function renderForm(req, res, { category = null, form = {}, errors = {}, status = 200, notice = null, fromBody = false }) {
+  const trForm = service.tr.form(category ? await service.tr.of(category.id) : null, fromBody ? req.body : null);
   res.status(status).render('categories/admin/form', {
-    title: category ? category.label : 'Neue Kategorie', target: req.target, category, form, errors, notice,
+    title: category ? category.label : 'Neue Kategorie', target: req.target, category, form, errors, notice, trForm,
   });
 }
 
-admin.get('/:type/new', (req, res) => renderForm(req, res, {}));
+admin.get('/:type/new', asyncHandler((req, res) => renderForm(req, res, {})));
 
 admin.post('/:type', asyncHandler(async (req, res) => {
   try {
@@ -51,13 +54,13 @@ admin.post('/:type', asyncHandler(async (req, res) => {
     res.redirect(`${base(req)}/${id}?notice=created`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    renderForm(req, res, { form: req.body, errors: err.errors, status: 422 });
+    await renderForm(req, res, { form: req.body, errors: err.errors, status: 422, fromBody: true });
   }
 }));
 
 admin.get('/:type/:id', asyncHandler(async (req, res) => {
   const category = await service.getOr404(req.target, req.params.id);
-  renderForm(req, res, { category, form: service.toForm(category), notice: NOTICES[req.query.notice] || null });
+  await renderForm(req, res, { category, form: service.toForm(category), notice: NOTICES[req.query.notice] || null });
 }));
 
 admin.post('/:type/:id', asyncHandler(async (req, res) => {
@@ -67,7 +70,7 @@ admin.post('/:type/:id', asyncHandler(async (req, res) => {
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     const category = await service.getOr404(req.target, req.params.id);
-    renderForm(req, res, { category, form: req.body, errors: err.errors, status: 422 });
+    await renderForm(req, res, { category, form: req.body, errors: err.errors, status: 422, fromBody: true });
   }
 }));
 
@@ -78,7 +81,7 @@ admin.post('/:type/:id/delete', asyncHandler(async (req, res) => {
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     const category = await service.getOr404(req.target, req.params.id);
-    renderForm(req, res, { category, form: service.toForm(category), errors: err.errors, status: 422 });
+    await renderForm(req, res, { category, form: service.toForm(category), errors: err.errors, status: 422 });
   }
 }));
 
@@ -90,7 +93,7 @@ api.get('/:type', asyncHandler(async (req, res) => {
   const target = targets.get(req.params.type);
   if (!target) return res.status(404).json({ error: 'not_found' });
   const list = (await repo.list(target)).filter((c) => c.is_active);
-  res.json({ data: list.map((c) => ({ key: c.slug, label: c.label, badge: color.badgeApi(color.badge(c.badge_bg, c.badge_fg)) })) });
+  res.json({ lang: req.lang, data: (await service.localized(list, req.lang)).map((x) => x.out) });
 }));
 
 module.exports = { admin, api };

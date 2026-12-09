@@ -35,19 +35,24 @@ admin.get('/:type', asyncHandler(async (req, res) => {
     title: `Inhaltsfelder (${req.target.label})`,
     target: req.target,
     targets: targets.active(),
-    fields: await repo.listDefinitions(req.target),
+    fields: await (async () => {
+      const list = await repo.listDefinitions(req.target);
+      const trs = await service.tr.allFor(list.map((d) => d.id));
+      return list.map((d) => ({ ...d, langs: service.tr.status(d, trs[d.id]) }));
+    })(),
     types: service.TYPES,
     notice: NOTICES[req.query.notice] || null,
   });
 }));
 
-function renderForm(req, res, { field = null, form = {}, errors = {}, status = 200, notice = null }) {
+async function renderForm(req, res, { field = null, form = {}, errors = {}, status = 200, notice = null, fromBody = status !== 200 }) {
+  const trForm = service.tr.form(field ? await service.tr.of(field.id) : null, fromBody ? req.body : null);
   res.status(status).render('custom-fields/admin/form', {
-    title: field ? field.label : 'Neues Feld', target: req.target, field, form, errors, notice, types: service.TYPES,
+    title: field ? field.label : 'Neues Feld', target: req.target, field, form, errors, notice, types: service.TYPES, trForm,
   });
 }
 
-admin.get('/:type/new', (req, res) => renderForm(req, res, { form: { is_public: '1' } }));
+admin.get('/:type/new', asyncHandler((req, res) => renderForm(req, res, { form: { is_public: '1' } })));
 
 admin.post('/:type', asyncHandler(async (req, res) => {
   try {
@@ -55,13 +60,13 @@ admin.post('/:type', asyncHandler(async (req, res) => {
     res.redirect(`${base(req)}/${id}?notice=created`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    renderForm(req, res, { form: req.body, errors: err.errors, status: 422 });
+    await renderForm(req, res, { form: req.body, errors: err.errors, status: 422 });
   }
 }));
 
 admin.get('/:type/:id', asyncHandler(async (req, res) => {
   const field = await service.getDefinitionOr404(req.target, req.params.id);
-  renderForm(req, res, { field, form: service.definitionToForm(field), notice: NOTICES[req.query.notice] || null });
+  await renderForm(req, res, { field, form: service.definitionToForm(field), notice: NOTICES[req.query.notice] || null });
 }));
 
 admin.post('/:type/:id', asyncHandler(async (req, res) => {
@@ -71,7 +76,7 @@ admin.post('/:type/:id', asyncHandler(async (req, res) => {
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     const field = await service.getDefinitionOr404(req.target, req.params.id);
-    renderForm(req, res, { field, form: { ...req.body, field_key: field.field_key, type: field.type }, errors: err.errors, status: 422 });
+    await renderForm(req, res, { field, form: { ...req.body, field_key: field.field_key, type: field.type }, errors: err.errors, status: 422 });
   }
 }));
 
@@ -82,7 +87,7 @@ admin.post('/:type/:id/delete', asyncHandler(async (req, res) => {
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     const field = await service.getDefinitionOr404(req.target, req.params.id);
-    renderForm(req, res, { field, form: service.definitionToForm(field), errors: err.errors, status: 422 });
+    await renderForm(req, res, { field, form: service.definitionToForm(field), errors: err.errors, status: 422, fromBody: false });
   }
 }));
 

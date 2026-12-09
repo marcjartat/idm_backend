@@ -14,7 +14,12 @@ const admin = express.Router();
 
 admin.get('/', asyncHandler(async (req, res) => {
   res.render('requirements/admin/list', {
-    title: 'Voraussetzungen', requirements: await repo.list(), openCounts: await repo.countOpen(),
+    title: 'Voraussetzungen', openCounts: await repo.countOpen(),
+    requirements: await (async () => {
+      const list = await repo.list();
+      const trs = await service.tr.allFor(list.map((r) => r.id));
+      return list.map((r) => ({ ...r, langs: service.tr.status(r, trs[r.id]) }));
+    })(),
     asksText: service.asksText, notice: NOTICES[req.query.notice] || null,
   });
 }));
@@ -53,11 +58,13 @@ admin.get('/proofs/:id/file', asyncHandler(async (req, res) => {
   await files.sendFile(res, p.file_id);
 }));
 
-function renderForm(res, { requirement = null, form = {}, errors = {}, status = 200, notice = null }) {
-  res.status(status).render('requirements/admin/form', { title: requirement ? requirement.label : 'Neue Voraussetzung', requirement, form, errors, notice });
+async function renderForm(res, { requirement = null, form = {}, errors = {}, status = 200, notice = null }) {
+  // Nach einem Fehler stehen die Übersetzungen im Formular (tr_present), sonst gespeicherte
+  const trForm = service.tr.form(requirement ? await service.tr.of(requirement.id) : null, form.tr_present === '1' ? form : null);
+  res.status(status).render('requirements/admin/form', { title: requirement ? requirement.label : 'Neue Voraussetzung', requirement, form, errors, notice, trForm });
 }
 
-admin.get('/new', (req, res) => renderForm(res, { form: { ask_confirm: '1' } }));
+admin.get('/new', asyncHandler((req, res) => renderForm(res, { form: { ask_confirm: '1' } })));
 
 admin.post('/', asyncHandler(async (req, res) => {
   try {
@@ -65,13 +72,13 @@ admin.post('/', asyncHandler(async (req, res) => {
     res.redirect(`/admin/requirements/${id}?notice=created`);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    renderForm(res, { form: req.body, errors: err.errors, status: 422 });
+    await renderForm(res, { form: req.body, errors: err.errors, status: 422 });
   }
 }));
 
 admin.get('/:id', asyncHandler(async (req, res) => {
   const r = await service.getOr404(req.params.id);
-  renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: service.toForm(r), notice: NOTICES[req.query.notice] || null });
+  await renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: service.toForm(r), notice: NOTICES[req.query.notice] || null });
 }));
 
 admin.post('/:id', asyncHandler(async (req, res) => {
@@ -81,7 +88,7 @@ admin.post('/:id', asyncHandler(async (req, res) => {
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     const r = await service.getOr404(req.params.id);
-    renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: req.body, errors: err.errors, status: 422 });
+    await renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: req.body, errors: err.errors, status: 422 });
   }
 }));
 
@@ -92,7 +99,7 @@ admin.post('/:id/delete', asyncHandler(async (req, res) => {
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     const r = await service.getOr404(req.params.id);
-    renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: service.toForm(r), errors: err.errors, status: 422 });
+    await renderForm(res, { requirement: { ...r, usage: await repo.usage(r.id) }, form: service.toForm(r), errors: err.errors, status: 422 });
   }
 }));
 
@@ -149,7 +156,7 @@ function makeApi(bookings) {
       if (!(err instanceof ValidationError)) throw err;
       return res.status(422).json({ error: 'validation', errors: err.errors });
     }
-    res.json({ data: service.proofApi(await repo.findProof(req.params.id)) });
+    res.json({ data: await service.proofApiIn(await repo.findProof(req.params.id), req.query.lang ? req.lang : b.lang) });
   }));
   return api;
 }

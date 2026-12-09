@@ -23,7 +23,7 @@
   <% categories.forEach((c) => { %>
   <tr<%= c.is_active ? '' : ' class="inactive"' %>>
     <td><%= c.sort_order %></td>
-    <td><a href="/admin/categories/<%= target.type %>/<%= c.id %>"><%- include('partials/badge', { b: c.badge, text: c.label }) %></a>
+    <td><a href="/admin/categories/<%= target.type %>/<%= c.id %>"><%- include('partials/badge', { b: c.badge, text: c.label }) %></a><%- include('partials/langchips', { langs: c.langs }) %>
       <% if (!c.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %>
       <% if (c.badge && !c.badge.readable) { %> <span class="small contrast-warn">schwer lesbar</span><% } %></td>
     <td><code><%= c.slug %></code></td>

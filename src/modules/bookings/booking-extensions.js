@@ -15,11 +15,12 @@
 //   cancelData(booking)        → Daten für cancelView oder null; cancelView: Felder im Formular „Stornieren“ { ext, booking }
 //   onCancel(conn, booking, body, user)  in der Transaktion der Stornierung (darf mit ValidationError abbrechen)
 // API (JSON statt Formular):
-//   apiOptions(data)           → was GET …/bookings/options unter dem Namen der Erweiterung zeigt (data aus formData)
+//   (lang: Sprache der Anfrage, für Texte über lib/i18n)
+//   apiOptions(data, lang)     → was GET …/bookings/options unter dem Namen der Erweiterung zeigt (data aus formData)
 //   fromJson(json, body, files, data)  JSON einer Buchung in Formularfelder übersetzen (body und files ändern),
 //                              damit read() dieselben Prüfungen macht. json: { booker, participants }, je Person
 //                              mit Index wie im Formular (self bzw. 0, 1, …)
-//   apiData(booking, participants) → was GET /api/bookings/:token unter dem Namen der Erweiterung zeigt
+//   apiData(booking, participants, lang) → was GET /api/bookings/:token unter dem Namen der Erweiterung zeigt
 const list = [];
 const active = () => list.filter((e) => !e.isEnabled || e.isEnabled());
 
@@ -94,12 +95,12 @@ async function onCancel(conn, booking, body, user) {
 }
 
 /** { name: apiOptions(data) } für die Abschnitte des Formulars */
-function apiOptions(sections) {
+function apiOptions(sections, lang) {
   const out = {};
   for (const ext of active()) {
     if (!ext.apiOptions) continue;
     const s = sections.find((x) => x.name === ext.name);
-    if (s) out[ext.name] = ext.apiOptions(s.data);
+    if (s) out[ext.name] = ext.apiOptions(s.data, lang);
   }
   return out;
 }
@@ -112,11 +113,11 @@ function fromJson(json, body, files, sections) {
   }
 }
 
-async function apiData(booking, participants) {
+async function apiData(booking, participants, lang) {
   const out = {};
   for (const ext of active()) {
     if (!ext.apiData) continue;
-    const data = await ext.apiData(booking, participants);
+    const data = await ext.apiData(booking, participants, lang);
     if (data) out[ext.name] = data;
   }
   return out;

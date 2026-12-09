@@ -1,0 +1,35 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Sprachen</h1></div>
+<p class="muted">Sprachen, in denen Inhalte für Kund:innen angeboten werden. Deutsch ist die Hauptsprache: Fehlt eine Übersetzung, erscheint der deutsche Text. Ausgeblendete Sprachen behalten ihre Übersetzungen. Die Verwaltung selbst bleibt deutsch. Nur Admins sehen diese Seite.</p>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="/admin/languages/save">
+    <h2>Sprachen der Instanz</h2>
+    <div class="scroll">
+    <table class="table">
+      <thead><tr><th>Sprache</th><th>Code</th><th>Aktiv</th><th>Reihenfolge</th></tr></thead>
+      <tbody>
+      <% list.forEach((l) => { %>
+      <tr>
+        <td><b><%= l.label %></b><% if (l.native !== l.label) { %> <span class="muted">· <%= l.native %></span><% } %><% if (l.main) { %> <span class="pill st-published">Hauptsprache</span><% } %></td>
+        <td><code><%= l.code %></code></td>
+        <td><% if (l.main) { %><span class="muted">immer</span><% } else { %><label class="check"><input type="checkbox" name="active_<%= l.code %>" value="1"<%= l.is_active ? ' checked' : '' %>> aktiv</label><% } %></td>
+        <td><% if (l.main) { %><span class="muted">zuerst</span><% } else { %><input type="number" name="sort_<%= l.code %>" value="<%= l.sort_order %>" min="1" step="1" style="width:6rem"><% } %></td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <div class="actions"><button class="btn" type="submit">Speichern</button></div>
+  </form>
+  <aside class="panel side">
+    <h2>Sprache hinzufügen</h2>
+    <form method="post" action="/admin/languages" class="stack">
+      <%- include('partials/field', { name: 'code', label: 'Sprache', type: 'select', value: '', options: suggestions, placeholder: '– bitte wählen –' }) %>
+      <button class="btn">Hinzufügen</button>
+    </form>
+    <p class="small muted">Danach erscheinen in den Formularen Felder für diese Sprache, und unter Übersetzungen lassen sich die Oberflächentexte ergänzen. Fehlende Texte kommen auf Deutsch.</p>
+  </aside>
+</div>
+<%- include('partials/foot') %>

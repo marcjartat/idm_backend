@@ -1,4 +1,5 @@
 const express = require('express');
+const countries = require('../../lib/countries');
 const config = require('../../config');
 const repo = require('./locations.repository');
 const service = require('./locations.service');
@@ -72,9 +73,10 @@ admin.post('/types/:id/delete', asyncHandler(async (req, res) => {
 admin.get('/', asyncHandler(async (req, res) => {
   const showInactive = req.query.inactive === '1';
   const { flat } = await service.loadTree();
+  const trs = await service.tr.allFor(flat.map((n) => n.id));
   res.render('locations/admin/tree', {
     title: 'Orte',
-    locations: flat.filter((n) => showInactive || n.is_active),
+    locations: flat.filter((n) => showInactive || n.is_active).map((n) => Object.assign(n, { langs: service.tr.status(n, trs[n.id]) })),
     inactiveCount: flat.filter((n) => !n.is_active).length,
     showInactive,
     notice: NOTICES[req.query.notice] || null,
@@ -99,6 +101,8 @@ async function renderForm(req, res, { node = null, tree = null, form, errors = {
     node, form, errors, types, parentOptions, inherit, parentName: parent ? parent.name : null,
     instanceTimezone: config.timezone,
     sections: await service.extensions.formSections(node, status === 200 ? null : form),
+    trForm: service.tr.form(node ? await service.tr.of(node.id) : null, status === 200 ? null : req.body),
+    countryOptions: countries.options(config.booking.topCountries),
     notice: NOTICES[req.query.notice] || null,
   });
 }
@@ -154,15 +158,15 @@ const api = express.Router();
 const visible = (n) => n.is_active && n.ancestors.every((a) => a.is_active);
 
 api.get('/', asyncHandler(async (req, res) => {
-  const list = (await service.loadTree()).flat.filter(visible);
-  const ext = await service.extensions.output(list.map((n) => n.id), { publicOnly: true });
+  const list = (await service.loadTree(req.lang)).flat.filter(visible);
+  const ext = await service.extensions.output(list.map((n) => n.id), { publicOnly: true, lang: req.lang });
   res.json({ data: list.map((n) => service.toApi(n, ext[n.id])) });
 }));
 
 api.get('/:id', asyncHandler(async (req, res) => {
-  const node = (await service.loadTree()).byId.get(req.params.id);
+  const node = (await service.loadTree(req.lang)).byId.get(req.params.id);
   if (!node || !visible(node)) throw new HttpError(404, 'not_found');
-  const ext = (await service.extensions.output([node.id], { publicOnly: true }))[node.id];
+  const ext = (await service.extensions.output([node.id], { publicOnly: true, lang: req.lang }))[node.id];
   res.json({ data: { ...service.toApi(node, ext), children: node.children.filter(visible).map((c) => c.id) } });
 }));
 

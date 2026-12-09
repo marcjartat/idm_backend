@@ -1,0 +1,21 @@
+<%#
+  Übersetzungen kurzer Angaben ohne Reiter, je Sprache eine Zeile. Für längere Texte gibt es partials/langtabs.
+    include('partials/trfields', { fields: [{ name, label, type?, rows?, wide?, hint?, format? }], tr, de, errors })
+  format: gespeicherten Wert (Objekt) für das Formular aufbereiten.
+  tr: { [sprache]: { feld: Wert } } (aus translations.form), de: deutsche Werte als Platzhalter.
+  Felder heißen tr_<sprache>_<feld>; leere Felder = Deutsch wird angezeigt.
+%>
+<% const others = i18nOthers(); if (others.length) { %>
+<input type="hidden" name="tr_present" value="1">
+<h3 class="tr-head">Übersetzungen</h3>
+<p class="muted small">Leere Felder: Es erscheint der deutsche Text.</p>
+<% others.forEach((l) => { const v = (locals.tr || {})[l] || {}; %>
+<div class="grid tr-lang">
+  <% fields.forEach((fd) => { %>
+  <%- include('partials/field', { name: `tr_${l}_${fd.name}`, label: `${fd.label} (${langLabel(l)})`, type: fd.type || 'text', rows: fd.rows,
+       value: fd.format && v[fd.name] && typeof v[fd.name] === 'object' ? fd.format(v[fd.name]) : v[fd.name], error: errors[`tr_${l}_${fd.name}`], wide: fd.wide, hint: fd.hint,
+       placeholder: fd.type === 'richtext' || fd.type === 'textarea' ? '' : String((locals.de || {})[fd.name] || '') }) %>
+  <% }) %>
+</div>
+<% }) %>
+<% } %>

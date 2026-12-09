@@ -17,6 +17,7 @@
            placeholder: 'z. B. Fachpartner mit gültiger Partnernummer' }) %>
       <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst.' }) %>
     </div>
+    <%- include('partials/trfields', { fields: [{ name: 'label', label: 'Bezeichnung' }], tr: trForm, de: f, errors }) %>
     <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: für neue Preiszeilen wählbar</label><% } %>
     <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
   </form>
