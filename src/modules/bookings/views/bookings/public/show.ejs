@@ -14,7 +14,7 @@
     <h1><%= t(b.status === 'confirmed' ? 'page.title_confirmed' : isReq ? 'booking.kind.request' : 'booking.kind.booking') %> <%= b.number %></h1>
     <span class="pill bk-<%= b.status %>"><%= t('booking.status.' + b.status) %></span>
   </div>
-  <p><b><%= b.event_title %></b><br><%= formatDateRange(b.first_date, b.last_date) %></p>
+  <p><b><%= b.event_title %></b><br><%= b.occurrence_id ? formatDateRange(b.first_date, b.last_date) : t('booking.no_date') %></p>
   <dl class="meta two">
     <dt><%= t('page.booked_by') %></dt><dd><%= b.first_name %> <%= b.last_name %><%= b.company ? ', ' + b.company : '' %><br><%= b.email %></dd>
     <% if (b.street) { %><dt><%= t('form.billing_address') %></dt><dd><%= b.street %><br><%= b.postal_code %> <%= b.city %><%= b.country ? ', ' + countryName(b.country) : '' %><%= b.vat_id ? ' · ' + t('page.vat') + ' ' + b.vat_id : '' %></dd><% } %>

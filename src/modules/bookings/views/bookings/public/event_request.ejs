@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<%# Anfrage ohne Termin (Einstellung „Anfragen ohne Termin möglich“ an der Veranstaltung), in der Sprache der Anfrage %>
+<% const f = form; const ev = ctx.event; %>
+<p class="crumb"><a href="<%= withLang('/veranstaltungen/' + ev.slug) %>">‹ <%= ev.title %></a></p>
+<article class="public booking-form">
+  <h1><%= t('erq.title') %>: <%= ev.title %></h1>
+  <p class="notice ok"><%= t('erq.note') %></p>
+  <% if (Object.keys(errors).length) { %><p class="notice bad"><%= t('form.check_errors') %><% ['booking', 'terms'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
+
+  <form method="post" action="<%= withLang('/veranstaltungen/' + ev.slug + '/anfrage') %>" class="panel" novalidate>
+    <h2><%= t('form.your_details') %></h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'first_name', label: t('field.first_name'), value: f.first_name, error: errors.first_name, required: true }) %>
+      <%- include('partials/field', { name: 'last_name', label: t('field.last_name'), value: f.last_name, error: errors.last_name, required: true }) %>
+      <%- include('partials/field', { name: 'email', label: t('field.email'), type: 'email', value: f.email, error: errors.email, required: true, hint: t('erq.email_hint') }) %>
+      <%- include('partials/field', { name: 'phone', label: t('field.phone'), value: f.phone, error: errors.phone }) %>
+      <%- include('partials/field', { name: 'company', label: t('field.company'), value: f.company, error: errors.company, wide: true }) %>
+      <%- include('partials/field', { name: 'quantity', label: t('erq.persons'), type: 'number', value: f.quantity || '1', error: errors.quantity, required: true }) %>
+    </div>
+    <%- include('partials/field', { name: 'message', label: t('erq.message_label'), type: 'textarea', rows: 4, value: f.message, error: errors.message, hint: t('erq.message_hint') }) %>
+    <% if (ctx.termsUrl) { %>
+    <label class="check<%= errors.terms ? ' err' : '' %>"><input type="checkbox" name="terms" value="1"<%= f.terms === '1' ? ' checked' : '' %>> <%= t('form.terms_before') %> <a href="<%= ctx.termsUrl %>" target="_blank" rel="noopener"><%= t('form.terms_link') %></a><%= t('form.terms_after') === '.' ? '' : ' ' %><%= t('form.terms_after') %></label>
+    <% if (errors.terms) { %><small class="errmsg"><%= errors.terms %></small><% } %>
+    <% } %>
+    <div class="hp" aria-hidden="true"><label><%= t('form.honeypot') %> <input name="bk_hp" tabindex="-1" autocomplete="off"></label></div>
+    <div class="actions"><button class="btn" type="submit"><%= t('form.submit.request') %></button></div>
+  </form>
+</article>
+<%- include('partials/foot') %>

@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const b = booking; const isReq = b.kind === 'request'; %>
-<p class="crumb"><a href="/admin/bookings">‹ Alle Buchungen</a> · <a href="/admin/bookings?occurrence=<%= b.occurrence_id %>">Buchungen dieses Termins</a></p>
+<p class="crumb"><a href="/admin/bookings">‹ Alle Buchungen</a> · <% if (b.occurrence_id) { %><a href="/admin/bookings?occurrence=<%= b.occurrence_id %>">Buchungen dieses Termins</a><% } else { %><a href="/admin/bookings?ohne_termin=1">Anfragen ohne Termin</a><% } %></p>
 <div class="pagehead">
   <h1><%= isReq ? 'Anfrage' : 'Buchung' %> <%= b.number %></h1>
   <span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span>
@@ -11,8 +11,25 @@
 <div class="layout">
   <div class="panel">
     <h2>Termin</h2>
+    <% if (b.occurrence_id) { %>
     <p><a href="/admin/occurrences/<%= b.occurrence_id %>"><b><%= b.event_title %></b>, <%= formatDateRange(b.first_date, b.last_date) %></a>
       <% if (b.occurrence_status === 'cancelled') { %> <span class="pill warn">Termin abgesagt</span><% } %></p>
+    <% } else { %>
+    <p><a href="/admin/events/<%= b.event_id %>"><b><%= b.event_title %></b></a> <span class="pill warn">ohne Termin</span></p>
+    <% if (['requested', 'waitlisted'].includes(b.status)) { %><p class="notice warn">Anfrage ohne Termin: Bitte weisen Sie einen Termin zu, dann lässt sie sich bestätigen. Passt noch keiner, legen Sie bei der Veranstaltung einen an. Die Person bekommt erst mit der Bestätigung eine Nachricht.</p><% } %>
+    <% } %>
+    <% if (assignable && (assignable.length || !b.occurrence_id) && can('bookings', 'write')) { %>
+    <form method="post" action="/admin/bookings/<%= b.id %>/occurrence" class="inline-form<%= errors.occurrence ? ' err' : '' %>">
+      <label class="field"><span class="lbl"><%= b.occurrence_id ? 'Anderer Termin' : 'Termin zuweisen' %></span>
+        <select name="occurrence_id">
+          <option value="">– bitte wählen –</option>
+          <% assignable.filter((o) => o.id !== b.occurrence_id).forEach((o) => { %><option value="<%= o.id %>"><%= formatDateRange(o.first_date, o.last_date) %><%= o.status !== 'published' ? ' (nicht veröffentlicht)' : '' %></option><% }) %>
+        </select>
+        <% if (!assignable.length) { %><small class="hint">Diese Veranstaltung hat keine kommenden Termine. <a href="/admin/events/<%= b.event_id %>">Zur Veranstaltung</a></small><% } %>
+        <% if (errors.occurrence) { %><small class="errmsg"><%= errors.occurrence %></small><% } %></label>
+      <button class="btn sm"<%= assignable.filter((o) => o.id !== b.occurrence_id).length ? '' : ' disabled' %>>Zuweisen</button>
+    </form>
+    <% } %>
     <h2>Gebucht von</h2>
     <dl class="meta two">
       <dt>Name</dt><dd><%= b.first_name %> <%= b.last_name %></dd>
@@ -35,7 +52,9 @@
     <% if (canEdit) { %>
     <div class="stack">
       <% const notifyBox = isModuleEnabled('messages') ? '<input type="hidden" name="notify_present" value="1"><label class="check small"><input type="checkbox" name="notify" value="1" checked> Person per E-Mail benachrichtigen</label>' : ''; %>
-      <% if (['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) { %>
+      <% if (['requested', 'waitlisted'].includes(b.status) && !b.occurrence_id) { %>
+      <p class="small muted">Bestätigen geht erst mit einem Termin (links zuweisen).</p>
+      <% } else if (['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) { %>
       <form method="post" action="/admin/bookings/<%= b.id %>/confirm" class="stack">
         <button class="btn ok">Bestätigen</button>
         <% if (b.price_fixed_at === 'confirmation') { %><small class="hint">Der Preis wird dabei neu berechnet.</small><% } %>

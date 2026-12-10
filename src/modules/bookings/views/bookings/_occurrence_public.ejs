@@ -2,12 +2,14 @@
 <% if (ext.mode !== 'none') { %>
 <div class="occ-booking">
   <% if (ext.can_book) { %>
-  <a class="btn sm" href="<%= ext.mode === 'external' ? ext.url : withLang(ext.url) %>"<%= ext.mode === 'external' ? ' target="_blank" rel="noopener"' : '' %>><%= ext.label %><%= ext.mode === 'external' ? ' ↗' : '' %></a>
+  <a class="btn sm" href="<%= ext.mode === 'external' ? ext.url : withLang(ext.url) %>"<%- ext.mode === 'external' ? ' target="_blank" rel="noopener"' : '' %>><%= ext.label %><%= ext.mode === 'external' ? ' ↗' : '' %></a>
   <% if (ext.state === 'waitlist') { %><span class="small muted"><%= t('book.waitlist_possible') %></span>
   <% } else if (ext.state === 'full') { %><span class="small muted"><%= t('book.full_request') %></span>
   <% } else if (ext.seats_left != null && ext.mode !== 'external') { %><span class="small muted"><%= ext.seats_left === 1 ? t('book.seat_left') : t('book.seats_left', { n: ext.seats_left }) %></span><% } %>
+  <% } else if (ext.mode === 'external' && !ext.url) { %><span class="pill"><%= ext.label %></span>
   <% } else if (ext.state === 'full') { %><span class="pill warn"><%= t('book.full') %></span>
   <% } else if (ext.state === 'not_yet_open') { %><span class="small muted"><%= t('book.not_yet') %></span>
   <% } else if (ext.state === 'closed') { %><span class="small muted"><%= t('book.closed') %></span><% } %>
+  <% if (ext.mode === 'external' && ext.note) { %><p class="small muted"><%= ext.note %></p><% } %>
 </div>
 <% } %>

@@ -354,6 +354,17 @@ function registration(o, now = new Date()) {
 
 const isPast = (o) => !!o.ends_at && new Date(o.ends_at) < new Date();
 
+/** Standorte (oberste Orte) eines Termins: site = der erste vor Ort (sonst online), sites = alle ohne Doppelte */
+function sitesOf(nodes) {
+  const seen = new Map();
+  for (const n of nodes) {
+    const s = locations.siteApi(n);
+    if (!seen.has(s.id)) seen.set(s.id, s);
+  }
+  const sites = [...seen.values()];
+  return { site: sites.find((s) => !s.is_online) || sites[0] || null, sites };
+}
+
 /** Termin für die API. eventExt: Ausgabe der Veranstaltungs-Erweiterungen (Kategorien, Felder), occExt: der Termin-Erweiterungen. */
 function toApi(o, { tree, eventExt = {}, occExt = {}, lang = null }) {
   const loc = (id) => tree.byId.get(id);
@@ -380,6 +391,7 @@ function toApi(o, { tree, eventExt = {}, occExt = {}, lang = null }) {
       location_ids: s.locationIds, // Details unter locations
     })),
     locations: o.allLocationIds.map(loc).filter(Boolean).map((n) => locations.toApi(n)),
+    ...sitesOf(o.allLocationIds.map(loc).filter(Boolean)),
     capacity: o.capacity,
     waitlist_enabled: !!o.waitlist_enabled,
     registration: registration(o),

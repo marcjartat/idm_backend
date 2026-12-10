@@ -1,0 +1,27 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Externe Buchungssysteme</h1>
+  <a class="btn" href="/admin/booking-systems/new">+ Neues Buchungssystem</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Systeme außerhalb dieser App, z. B. ein Partnerportal oder ein Ticketshop. Gewählt werden sie an der Veranstaltung oder am Termin unter Buchung › „Externes Buchungssystem“. Ohne Adresse gibt es keinen Knopf, Buchende sehen nur die Beschriftung und den Hinweis.</p>
+<% if (!rows.length) { %>
+<p class="panel muted">Noch keine Buchungssysteme.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Name</th><th>Beschriftung</th><th>Adresse</th><th>Verwendet</th></tr></thead>
+  <tbody>
+  <% rows.forEach((s) => { %>
+  <tr<%= s.is_active ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/booking-systems/<%= s.id %>"><b><%= s.name %></b></a><%- include('partials/langchips', { langs: s.langs }) %><% if (!s.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td class="small"><%= s.label || '' %></td>
+    <td class="small"><% if (s.url) { %><code><%= s.url %></code><% } else { %><span class="muted">keine (nur Hinweis)</span><% } %></td>
+    <td class="small"><%= s.usage_count %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

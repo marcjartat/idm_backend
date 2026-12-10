@@ -301,10 +301,11 @@ const manualKeys = (key) => {
 const CREATED = { confirmed: 'booking_confirmed', requested: 'request_received', waitlisted: 'waitlisted' };
 
 const handlers = {
-  async 'booking.created'({ id, status, source, notify, userId }) {
+  async 'booking.created'({ id, status, source, notify, userId, eventRequest }) {
     // Wartet auf die Online-Zahlung: Mails erst, wenn bezahlt ist (booking.confirmed mit via: 'payment')
     if (status === 'pending') return;
-    if (CREATED[status] && notify !== false) await queueForBooking(CREATED[status], id, userId ? { userId } : undefined);
+    const key = eventRequest ? 'event_request_received' : CREATED[status];
+    if (key && notify !== false) await queueForBooking(key, id, userId ? { userId } : undefined);
     // In der Verwaltung angelegt: das Team weiß es schon
     if (source !== 'admin') await queueForBooking('staff_new_booking', id);
   },

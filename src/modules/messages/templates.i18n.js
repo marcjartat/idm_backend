@@ -15,6 +15,13 @@ const en = {
 <p>We look forward to seeing you!</p>
 <p>Kind regards<br>{{absender}}</p>`,
   },
+  event_request_received: {
+    subject: 'Your request {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Dear {{vorname}} {{nachname}},</p>
+<p>thank you for your request for <b>{{veranstaltung}}</b> for {{anzahl}} person(s). We will get back to you with a suggested date. Your place is only fixed once we confirm.</p>
+<p>You can view your request here: {{link}}</p>
+<p>Kind regards<br>{{absender}}</p>`,
+  },
   request_received: {
     subject: 'Your request {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Dear {{vorname}} {{nachname}},</p>
@@ -105,6 +112,13 @@ const it = {
 <p>Ti aspettiamo!</p>
 <p>Cordiali saluti<br>{{absender}}</p>`,
   },
+  event_request_received: {
+    subject: 'La tua richiesta {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Gentile {{vorname}} {{nachname}},</p>
+<p>grazie per la richiesta per <b>{{veranstaltung}}</b> per {{anzahl}} persona/e. Ti contatteremo con una proposta di data. Il posto è garantito solo con la nostra conferma.</p>
+<p>Puoi visualizzare la richiesta qui: {{link}}</p>
+<p>Cordiali saluti<br>{{absender}}</p>`,
+  },
   request_received: {
     subject: 'La tua richiesta {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Gentile {{vorname}} {{nachname}},</p>
@@ -193,6 +207,13 @@ const es = {
 <p>{{positionen}}</p>
 <p>También encontrará la confirmación de reserva en el archivo adjunto. Puede consultar su reserva en cualquier momento aquí: {{link}}</p>
 <p>¡Le esperamos!</p>
+<p>Un cordial saludo<br>{{absender}}</p>`,
+  },
+  event_request_received: {
+    subject: 'Su solicitud {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
+<p>muchas gracias por su solicitud para <b>{{veranstaltung}}</b> para {{anzahl}} persona(s). Nos pondremos en contacto con una propuesta de fecha. La plaza solo queda fijada con nuestra confirmación.</p>
+<p>Puede consultar su solicitud aquí: {{link}}</p>
 <p>Un cordial saludo<br>{{absender}}</p>`,
   },
   request_received: {

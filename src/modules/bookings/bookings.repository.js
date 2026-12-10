@@ -2,12 +2,12 @@ const db = require('../../db/pool');
 
 /* ---------- Buchungsart ---------- */
 
-const SETTING_COLS = 'mode, external_url, external_label, price_fixed_at, participant_mode, payment_options';
+const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options';
 
 /** { eventId: Einstellung } */
 async function eventSettings(ids) {
   if (!ids.length) return {};
-  const [rows] = await db.query(`SELECT event_id AS id, ${SETTING_COLS} FROM event_booking WHERE event_id IN (?)`, [ids]);
+  const [rows] = await db.query(`SELECT event_id AS id, ${SETTING_COLS}, event_requests FROM event_booking WHERE event_id IN (?)`, [ids]);
   return Object.fromEntries(rows.map((r) => [r.id, r]));
 }
 
@@ -25,16 +25,18 @@ async function saveSettings(conn, table, fk, id, s) {
     return;
   }
   await conn.query(
-    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_url, external_label, price_fixed_at, participant_mode, payment_options) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_url = VALUES(external_url),
-       external_label = VALUES(external_label), price_fixed_at = VALUES(price_fixed_at),
+    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options) VALUES (?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_system_id = VALUES(external_system_id), price_fixed_at = VALUES(price_fixed_at),
        participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options)`,
-    [id, s.mode, s.external_url, s.external_label, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice']);
+    [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice']);
+  // Nur an der Veranstaltung: Anfragen ohne Termin
+  if (table === 'event_booking') await conn.query('UPDATE event_booking SET event_requests = ? WHERE event_id = ?', [s.event_requests ? 1 : 0, id]);
 }
 
 async function copySettings(conn, table, fk, fromId, toId) {
+  const cols = table === 'event_booking' ? `${SETTING_COLS}, event_requests` : SETTING_COLS;
   await conn.query(
-    `INSERT INTO \`${table}\` (\`${fk}\`, ${SETTING_COLS}) SELECT ?, ${SETTING_COLS} FROM \`${table}\` WHERE \`${fk}\` = ?`,
+    `INSERT INTO \`${table}\` (\`${fk}\`, ${cols}) SELECT ?, ${cols} FROM \`${table}\` WHERE \`${fk}\` = ?`,
     [toId, fromId]);
 }
 
@@ -78,7 +80,7 @@ async function lockOccurrence(conn, id) {
 }
 
 const BOOKING_FIELDS = [
-  'number', 'access_token', 'occurrence_id', 'kind', 'status', 'quantity', 'price_fixed_at',
+  'number', 'access_token', 'occurrence_id', 'event_id', 'kind', 'status', 'quantity', 'price_fixed_at',
   'first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id',
   'message', 'user_id', 'currency', 'total_cents', 'payment_method', 'payment_provider', 'payment_status', 'hold_until', 'terms_accepted_at', 'source', 'lang', 'confirmed_at',
 ];
@@ -109,19 +111,21 @@ async function replaceItems(conn, bookingId, items) {
     [items.map((it, i) => [it.id, bookingId, ...ITEM_FIELDS.map((f) => (it[f] === undefined ? null : it[f])), i])]);
 }
 
-const LIST_COLS = `b.*, o.event_id, DATE_FORMAT(o.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(o.last_date, '%Y-%m-%d') AS last_date,
+const LIST_COLS = `b.*, DATE_FORMAT(o.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(o.last_date, '%Y-%m-%d') AS last_date,
   o.timezone, o.starts_at, o.capacity, o.status AS occurrence_status, e.title AS event_title, e.slug AS event_slug,
   uu.name AS updated_by_name`;
-const LIST_FROM = `FROM bookings b JOIN event_occurrences o ON o.id = b.occurrence_id JOIN events e ON e.id = o.event_id
+// Anfragen ohne Termin: occurrence_id leer, die Spalten des Termins sind dann NULL
+const LIST_FROM = `FROM bookings b JOIN events e ON e.id = b.event_id LEFT JOIN event_occurrences o ON o.id = b.occurrence_id
   LEFT JOIN users uu ON uu.id = b.updated_by_user_id`;
 
-/** Buchungen, neueste zuerst. Filter: status, occurrenceId, eventId, q (Nummer, Name, E-Mail, Firma) */
-async function list({ status = null, occurrenceId = null, eventId = null, q = null, limit = 500 } = {}) {
+/** Buchungen, neueste zuerst. Filter: status, occurrenceId, eventId, withoutOccurrence, q (Nummer, Name, E-Mail, Firma) */
+async function list({ status = null, occurrenceId = null, eventId = null, withoutOccurrence = false, q = null, limit = 500 } = {}) {
   const where = [];
   const params = [];
   if (status) { where.push('b.status = ?'); params.push(status); }
   if (occurrenceId) { where.push('b.occurrence_id = ?'); params.push(occurrenceId); }
-  if (eventId) { where.push('o.event_id = ?'); params.push(eventId); }
+  if (eventId) { where.push('b.event_id = ?'); params.push(eventId); }
+  if (withoutOccurrence) where.push('b.occurrence_id IS NULL');
   if (q) {
     const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
     where.push(`(b.number LIKE ? OR b.email LIKE ? OR b.company LIKE ? OR CONCAT(b.first_name, ' ', b.last_name) LIKE ?
@@ -173,6 +177,15 @@ async function expiredHolds(limit = 100) {
   return rows.map((r) => r.id);
 }
 
+/** Offene Anfragen ohne Termin, je Veranstaltung → { eventId: n } (ohne eventIds: alle) */
+async function openEventRequests(eventIds = null) {
+  if (eventIds && !eventIds.length) return {};
+  const [rows] = await db.query(
+    `SELECT event_id, COUNT(*) AS n FROM bookings WHERE occurrence_id IS NULL AND status IN ('requested', 'waitlisted')
+      ${eventIds ? 'AND event_id IN (?)' : ''} GROUP BY event_id`, eventIds ? [eventIds] : []);
+  return Object.fromEntries(rows.map((r) => [r.event_id, Number(r.n)]));
+}
+
 async function countForOccurrence(occurrenceId) {
   const [[r]] = await db.query('SELECT COUNT(*) AS n FROM bookings WHERE occurrence_id = ?', [occurrenceId]);
   return Number(r.n);
@@ -181,5 +194,5 @@ async function countForOccurrence(occurrenceId) {
 module.exports = {
   eventSettings, occurrenceSettings, saveSettings, copySettings, nextNumber,
   seatCounts, lockOccurrence, insert, insertParticipants, replaceItems,
-  list, countByStatus, findById, findByToken, participantsFor, itemsFor, update, countForOccurrence, expiredHolds,
+  list, countByStatus, findById, findByToken, participantsFor, itemsFor, update, countForOccurrence, openEventRequests, expiredHolds,
 };

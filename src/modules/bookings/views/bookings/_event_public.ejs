@@ -1,0 +1,7 @@
+<%# Öffentlich an der Veranstaltung: Anfrage ohne Termin (ext: bookings.settings eventExt.output) %>
+<% if (ext.event_request) { %>
+<div class="occ-booking event-request">
+  <p class="small"><%= t('erq.teaser') %></p>
+  <a class="btn sm" href="<%= withLang('/veranstaltungen/' + event.slug + '/anfrage') %>"><%= t('erq.button') %></a>
+</div>
+<% } %>

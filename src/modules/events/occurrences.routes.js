@@ -32,6 +32,11 @@ async function filters(query, tree, { defaultWhen = 'upcoming' } = {}) {
     const n = tree.byId.get(String(query.location));
     f.locationIds = n ? [n.id, ...locations.descendantIds(n)] : [];
   }
+  if (query.city) {
+    // Standort-Filter: Stadt des obersten Orts, mehrere mit Komma
+    const ids = locations.idsInCities(tree, String(query.city).split(','));
+    f.locationIds = f.locationIds ? f.locationIds.filter((id) => ids.includes(id)) : ids;
+  }
   const eventFilter = await eventExtensions.filterIds(query);
   if (eventFilter) f.eventIds = [...eventFilter];
   if (query.event) f.eventIds = f.eventIds ? f.eventIds.filter((id) => id === query.event) : [String(query.event)];

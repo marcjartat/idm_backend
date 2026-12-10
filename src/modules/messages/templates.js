@@ -31,6 +31,15 @@ const TEMPLATES = [
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
+    key: 'event_request_received', label: 'Anfrage ohne Termin eingegangen', recipient: 'booker', attachPdf: false,
+    when: 'Eine Veranstaltung wurde ohne Termin angefragt (Einstellung „Anfragen ohne Termin möglich“).',
+    subject: 'Ihre Anfrage {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>vielen Dank für Ihre Anfrage zu <b>{{veranstaltung}}</b> für {{anzahl}} Person(en). Wir melden uns mit einem Terminvorschlag. Erst mit unserer Bestätigung ist der Platz fix.</p>
+<p>Ihre Anfrage können Sie hier ansehen: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
     key: 'waitlisted', label: 'Auf der Warteliste', recipient: 'booker', attachPdf: false,
     when: 'Der Termin war ausgebucht, die Buchung steht auf der Warteliste.',
     subject: 'Warteliste: {{veranstaltung}} ({{buchungsnummer}})',

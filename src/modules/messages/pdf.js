@@ -30,7 +30,7 @@ async function bookingPdf(data, settings) {
   doc.font('Helvetica-Bold').fontSize(16).text(title, MARGIN, doc.y, { width });
   doc.moveDown(0.6);
   doc.fontSize(12).text(b.event_title, { width });
-  doc.font('Helvetica').fontSize(10).text(time.formatDateRange(b.first_date, b.last_date, lang), { width });
+  doc.font('Helvetica').fontSize(10).text(b.occurrence_id ? time.formatDateRange(b.first_date, b.last_date, lang) : i18n.t(lang, 'booking.no_date'), { width });
   for (const s of data.sessions) doc.fillColor(GREY).text(`${time.formatDate(s.session_date, { weekday: true, lang })}, ${time.formatSessionTime(s, lang)}${s.note ? ' – ' + s.note : ''}`, { width });
   doc.fillColor('black');
   if (data.locations.length) doc.text(T('pdf.location', { list: data.locations.join(', ') }), { width });

@@ -313,6 +313,37 @@ function addressApi(a, lang) {
   return { ...rest, country_code: code || null, country: code ? countries.nameOf(code, lang) : null };
 }
 
+/** Oberster Ort im Baum (Standort): Name, Stadt und Land für Listen und Filter */
+function rootOf(n) {
+  return n.ancestors && n.ancestors.length ? n.ancestors[0] : n;
+}
+
+function siteApi(n) {
+  const r = rootOf(n);
+  const a = r.effective.address.value || {};
+  const code = a.country_code || null;
+  return {
+    id: r.id,
+    name: r.name,
+    city: a.city || null,
+    country_code: code,
+    country: code ? countries.nameOf(code, r.lang) : null,
+    is_online: !!r.is_online,
+    badge: color.badgeApi(r.effective.badge.value),
+  };
+}
+
+/** Ids aller Orte, deren oberster Ort in einer dieser Städte liegt (Vergleich ohne Groß-/Kleinschreibung) */
+function idsInCities(tree, cities) {
+  const want = new Set(cities.map((c) => String(c).trim().toLowerCase()).filter(Boolean));
+  const ids = [];
+  for (const r of tree.roots) {
+    const a = r.effective.address.value;
+    if (a && a.city && want.has(a.city.trim().toLowerCase())) ids.push(r.id, ...descendantIds(r));
+  }
+  return ids;
+}
+
 function toApi(n, ext = {}) {
   const e = n.effective;
   return {
@@ -338,7 +369,7 @@ function toApi(n, ext = {}) {
 }
 
 module.exports = {
-  tr, addressApi, extensions, registerReference, loadTree, getOr404, descendantIds, readInput, toForm,
+  tr, addressApi, extensions, registerReference, loadTree, getOr404, descendantIds, rootOf, siteApi, idsInCities, readInput, toForm,
   create, update, remove, usage, pathText, toApi,
   readTypeInput, typeToForm, getTypeOr404, createType, updateType, deleteType,
 };

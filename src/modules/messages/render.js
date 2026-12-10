@@ -74,7 +74,7 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
     text: {
       vorname: b.first_name, nachname: b.last_name, firma: b.company || '', email: b.email,
       buchungsnummer: b.number, status: statusText(b.status, lang),
-      veranstaltung: b.event_title, termin: time.formatDateRange(b.first_date, b.last_date, lang),
+      veranstaltung: b.event_title, termin: b.occurrence_id ? time.formatDateRange(b.first_date, b.last_date, lang) : T('booking.no_date'),
       ort: data.locations.join(', '), anzahl: String(b.quantity),
       summe: b.total_cents == null ? T('summary.price_open') : money(b.total_cents),
       absender: settings.sender_name || '',

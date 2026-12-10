@@ -363,7 +363,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
     const n = await repo.nextNumber(conn, 'booking', String(year));
     const booking = {
       ...r.booker, quantity: need, number: `${config.booking.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, access_token: token,
-      occurrence_id: o.id, kind: ctx.isRequest ? 'request' : 'booking', status,
+      occurrence_id: o.id, event_id: o.event_id, kind: ctx.isRequest ? 'request' : 'booking', status,
       price_fixed_at: ctx.isRequest ? ctx.setting.price_fixed_at : 'booking',
       currency: config.currency, total_cents: total,
       payment_method: online ? 'online' : 'invoice', payment_provider: online ? r.payWith : null,
@@ -380,6 +380,63 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
     return { id, token, status, number: booking.number, provider: booking.payment_provider };
   });
   await events.emit('booking.created', { id: result.id, status: result.status, source, notify, userId: user ? user.id : null });
+  return result;
+}
+
+/* ---------- Anfrage ohne Termin ---------- */
+
+/**
+ * Formular einer Anfrage ohne Termin: Veranstaltung (veröffentlicht, Einstellung erlaubt es), Sprache.
+ * Abgefragt werden die buchende Person, die Anzahl der Personen und eine Nachricht (z. B. Wunschzeitraum).
+ */
+async function eventRequestContext(slugOrId, { lang = null } = {}) {
+  lang = i18n.pick(lang);
+  const eventsRepo = require('../events/events.repository');
+  let ev = await eventsRepo.findPublishedBySlug(String(slugOrId));
+  if (!ev) {
+    const byId = await eventsRepo.findById(String(slugOrId));
+    ev = byId && byId.status === 'published' ? byId : null;
+  }
+  if (!ev) throw new HttpError(404, 'Veranstaltung nicht gefunden');
+  const s = (await repo.eventSettings([ev.id]))[ev.id];
+  if (!settings.allowsEventRequests(s)) throw new HttpError(404, 'Diese Veranstaltung lässt sich nicht ohne Termin anfragen.');
+  const event = { ...ev };
+  if (lang !== i18n.MAIN) {
+    const t = (await require('../events/events.service').tr.forLang([ev.id], lang))[ev.id];
+    if (t && t.title) event.title = t.title;
+  }
+  return {
+    event, lang, setting: s, eventRequest: true, isRequest: true, quantity: true, open: true,
+    pricing: { mode: null, options: [] }, payment: null, sections: [],
+    countries: countries.options(config.booking.topCountries, lang),
+    termsUrl: config.booking.termsUrl, currency: config.currency, defaultCountry: config.booking.defaultCountry,
+  };
+}
+
+/** Anfrage ohne Termin anlegen → { id, token, status, number } */
+async function createEventRequest(slugOrId, body, { source = 'public', lang = null } = {}) {
+  const ctx = await eventRequestContext(slugOrId, { lang });
+  const T = (key, vars) => i18n.t(ctx.lang, key, vars);
+  if (text(body.bk_hp)) throw new ValidationError({ booking: T('booking.err.rejected') }); // Falle für Bots
+  const r = readBooking(body, ctx);
+  if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
+  const id = crypto.randomUUID();
+  const token = newToken();
+  const items = buildTicketItems(r.tickets, ctx.pricing, ctx.lang);
+  const result = await withTransaction(async (conn) => {
+    const year = new Date().getFullYear();
+    const n = await repo.nextNumber(conn, 'booking', String(year));
+    const booking = {
+      ...r.booker, quantity: r.quantity, number: `${config.booking.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, access_token: token,
+      occurrence_id: null, event_id: ctx.event.id, kind: 'request', status: 'requested', price_fixed_at: 'confirmation',
+      currency: config.currency, total_cents: null, payment_method: 'invoice', payment_status: 'none',
+      terms_accepted_at: ctx.termsUrl ? new Date() : null, source, lang: ctx.lang,
+    };
+    await repo.insert(conn, id, booking);
+    await repo.replaceItems(conn, id, items);
+    return { id, token, status: 'requested', number: booking.number };
+  });
+  await events.emit('booking.created', { id: result.id, status: result.status, source, notify: true, userId: null, eventRequest: true });
   return result;
 }
 
@@ -426,10 +483,33 @@ async function repriceItems(b, participants, items) {
   return buildItems(ps, participants.map((p) => p.id), pricing, lang);
 }
 
+/**
+ * Termin zuweisen (Anfrage ohne Termin) oder ändern, solange die Anfrage offen ist. Nur Termine derselben
+ * Veranstaltung, nicht abgesagt. Ohne festen Preis wird er bei der Bestätigung berechnet.
+ */
+async function assignOccurrence(id, occurrenceId, user) {
+  const b = await getOr404(id);
+  if (!['requested', 'waitlisted'].includes(b.status)) throw new ValidationError({ occurrence: 'Einen Termin zuweisen lässt sich nur bei offenen Anfragen.' });
+  const o = occurrenceId ? await occRepo.findById(occurrenceId) : null;
+  if (!o || o.event_id !== b.event_id) throw new ValidationError({ occurrence: 'Bitte einen Termin dieser Veranstaltung wählen.' });
+  if (o.status === 'cancelled') throw new ValidationError({ occurrence: 'Dieser Termin ist abgesagt.' });
+  const v = { occurrence_id: o.id };
+  if (b.total_cents == null) v.price_fixed_at = 'confirmation';
+  await withTransaction((conn) => repo.update(conn, id, v, user.id));
+  await events.emit('booking.occurrence_assigned', { id, occurrenceId: o.id, from: b.occurrence_id, userId: user.id });
+}
+
+/** Termine, die einer Anfrage zugewiesen werden können: kommende, nicht abgesagte derselben Veranstaltung */
+async function assignableOccurrences(b) {
+  const list = await occRepo.list({ eventIds: [b.event_id], when: 'upcoming' });
+  return list.filter((o) => o.status !== 'cancelled');
+}
+
 /** opts: { allowOverbooking, notify: Person benachrichtigen (Vorgabe ja) } */
 async function confirm(id, { allowOverbooking = false, notify = true } = {}, user) {
   const b = await getOr404(id);
   if (!['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) throw new ValidationError({ action: 'Nur Anfragen, Wartelisten- und offene Buchungen lassen sich bestätigen.' });
+  if (!b.occurrence_id) throw new ValidationError({ action: 'Bitte zuerst einen Termin zuweisen.' });
   const participants = await repo.participantsFor(id);
   let items = await repo.itemsFor(id);
   if (b.price_fixed_at === 'confirmation') items = await repriceItems(b, participants, items);
@@ -482,7 +562,7 @@ async function setPayment(id, status, user) {
 /** Lässt sich die Buchung jetzt online bezahlen? → Anbieter-Liste oder null */
 async function onlinePayable(b) {
   if (!(b.total_cents > 0) || b.payment_status === 'paid') return null;
-  if (!['pending', 'expired', 'confirmed'].includes(b.status)) return null;
+  if (!['pending', 'expired', 'confirmed'].includes(b.status) || !b.occurrence_id) return null;
   const s = (await settings.resolve([b.occurrence_id]))[b.occurrence_id];
   const choices = paymentChoices(s, { mode: 'prices' }, { forRequest: true });
   // Bereits gewählte Online-Zahlung bleibt möglich, auch wenn die Einstellung inzwischen anders ist
@@ -584,6 +664,12 @@ function apiOptions(ctx, lang = i18n.MAIN) {
 
 /** Buchung als JSON für die Seite der Buchenden (über den geheimen Link): mit Personen-IDs und Teilen der Erweiterungen */
 async function toApiFull(b, lang = i18n.MAIN) {
+  lang = i18n.pick(lang);
+  if (lang !== i18n.MAIN) {
+    // Titel der Veranstaltung in der Sprache der Antwort
+    const t = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
+    if (t && t.title) b = { ...b, event_title: t.title };
+  }
   const d = await details(b);
   const out = toApi(d, lang);
   out.participants = d.participants.map((p) => ({ id: p.id, first_name: p.first_name, last_name: p.last_name, is_booker: !!p.is_booker }));
@@ -600,7 +686,9 @@ function toApi(d, lang = i18n.MAIN) {
   const b = d.booking;
   return {
     id: b.id, number: b.number, kind: b.kind, lang: b.lang || i18n.MAIN, status: b.status, status_text: i18n.t(lang, `booking.status.${b.status}`), quantity: b.quantity,
-    occurrence: { id: b.occurrence_id, event_title: b.event_title, first_date: b.first_date, last_date: b.last_date },
+    event: { id: b.event_id, slug: b.event_slug, title: b.event_title },
+    // null bei einer Anfrage ohne Termin (bis die Redaktion einen zuweist)
+    occurrence: b.occurrence_id ? { id: b.occurrence_id, event_title: b.event_title, first_date: b.first_date, last_date: b.last_date } : null,
     participants: d.participants.map((p) => ({ first_name: p.first_name, last_name: p.last_name })),
     items: d.items.map((it) => ({ label: it.label, price_group: it.price_group_label, location: it.location_name, persons: it.persons, quantity: it.quantity, unit_amount: it.unit_amount_cents, total: it.total_cents, tax_rate: it.tax_rate })),
     currency: b.currency, total: b.total_cents, total_text: b.total_cents == null ? null : money(b.total_cents),
@@ -612,6 +700,7 @@ function toApi(d, lang = i18n.MAIN) {
 module.exports = {
   STATUSES, PAYMENT_STATUSES, PAYMENT_METHODS, money, extensions, pageUrl,
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
+  eventRequestContext, createEventRequest, assignOccurrence, assignableOccurrences,
   bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown,
   setPaymentHook, paymentLabel, onlinePayable, holdForPayment, markPaid, expireHolds,
 };

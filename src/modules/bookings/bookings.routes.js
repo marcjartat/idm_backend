@@ -48,6 +48,30 @@ pub.post('/buchen/:id', parseForm, asyncHandler(async (req, res) => {
   }
 }));
 
+/* Anfrage ohne Termin (Einstellung an der Veranstaltung) */
+
+async function renderEventRequest(res, ctx, { form = {}, errors = {}, status = 200 }) {
+  res.status(status).render('bookings/public/event_request', {
+    title: `${i18n.t(ctx.lang, 'erq.title')}: ${ctx.event.title}`, ctx, form, errors,
+  });
+}
+
+pub.get('/veranstaltungen/:slug/anfrage', asyncHandler(async (req, res) => {
+  const ctx = await service.eventRequestContext(req.params.slug, { lang: req.lang });
+  await renderEventRequest(res, ctx, { form: { quantity: '1' } });
+}));
+
+pub.post('/veranstaltungen/:slug/anfrage', express.urlencoded({ extended: false, limit: '50kb' }), asyncHandler(async (req, res) => {
+  try {
+    const r = await service.createEventRequest(req.params.slug, req.body, { source: 'public', lang: req.lang });
+    res.redirect(303, `/buchung/${r.token}?neu=1`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    const ctx = await service.eventRequestContext(req.params.slug, { lang: req.lang });
+    await renderEventRequest(res, ctx, { form: req.body, errors: err.errors, status: 422 });
+  }
+}));
+
 /** Buchung über den geheimen Link; 404 ohne Hinweis, ob es die Buchung gibt */
 async function byToken(token) {
   const b = /^[A-Za-z0-9_-]{43}$/.test(token) ? await repo.findByToken(token) : null;
@@ -145,6 +169,40 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
   });
 }));
 
+/*
+ * Anfrage ohne Termin: /api/events/:ref/requests (ref = Slug oder Id; nur wenn booking.event_request in /api/events)
+ * GET  …/requests/options → was angegeben werden muss
+ * POST …/requests { booker: { first_name, last_name, email, phone, company }, quantity, message, terms_accepted, website, lang }
+ *   → 201 die Anfrage (wie GET /api/bookings/:token, occurrence: null) mit token und page_url; 422 { errors }
+ */
+const eventApi = express.Router();
+eventApi.use(express.json({ limit: '50kb' }));
+
+eventApi.get('/:ref/requests/options', asyncHandler(async (req, res) => {
+  const ctx = await service.eventRequestContext(req.params.ref, { lang: req.lang });
+  res.json({
+    data: {
+      event: { id: ctx.event.id, slug: ctx.event.slug, title: ctx.event.title },
+      fields: { required: ['first_name', 'last_name', 'email', 'quantity'], optional: ['phone', 'company', 'message'] },
+      max_quantity: 50, terms_url: ctx.termsUrl,
+    },
+  });
+}));
+
+eventApi.post('/:ref/requests', asyncHandler(async (req, res) => {
+  try {
+    const json = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const lang = json.lang != null ? String(json.lang) : req.lang;
+    const body = service.bodyFromJson({ ...json, participants: [], quantity: json.quantity == null ? '' : json.quantity });
+    const r = await service.createEventRequest(req.params.ref, body, { source: 'api', lang });
+    const b = await repo.findById(r.id);
+    res.status(201).json({ data: { ...(await service.toApiFull(b, b.lang)), token: r.token, url: `/buchung/${r.token}`, page_url: service.pageUrl(r.token) } });
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    res.status(422).json({ error: 'validation', errors: err.errors });
+  }
+}));
+
 /* Buchung über den geheimen Link (für Frontends): GET /api/bookings/:token, weitere Module hängen sich an */
 
 const tokenApi = express.Router();
@@ -164,7 +222,7 @@ const admin = express.Router();
 const NOTICES = {
   created: 'Buchung angelegt.', proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
   payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.', payment_checked: 'Status beim Zahlungsanbieter abgefragt.', refund: 'Erstattung eingereiht, sie wird beim Anbieter ausgeführt.',
-  message: 'Nachricht eingereiht.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
+  message: 'Nachricht eingereiht.', occurrence: 'Termin zugewiesen.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
 };
 
 /** „Person benachrichtigen“: nur wenn das Kästchen im Formular stand und abgehakt wurde, nicht benachrichtigen */
@@ -175,9 +233,11 @@ admin.get('/', asyncHandler(async (req, res) => {
   const q = req.query.q ? String(req.query.q).trim().slice(0, 100) : null;
   const occurrenceId = req.query.occurrence ? String(req.query.occurrence) : null;
   const eventId = req.query.event ? String(req.query.event) : null;
-  const bookings = await repo.list({ status, q, occurrenceId, eventId });
+  const withoutOccurrence = req.query.ohne_termin === '1';
+  const bookings = await repo.list({ status, q, occurrenceId, eventId, withoutOccurrence });
+  const openRequests = Object.values(await repo.openEventRequests()).reduce((s, n) => s + n, 0);
   res.render('bookings/admin/list', {
-    title: 'Buchungen', bookings, counts: await repo.countByStatus(), status, q, query: req.query,
+    title: 'Buchungen', bookings, counts: await repo.countByStatus(), status, q, query: req.query, withoutOccurrence, openRequests,
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES,
     filterOccurrence: occurrenceId && bookings[0] ? bookings[0] : null,
   });
@@ -226,9 +286,10 @@ async function renderDetail(req, res, { errors = {}, status = 200, id = req.para
   const sections = (await service.extensions.adminSections(b, d.participants)).filter((s) => access.can(req.user, s.name, 'read'));
   const cancelSections = ['pending', 'confirmed'].includes(b.status)
     ? (await service.extensions.cancelSections(b)).filter((s) => access.can(req.user, s.name, 'write')) : [];
+  const assignable = ['requested', 'waitlisted'].includes(b.status) ? await service.assignableOccurrences(b) : [];
   res.status(status).render('bookings/admin/show', {
     title: `${b.kind === 'request' ? 'Anfrage' : 'Buchung'} ${b.number}`,
-    ...d, errors, sections, cancelSections,
+    ...d, errors, sections, cancelSections, assignable,
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     notice: NOTICES[req.query.notice] || null,
   });
@@ -250,6 +311,7 @@ admin.post('/:id/confirm', action((req) => service.confirm(req.params.id, { allo
 admin.post('/:id/decline', action((req) => service.decline(req.params.id, req.user, { notify: notifyOf(req) }), 'declined'));
 admin.post('/:id/cancel', action((req) => service.cancel(req.params.id, req.user, { notify: notifyOf(req), body: req.body }), 'cancelled'));
 admin.post('/:id/payment', action((req) => service.setPayment(req.params.id, String(req.body.payment_status || ''), req.user), 'payment'));
+admin.post('/:id/occurrence', action((req) => service.assignOccurrence(req.params.id, String(req.body.occurrence_id || ''), req.user), 'occurrence'));
 admin.post('/:id/note', action((req) => service.saveNote(req.params.id, req.body.internal_note, req.user), 'note'));
 
-module.exports = { pub, api, tokenApi, admin, byToken, parseForm, jsonOrMultipart, renderBookingPage, renderAdminBooking: renderDetail };
+module.exports = { pub, api, eventApi, tokenApi, admin, byToken, parseForm, jsonOrMultipart, renderBookingPage, renderAdminBooking: renderDetail };

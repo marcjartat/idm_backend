@@ -3,6 +3,7 @@
 <h2>Buchung</h2>
 <input type="hidden" name="booking_present" value="1">
 <div class="booking-settings" data-booking-settings>
+<% if (ext.openRequests) { %><p class="notice warn small"><%= ext.openRequests === 1 ? 'Es gibt 1 Anfrage ohne Termin' : 'Es gibt ' + ext.openRequests + ' Anfragen ohne Termin' %> zu dieser Veranstaltung. Sie können ihr einen Termin zuweisen: <a href="/admin/bookings?ohne_termin=1&amp;event=<%= ext.eventId %>">Anfragen ansehen</a></p><% } %>
 <% if (ext.child) { %>
   <% if (ext.summary) { const s = ext.summary; %>
   <p class="small">Bisher: <b><%= s.taken %></b> Teilnehmende gebucht<%= s.requested ? ', ' + s.requested + ' angefragt' : '' %><%= s.waitlisted ? ', ' + s.waitlisted + ' auf der Warteliste' : '' %>
@@ -32,18 +33,24 @@
         </select>
         <small class="hint">Online: direkt beim Buchen, die Plätze sind bis zur Zahlung gehalten. Bei Anfragen nach der Bestätigung.</small></label>
       <% } else { %><input type="hidden" name="booking_payment_options" value="<%= v.payment_options %>"><% } %>
+      <% if (!ext.child) { %>
+      <div class="field wide" data-bk-show="direct request">
+        <label class="check"><input type="checkbox" name="booking_event_requests" value="1"<%= v.event_requests ? ' checked' : '' %>> Anfragen ohne Termin möglich</label>
+        <small class="hint">Buchende können die Veranstaltung auch ohne Termin anfragen, z. B. wenn gerade keiner geplant ist. Die Anfrage erscheint unter Buchungen; dort weisen Sie ihr einen Termin zu.</small>
+      </div>
+      <% } %>
       <label class="field" data-bk-show="request"><span class="lbl">Preis gilt</span>
         <select name="booking_price_fixed_at">
           <% Object.entries(ext.priceFixed).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.price_fixed_at === k ? ' selected' : '' %>><%= l %></option><% }) %>
         </select>
         <small class="hint">Bei der Bestätigung wird der dann gültige Preis neu berechnet.</small></label>
-      <label class="field wide<%= errors.booking_external_url ? ' err' : '' %>" data-bk-show="external"><span class="lbl">Adresse des Buchungssystems</span>
-        <input name="booking_external_url" value="<%= v.external_url %>" placeholder="https://tickets.example.com/kurs/{occurrence_id}">
-        <small class="hint">Platzhalter: {occurrence_id}, {event_slug}, {date} (erster Tag)</small>
-        <% if (errors.booking_external_url) { %><small class="errmsg"><%= errors.booking_external_url %></small><% } %></label>
-      <label class="field<%= errors.booking_external_label ? ' err' : '' %>" data-bk-show="external"><span class="lbl">Beschriftung des Knopfs</span>
-        <input name="booking_external_label" value="<%= v.external_label %>" placeholder="Zur Buchung">
-        <% if (errors.booking_external_label) { %><small class="errmsg"><%= errors.booking_external_label %></small><% } %></label>
+      <label class="field wide<%= errors.booking_external_system ? ' err' : '' %>" data-bk-show="external"><span class="lbl">Buchungssystem</span>
+        <select name="booking_external_system">
+          <option value="">– bitte wählen –</option>
+          <% (ext.systems || []).forEach((o) => { %><option value="<%= o.value %>"<%= v.external_system_id === o.value ? ' selected' : '' %>><%= o.label %></option><% }) %>
+        </select>
+        <small class="hint">Adresse, Beschriftung und Hinweis stehen im Katalog<% if (!locals.can || can('bookings', 'write')) { %>: <a href="/admin/booking-systems" target="_blank">Externe Buchungssysteme</a><% } %>.<% if (!(ext.systems || []).length) { %> Noch kein Eintrag vorhanden.<% } %></small>
+        <% if (errors.booking_external_system) { %><small class="errmsg"><%= errors.booking_external_system %></small><% } %></label>
     </div>
     <p class="muted small">Direkt: Buchung in dieser App, bezahlt wird auf Rechnung. Anfrage: Sie bestätigen oder lehnen jede Anfrage ab.<% if (!ext.child) { %> Termine übernehmen die Buchungsart, solange sie keine eigene haben.<% } %></p>
   </div>

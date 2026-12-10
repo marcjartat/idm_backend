@@ -20,7 +20,7 @@ module.exports = {
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
-    require('../../lib/access').registerArea({ key: 'bookings', label: 'Buchungen', prefixes: ['/admin/bookings'], module: 'bookings', hint: 'Bearbeiten: bestätigen, ablehnen, stornieren, Zahlung und Notiz' });
+    require('../../lib/access').registerArea({ key: 'bookings', label: 'Buchungen', prefixes: ['/admin/bookings', '/admin/booking-systems'], module: 'bookings', hint: 'Bearbeiten: bestätigen, ablehnen, stornieren, Zahlung und Notiz, externe Buchungssysteme' });
     const isEnabled = () => modules.isEnabled('bookings');
     const events = modules.all().find((m) => m.name === 'events');
     const ext = makeExtensions(isEnabled);
@@ -30,8 +30,11 @@ module.exports = {
     app.use(modules.gate('bookings', routes.pub));
     app.use('/api/occurrences', modules.gate('bookings', routes.api));
     app.use('/api/bookings', modules.gate('bookings', routes.tokenApi));
+    app.use('/api/events', modules.gate('bookings', routes.eventApi)); // Anfragen ohne Termin
     app.use('/admin/bookings', modules.gate('bookings', routes.admin));
-    app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, group: 'sales', module: 'bookings' });
+    app.use('/admin/booking-systems', modules.gate('bookings', require('./booking-systems.routes').admin));
+    app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, group: 'sales', module: 'bookings' },
+      { href: '/admin/booking-systems', label: 'Externe Buchungssysteme', order: 18, group: 'sales', module: 'bookings' });
     // Gehaltene Plätze (Online-Zahlung) nach Ablauf freigeben
     require('../../lib/jobs').register('booking-holds', 60 * 1000, service.expireHolds);
   },

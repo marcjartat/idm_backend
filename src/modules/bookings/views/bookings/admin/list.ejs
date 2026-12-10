@@ -6,12 +6,14 @@
   <a class="chip" href="?<%= new URLSearchParams({ ...query, status: k }).toString() %>" aria-current="<%= status === k %>"><%= label %><span class="cnt"><%= counts[k] || 0 %></span></a>
   <% }) %>
 </nav>
+<% if (openRequests && !withoutOccurrence) { %><p class="notice warn"><%= openRequests === 1 ? '1 Anfrage ohne Termin wartet' : openRequests + ' Anfragen ohne Termin warten' %> auf einen Termin. <a href="?ohne_termin=1">Ansehen</a></p><% } %>
 <form class="filters" method="get">
   <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
   <% if (query.occurrence) { %><input type="hidden" name="occurrence" value="<%= query.occurrence %>"><% } %>
+  <label class="check small"><input type="checkbox" name="ohne_termin" value="1"<%= withoutOccurrence ? ' checked' : '' %> onchange="this.form.submit()"> nur ohne Termin</label>
   <label>Suche <input name="q" value="<%= q || '' %>" placeholder="Nummer, Name, E-Mail, Firma" size="28"></label>
   <button class="btn ghost sm">Suchen</button>
-  <% if (q || query.occurrence || query.event) { %><a class="small" href="?<%= status ? 'status=' + status : '' %>">alle Termine, ohne Suche</a><% } %>
+  <% if (q || query.occurrence || query.event || withoutOccurrence) { %><a class="small" href="?<%= status ? 'status=' + status : '' %>">alle Termine, ohne Suche</a><% } %>
 </form>
 <% if (filterOccurrence) { %><p class="small">Termin: <a href="/admin/occurrences/<%= filterOccurrence.occurrence_id %>"><b><%= filterOccurrence.event_title %></b>, <%= formatDateRange(filterOccurrence.first_date, filterOccurrence.last_date) %></a></p><% } %>
 
@@ -25,7 +27,8 @@
   <% bookings.forEach((b) => { %>
   <tr>
     <td><a href="/admin/bookings/<%= b.id %>"><b><%= b.number %></b></a><div class="small muted"><%= formatDateTime(b.created_at) %><%= b.kind === 'request' ? ' · Anfrage' : '' %></div></td>
-    <td><a href="/admin/occurrences/<%= b.occurrence_id %>"><%= b.event_title %></a><div class="small muted"><%= formatDateRange(b.first_date, b.last_date) %></div></td>
+    <% if (b.occurrence_id) { %><td><a href="/admin/occurrences/<%= b.occurrence_id %>"><%= b.event_title %></a><div class="small muted"><%= formatDateRange(b.first_date, b.last_date) %></div></td>
+    <% } else { %><td><a href="/admin/events/<%= b.event_id %>"><%= b.event_title %></a><div class="small"><span class="pill warn">ohne Termin</span></div></td><% } %>
     <td><%= b.first_name %> <%= b.last_name %><div class="small muted"><%= b.company || b.email %></div></td>
     <td class="num"><%= b.quantity %></td>
     <td class="num"><%= b.total_cents == null ? 'offen' : formatMoneyBooking(b.total_cents) %></td>
