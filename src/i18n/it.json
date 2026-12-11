@@ -270,6 +270,7 @@
   "rq.send": "Invia documento",
   "rq.submit_until": "Presentare entro il {date}.",
   "rq.title": "Requisiti",
+  "series.more": "Altri eventi della serie «{name}»",
   "site.brand": "Amministrazione",
   "site.title": "Eventi",
   "speakers.label": "Relatori",

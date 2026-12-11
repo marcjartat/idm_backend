@@ -270,6 +270,7 @@
   "rq.send": "Nachweis senden",
   "rq.submit_until": "Bitte bis {date} nachreichen.",
   "rq.title": "Voraussetzungen",
+  "series.more": "Weitere Veranstaltungen der Reihe „{name}“",
   "site.brand": "Verwaltung",
   "site.title": "Veranstaltungen",
   "speakers.label": "Referent:innen",

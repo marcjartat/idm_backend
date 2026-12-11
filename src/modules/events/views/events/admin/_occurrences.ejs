@@ -1,16 +1,11 @@
-<%# Termine auf der Seite der Veranstaltung. occurrences (hydriert), tree %>
-<section class="panel" id="termine">
-  <div class="pagehead">
-    <h2>Termine</h2>
-    <a class="btn sm" href="/admin/occurrences/new?event=<%= event.id %>">+ Neuer Termin</a>
-  </div>
-  <% if (!occurrences.length) { %>
-  <p class="muted small">Noch keine Termine. Neue Termine übernehmen die Vorgaben dieser Veranstaltung.</p>
-  <% } else { %>
+<%# Termine auf der Seite der Veranstaltung. occurrences (hydriert), tree.
+    Kommende stehen offen, vergangene eingeklappt (neueste zuerst), damit die Liste bei vielen Terminen übersichtlich bleibt. %>
+<% const upcoming = occurrences.filter((o) => !isPast(o)); const past = occurrences.filter((o) => isPast(o)).reverse(); %>
+<% const occTable = (list) => { %>
   <table class="table">
     <thead><tr><th>Datum</th><th>Zeiten</th><th>Orte</th><th>Status</th><th>Plätze</th></tr></thead>
     <tbody>
-    <% occurrences.forEach((o) => { %>
+    <% list.forEach((o) => { %>
     <tr<%= isPast(o) ? ' class="inactive"' : '' %>>
       <td><a href="/admin/occurrences/<%= o.id %>"><b><%= formatDateRange(o.first_date, o.last_date) || 'ohne Datum' %></b></a></td>
       <td class="small"><% o.sessions.forEach((s) => { %><div><%= o.sessions.length > 1 ? formatDate(s.session_date) + ': ' : '' %><%= formatSessionTime(s) %></div><% }) %></td>
@@ -21,5 +16,24 @@
     <% }) %>
     </tbody>
   </table>
+<% } %>
+<section class="panel" id="termine">
+  <div class="pagehead">
+    <h2>Termine<% if (occurrences.length) { %> <span class="small muted"><%= upcoming.length %> kommend<%= past.length ? ', ' + past.length + ' vergangen' : '' %></span><% } %></h2>
+    <span>
+      <% if (occurrences.length) { %><a class="btn ghost sm" href="/admin/occurrences?event=<%= event.id %>">In der Terminliste filtern</a><% } %>
+      <a class="btn sm" href="/admin/occurrences/new?event=<%= event.id %>">+ Neuer Termin</a>
+    </span>
+  </div>
+  <% if (!occurrences.length) { %>
+  <p class="muted small">Noch keine Termine. Neue Termine übernehmen die Vorgaben dieser Veranstaltung.</p>
+  <% } else { %>
+  <% if (upcoming.length) { occTable(upcoming); } else { %><p class="muted small">Keine kommenden Termine.</p><% } %>
+  <% if (past.length) { %>
+  <details class="occ-past">
+    <summary>Vergangene Termine (<%= past.length %>)</summary>
+    <% occTable(past); %>
+  </details>
+  <% } %>
   <% } %>
 </section>

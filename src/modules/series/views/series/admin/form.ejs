@@ -1,0 +1,40 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !series; %>
+<p class="crumb"><a href="/admin/series">‹ Alle Reihen</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neue Reihe' : series.name %></h1>
+  <% if (!isNew && !series.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/series' : '/admin/series/' + series.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, placeholder: 'z. B. Servicetechnikerschulung Intensiv' }) %>
+      <%- include('partials/field', { name: 'series_key', label: 'Schlüssel', value: f.series_key, error: errors.series_key,
+           hint: isNew ? 'Leer lassen: wird aus dem Namen gebildet. Für Filter wie ?series=…' : 'Für Filter wie ?series=…; Ändern bricht bestehende Filter.' }) %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst.' }) %>
+    </div>
+    <%- include('partials/trfields', { fields: [{ name: 'name', label: 'Name' }], tr: trForm, de: f, errors }) %>
+    <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: an Veranstaltungen wählbar und öffentlich sichtbar</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Veranstaltungen</h2>
+    <% if (!events.length) { %><p class="small muted">Noch keine. Zugeordnet wird im Formular der Veranstaltung.</p><% } else { %>
+    <ul class="plain">
+      <% events.forEach((e) => { %><li><a href="/admin/events/<%= e.id %>"><%= e.title %></a> <span class="pill st-<%= e.status %>"><%= statusLabel(e.status) %></span></li><% }) %>
+    </ul>
+    <% } %>
+    <% if (!events.length) { %>
+    <form method="post" action="/admin/series/<%= series.id %>/delete" onsubmit="return confirm('Diese Reihe löschen?')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } else { %><p class="small muted">Löschen ist nur ohne Veranstaltungen möglich. Deaktivieren blendet die Reihe öffentlich aus; die Zuordnungen bleiben.</p><% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(series.created_at) %></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(series.updated_at) %></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

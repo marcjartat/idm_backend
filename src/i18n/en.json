@@ -270,6 +270,7 @@
   "rq.send": "Send proof",
   "rq.submit_until": "Please submit by {date}.",
   "rq.title": "Requirements",
+  "series.more": "More events in the series “{name}”",
   "site.brand": "Administration",
   "site.title": "Events",
   "speakers.label": "Speakers",

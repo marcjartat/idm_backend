@@ -1,0 +1,9 @@
+<%# Öffentliche Detailseite. ext: { key, name, events: [{ slug, title }] } %>
+<% if (ext.events && ext.events.length) { %>
+<section class="series-more">
+  <h2><%= t('series.more', { name: ext.name }) %></h2>
+  <ul>
+    <% ext.events.forEach((e) => { %><li><a href="<%= withLang('/veranstaltungen/' + e.slug) %>"><%= e.title %></a></li><% }) %>
+  </ul>
+</section>
+<% } %>

@@ -270,6 +270,7 @@
   "rq.send": "Enviar justificante",
   "rq.submit_until": "Preséntelo antes del {date}.",
   "rq.title": "Requisitos",
+  "series.more": "Más eventos de la serie «{name}»",
   "site.brand": "Administración",
   "site.title": "Eventos",
   "speakers.label": "Ponentes",

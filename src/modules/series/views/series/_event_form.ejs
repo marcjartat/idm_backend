@@ -1,0 +1,16 @@
+<%# Abschnitt im Formular der Veranstaltung. ext: { current, options: [{ value, label }], others: [{ id, title, status }] } %>
+<h2>Reihe</h2>
+<input type="hidden" name="series_present" value="1">
+<div class="grid">
+  <label class="field<%= errors.series_id ? ' err' : '' %>"><span class="lbl">Gehört zur Reihe</span>
+    <select name="series_id">
+      <option value="">– keine –</option>
+      <% ext.options.forEach((o) => { %><option value="<%= o.value %>"<%= o.value === ext.current ? ' selected' : '' %>><%= o.label %></option><% }) %>
+    </select>
+    <small class="hint">Verbindet gleichartige Veranstaltungen. Für Wiederholungen derselben Veranstaltung genügen weitere Termine. <a href="/admin/series">Reihen verwalten</a></small>
+    <% if (errors.series_id) { %><small class="errmsg"><%= errors.series_id %></small><% } %></label>
+</div>
+<% if (ext.others.length) { %>
+<p class="small muted">Ebenfalls in dieser Reihe:
+  <% ext.others.forEach((e, i) => { %><%= i ? ', ' : '' %><a href="/admin/events/<%= e.id %>"><%= e.title %></a><% if (e.status !== 'published') { %> (<%= statusLabel(e.status) %>)<% } %><% }) %></p>
+<% } %>
