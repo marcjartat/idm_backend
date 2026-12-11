@@ -63,6 +63,11 @@
       <% } %>
     </div>
     <% if (event.status === 'published') { %><p class="small"><a href="/veranstaltungen/<%= event.slug %>" target="_blank" rel="noopener">Öffentlich ansehen ↗</a></p><% } %>
+    <h2>Duplizieren</h2>
+    <form method="post" action="/admin/events/<%= event.id %>/duplicate" class="stack">
+      <button class="btn ghost sm">Als Entwurf kopieren</button>
+      <small class="hint">Übernimmt Texte, Übersetzungen, Bilder, Vorgaben, Kategorien, Inhaltsfelder, Preise, Buchungsart und Voraussetzungen. Ohne Termine und Buchungen.</small>
+    </form>
     <dl class="meta">
       <dt>Angelegt</dt><dd><%= formatDateTime(event.created_at) %><br><span class="muted"><%= event.created_by_name || '–' %></span></dd>
       <dt>Zuletzt geändert</dt><dd><%= formatDateTime(event.updated_at) %><br><span class="muted"><%= event.updated_by_name || '–' %></span></dd>

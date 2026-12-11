@@ -67,5 +67,6 @@ async function touch(id, userId, conn = db) {
 }
 
 module.exports = {
+  FIELDS,
   list, listPublished, countByStatus, findById, findPublishedBySlug, slugExists, insert, update, setStatus, touch,
 };

@@ -328,6 +328,11 @@ function makeExtension(target, isEnabled) {
       }
     },
 
+    async copy(conn, fromId, toId) {
+      await repo.copyValues(conn, target, fromId, toId);
+      await repo.copyTranslatedValues(conn, target.type, fromId, toId);
+    },
+
     async publishErrors(entityId) {
       const required = (await defs()).filter((d) => d.is_required);
       if (!required.length) return [];

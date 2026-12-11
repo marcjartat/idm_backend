@@ -126,6 +126,12 @@ function makeExtension(target, isEnabled) {
       await repo.setAssigned(conn, target, entityId, values);
     },
 
+    async copy(conn, fromId, toId) {
+      await conn.query(
+        `INSERT INTO \`${target.table}\` (\`${target.fk}\`, category_id) SELECT ?, category_id FROM \`${target.table}\` WHERE \`${target.fk}\` = ?`,
+        [toId, fromId]);
+    },
+
     /** Nur aktive Kategorien; jeder Eintrag bekommt eine Liste, auch wenn sie leer ist. */
     async output(entityIds, opts = {}) {
       const out = Object.fromEntries(entityIds.map((id) => [id, []]));

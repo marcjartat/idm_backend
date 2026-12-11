@@ -40,6 +40,7 @@ const NOTICES = {
   imgremoved: 'Bild entfernt.',
   filesaved: 'Angaben an der Datei gespeichert. Sie gelten überall, wo die Datei verwendet wird.',
   occdeleted: 'Termin gelöscht.',
+  copied: 'Kopie als Entwurf angelegt. Sie hat noch keine Termine. Bitte Titel, Adresse und Inhalte anpassen; die Übersetzungen sind unverändert übernommen.',
 };
 
 // defParamCharset: Dateinamen mit Umlauten kommen sonst als Latin-1 an („Ãbersicht.jpg“)
@@ -137,6 +138,11 @@ admin.post('/:id', asyncHandler(async (req, res) => {
     throw err;
   }
   res.redirect(`/admin/events/${req.params.id}?notice=saved`);
+}));
+
+admin.post('/:id/duplicate', asyncHandler(async (req, res) => {
+  const newId = await service.duplicate(req.params.id, req.user);
+  res.redirect(`/admin/events/${newId}?notice=copied`);
 }));
 
 admin.post('/:id/status', action((req) => service.changeStatus(req.params.id, req.body.status, req.user), 'status'));

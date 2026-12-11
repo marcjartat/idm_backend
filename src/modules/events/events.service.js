@@ -157,6 +157,29 @@ async function changeStatus(id, status, user) {
   await repo.setStatus(id, status, user.id);
 }
 
+/**
+ * Kopie als Entwurf: Texte samt Übersetzungen, Vorgaben, Bilder (Verweis auf dieselben Dateien) und alles,
+ * was Erweiterungen mitkopieren (Kategorien, Inhaltsfelder, Preise, Buchungsart, Voraussetzungen).
+ * Ohne Termine, Buchungen und Anfragen. Der Titel bekommt „(Kopie)“, die Adresse wird neu gebildet.
+ */
+async function duplicate(id, user) {
+  const e = await getOr404(id);
+  const values = Object.fromEntries(repo.FIELDS.map((f) => [f, e[f]]));
+  values.title = `${e.title} (Kopie)`.slice(0, 255);
+  values.slug = await uniqueSlug(slugify(values.title));
+  const newId = crypto.randomUUID();
+  await withTransaction(async (conn) => {
+    await repo.insert(newId, values, user.id, conn); // Status: Entwurf (Vorgabe der Tabelle)
+    await tr.copy(conn, id, newId);
+    await conn.query(
+      `INSERT INTO event_images (id, event_id, file_id, role, sort_order, title, alt_text, caption)
+       SELECT UUID(), ?, file_id, role, sort_order, title, alt_text, caption FROM event_images WHERE event_id = ?`,
+      [newId, id]);
+    await extensions.copy(conn, id, newId);
+  });
+  return newId;
+}
+
 /* ---------- Bilder ---------- */
 
 /** Wirksamer Wert: eigener Wert der Verknüpfung, sonst Wert der Datei (live geerbt). */
@@ -331,6 +354,7 @@ function toApi(e, imgs, ext = {}, { lang = i18n.MAIN, trRow = null } = {}) {
 }
 
 module.exports = {
+  duplicate,
   STATUSES,
   extensions,
   tr,
