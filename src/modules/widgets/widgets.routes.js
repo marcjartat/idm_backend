@@ -107,17 +107,34 @@ const admin = express.Router();
 
 const NOTICES = {
   created: 'Erscheinungsbild angelegt.', saved: 'Erscheinungsbild gespeichert.', deleted: 'Erscheinungsbild gelöscht.', origins: 'Erlaubte Webseiten gespeichert.',
+  intro: 'Einleitung der Liste gespeichert.',
 };
 
-function renderIndex(req, res, { errors = {}, origins = null, status = 200 } = {}) {
+async function renderIndex(req, res, { errors = {}, origins = null, intro = null, status = 200 } = {}) {
+  // Einleitung: nach einem Fehler die Eingaben, sonst die gespeicherten Texte
+  const stored = await service.introStored();
+  const introForm = intro
+    ? { de: intro.list_intro || '', tr: service.introTr.form(null, intro) }
+    : { de: stored.de || '', tr: service.introTr.form(stored.tr, null) };
   res.status(status).render('widgets/admin/index', {
     title: 'Widgets', themes: service.listThemes(), errors,
     origins: origins != null ? origins : service.allowedOrigins().join('\n'),
+    introForm, introStatus: service.introTr.status({ list_intro: introForm.de }, stored.tr),
     notice: NOTICES[req.query.notice] || null,
   });
 }
 
-admin.get('/', (req, res) => renderIndex(req, res));
+admin.get('/', asyncHandler((req, res) => renderIndex(req, res)));
+
+admin.post('/einleitung', asyncHandler(async (req, res) => {
+  try {
+    await service.saveIntro(req.body, req.user);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return renderIndex(req, res, { errors: err.errors, intro: req.body, status: 422 });
+  }
+  res.redirect('/admin/widgets?notice=intro');
+}));
 
 admin.post('/webseiten', asyncHandler(async (req, res) => {
   try {

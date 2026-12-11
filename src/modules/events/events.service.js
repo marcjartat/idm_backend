@@ -303,6 +303,8 @@ function toApi(e, imgs, ext = {}, { lang = i18n.MAIN, trRow = null } = {}) {
     summary_text: toPlainText(v.summary),
     description: v.description, // HTML (bereinigt)
     status: e.status,
+    // Dauer für Kund:innen aus „Anzahl Tage“ (z. B. für Anfragen ohne Termin); null ohne Angabe
+    duration: e.default_days ? { days: e.default_days, text: i18n.t(lang, e.default_days === 1 ? 'events.duration_one' : 'events.duration', { n: e.default_days }) } : null,
     defaults: {
       days: e.default_days,
       start_time: parseTime(e.default_start_time),

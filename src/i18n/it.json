@@ -73,6 +73,8 @@
   "events.cancelled": "annullato",
   "events.capacity": "{n} posti",
   "events.dates": "Date",
+  "events.duration": "{n} giorni",
+  "events.duration_one": "1 giorno",
   "events.images": "Immagini",
   "events.next_date": "Prossima data: {date}",
   "events.no_dates": "Al momento non sono previste date.",

@@ -21,6 +21,20 @@
       </tbody>
     </table>
   </section>
+  <form class="panel" method="post" action="/admin/widgets/einleitung">
+    <h2>Einleitung der Liste</h2>
+    <p class="small muted">Steht über der Liste der Veranstaltungen: auf der öffentlichen Seite, im Widget (je Erscheinungsbild abschaltbar) und für eigene Frontends in <code>GET /api/config</code>. Leer = keine Einleitung.</p>
+    <% if (errors.list_intro) { %><p class="notice bad"><%= errors.list_intro %></p><% } %>
+    <%- include('partials/langtabs', { status: introStatus, start: true }) %>
+    <%- include('partials/field', { name: 'list_intro', label: 'Einleitung', type: 'richtext', rows: 4, value: introForm.de, error: errors.list_intro, wide: true }) %>
+    <% i18nOthers().forEach((l) => { const v = introForm.tr[l] || {}; %>
+    <%- include('partials/langtabs', { panel: l }) %>
+    <p class="muted small">Übersetzung: <%= langLabel(l) %>. Leer: Es erscheint der deutsche Text.</p>
+    <%- include('partials/field', { name: `tr_${l}_list_intro`, label: `Einleitung (${langLabel(l)})`, type: 'richtext', rows: 4, value: v.list_intro, error: errors[`tr_${l}_list_intro`], wide: true }) %>
+    <% }) %>
+    <%- include('partials/langtabs', { end: true }) %>
+    <div class="actions"><button class="btn sm">Speichern</button></div>
+  </form>
   <form class="panel side" method="post" action="/admin/widgets/webseiten">
     <h2>Erlaubte Webseiten</h2>
     <label class="field<%= errors.allowed_origins ? ' err' : '' %>"><span class="lbl">Eine Adresse je Zeile</span>

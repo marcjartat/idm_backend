@@ -16,6 +16,8 @@ module.exports = {
   register(app) {
     require('../../lib/access').registerArea({ key: 'widgets', label: 'Widgets (Erscheinungsbilder, Einbau)', prefixes: ['/admin/widgets'], module: 'widgets' });
     modules.onLoad(() => service.loadCache());
+    // Einleitung der Liste für die öffentliche Liste und GET /api/config
+    require('../../lib/public-config').register(async (lang) => (modules.isEnabled('widgets') ? { texts: { list_intro: await service.listIntro(lang) } } : {}));
     app.use((req, res, next) => (modules.isEnabled('widgets') ? routes.embedMode(req, res, next) : next()));
     app.use((req, res, next) => (modules.isEnabled('widgets') ? routes.returnFromProvider(req, res, next) : next()));
     require('../../lib/jobs').register('widget-returns', 60 * 60 * 1000, service.purgeReturns);

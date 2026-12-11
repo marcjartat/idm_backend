@@ -174,6 +174,7 @@ pub.get('/', asyncHandler(async (req, res) => {
   const next = nextByEvent(await upcomingPublic(ids, req.lang));
   res.render('events/public/list', {
     title: res.locals.t('site.title'),
+    intro: (await require('../../lib/public-config').texts(req.lang)).list_intro || null,
     events: events.map((e) => ({ ...e, ...service.tr.apply(e, trs[e.id]).values, cover: covers[e.id] || null, badges: service.extensions.listBadges(ext[e.id]), next: next[e.id] || null })),
   });
 }));

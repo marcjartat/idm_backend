@@ -4,13 +4,20 @@ const config = require('../../config');
 const color = require('../../lib/color');
 const { ValidationError, HttpError } = require('../../lib/errors');
 const { text } = require('../../lib/input');
+const i18n = require('../../lib/i18n');
+const { richText } = require('../../lib/richtext');
+
+// Einleitung der Liste: Deutsch in widget_settings (Zeile 1), andere Sprachen in widget_settings_translations
+const introTr = require('../../lib/translations').create({
+  table: 'widget_settings_translations', idColumn: 'settings_id', fields: { list_intro: { richtext: true } },
+});
 
 /* ---------- Erscheinungsbilder ---------- */
 
 // Stellschrauben eines Erscheinungsbilds. Fehlende Werte nehmen diese Vorgaben.
 const DEFAULTS = {
   accent: '#1f6feb', text: '#1f2328', background: '#ffffff', transparent: false,
-  font: 'system', font_custom: '', size: 16, radius: 6, density: 'normal', scheme: 'light', list: 'cards', images: true, heading: false,
+  font: 'system', font_custom: '', size: 16, radius: 6, density: 'normal', scheme: 'light', list: 'cards', images: true, heading: false, intro: true,
 };
 const FONTS = {
   system: { label: 'Systemschrift', css: "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" },
@@ -48,6 +55,7 @@ function normalize(raw) {
     list: LISTS[r.list] ? r.list : DEFAULTS.list,
     images: !(r.images === false || r.images === '0'),
     heading: r.heading === true || r.heading === '1',
+    intro: !(r.intro === false || r.intro === '0'),
   };
 }
 
@@ -75,8 +83,8 @@ function css(s) {
   return parts.join('\n');
 }
 
-/** Klassen am body: Darstellung der Liste, Bilder, Überschrift */
-const classes = (s) => ['embed', `w-list-${s.list}`, s.images ? '' : 'w-noimg', s.heading ? '' : 'w-nohead'].filter(Boolean).join(' ');
+/** Klassen am body: Darstellung der Liste, Bilder, Überschrift, Einleitung */
+const classes = (s) => ['embed', `w-list-${s.list}`, s.images ? '' : 'w-noimg', s.heading ? '' : 'w-nohead', s.intro ? '' : 'w-nointro'].filter(Boolean).join(' ');
 
 let themeCache = new Map(); // theme_key → { id, theme_key, name, settings }
 let originCache = [];
@@ -111,7 +119,7 @@ function readTheme(body, { id = null } = {}) {
   else if (listThemes().some((t) => t.theme_key === key && t.id !== id)) errors.theme_key = 'Diesen Schlüssel gibt es schon.';
   for (const f of ['accent', 'text', 'background']) if (!color.normalize(body[f])) errors[f] = 'Bitte eine Farbe wählen.';
   if (body.font === 'custom' && !String(body.font_custom || '').trim()) errors.font_custom = 'Bitte den Namen der Schrift angeben.';
-  const settings = normalize({ ...body, transparent: body.transparent === '1', images: body.images === '1', heading: body.heading === '1' });
+  const settings = normalize({ ...body, transparent: body.transparent === '1', images: body.images === '1', heading: body.heading === '1', intro: body.intro === '1' });
   if (Object.keys(errors).length) throw new ValidationError(errors);
   return { name, theme_key: key, settings };
 }
@@ -164,6 +172,34 @@ async function saveOrigins(raw, user) {
   if (origins.length > 50) throw new ValidationError({ allowed_origins: 'Höchstens 50 Adressen.' });
   await db.query('UPDATE widget_settings SET allowed_origins = ?, updated_by_user_id = ? WHERE id = 1', [origins.join('\n') || null, user.id]);
   await loadCache();
+}
+
+/* ---------- Einleitung der Liste ---------- */
+
+/** Gespeicherte Einleitung: { de: HTML|null, tr: { [lang]: { list_intro } } } */
+async function introStored() {
+  const [[r]] = await db.query('SELECT list_intro FROM widget_settings WHERE id = 1');
+  return { de: (r && r.list_intro) || null, tr: await introTr.of(1) };
+}
+
+/** Einleitung in einer Sprache (sonst Deutsch); null, wenn keine gepflegt ist */
+async function listIntro(lang = i18n.MAIN) {
+  const [[r]] = await db.query('SELECT list_intro FROM widget_settings WHERE id = 1');
+  const de = (r && r.list_intro) || null;
+  const t = (await introTr.forLang([1], i18n.pick(lang)))[1];
+  return (t && t.list_intro) || de;
+}
+
+/** Formular der Verwaltung → speichern (leer = keine Einleitung) */
+async function saveIntro(body, user) {
+  const de = richText(body.list_intro || '') || null;
+  const errors = {};
+  if (de && Buffer.byteLength(de) > 65535) errors.list_intro = 'Der Text ist zu lang.';
+  const t = introTr.read(body);
+  Object.assign(errors, t.errors);
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+  await db.query('UPDATE widget_settings SET list_intro = ?, updated_by_user_id = ? WHERE id = 1', [de, user.id]);
+  await introTr.save(db, 1, t.values, user.id);
 }
 
 /* ---------- Einbau ---------- */
@@ -247,4 +283,5 @@ module.exports = {
   DEFAULTS, FONTS, SIZES, RADII, DENSITY, SCHEMES, LISTS, KEY_RE, SCOPES,
   normalize, css, classes, loadCache, listThemes, themeByKey, themeById, allowedOrigins,
   createTheme, updateTheme, removeTheme, saveOrigins, ownOrigin, hostScript,
+  introTr, introStored, listIntro, saveIntro,
 };

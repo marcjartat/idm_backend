@@ -26,7 +26,7 @@
       return {
         accent: f.accent.value, text: f.text.value, background: f.background.value, transparent: f.transparent.checked,
         font: f.font.value, font_custom: f.font_custom.value, size: f.size.value, radius: f.radius.value, density: f.density.value,
-        scheme: f.scheme.value, list: f.list.value, images: f.images.checked, heading: f.heading.checked,
+        scheme: f.scheme.value, list: f.list.value, images: f.images.checked, heading: f.heading.checked, intro: f.intro.checked,
       };
     };
     const show = () => {

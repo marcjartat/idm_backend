@@ -86,6 +86,7 @@ module.exports = {
   description: 'Verwaltung dieser Instanz, z. B. welche Module aktiv sind.',
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
+    app.use('/api/config', require('./config.routes'));
     app.use('/admin/modules', router);
     app.use('/admin/mail', mailRouter);
     modules.onLoad(() => mail.load());

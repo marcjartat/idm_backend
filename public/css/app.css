@@ -267,6 +267,8 @@ td.overdue{color:var(--bad);font-weight:600}
 .embed-main{padding:.25rem}
 .embed .public{max-width:none}
 .w-nohead .page-title,.w-nohead .page-intro{display:none}
+.w-nointro .list-intro{display:none}
+.list-intro{margin-bottom:1rem}
 .w-noimg .card img,.w-noimg .card .noimg{display:none}
 .w-list-list .cards{grid-template-columns:1fr}
 .w-list-list .card{display:grid;grid-template-columns:minmax(120px,220px) 1fr}

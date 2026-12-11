@@ -1,5 +1,7 @@
 <%- include('partials/head') %>
 <h1 class="page-title"><%= t('site.title') %></h1>
+<%# Einleitung (Widgets › Einleitung der Liste), HTML beim Speichern bereinigt %>
+<% if (locals.intro) { %><div class="prose list-intro"><%- intro %></div><% } %>
 <% if (!locals.embed) { %><p class="muted"><%= t('events.public_note') %></p><% } %>
 <% if (!events.length) { %><p class="muted"><%= t('events.none') %></p><% } %>
 <div class="cards">
