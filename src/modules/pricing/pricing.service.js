@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const noteTr = require('../../lib/note-tr');
 const config = require('../../config');
 const repo = require('./pricing.repository');
 const calc = require('./pricing.calc');
@@ -131,7 +132,7 @@ const P = (i, f) => `pr${i}_${f}`;
 function rowIndexes(body) {
   const set = new Set();
   for (const k of Object.keys(body || {})) {
-    const m = /^pr(\d+)_[a-z]+$/.exec(k);
+    const m = /^pr(\d+)_[a-z_]+$/.exec(k);
     if (m) set.add(Number(m[1]));
   }
   return [...set].sort((a, b) => a - b);
@@ -144,6 +145,7 @@ function rawRow(body, i) {
     index: i, id: g('id'), group: g('group'), amount: g('amount'), unit: g('unit') || 'piece', tax: g('tax'),
     public: g('public') === '1', from: g('from') === '1', location: g('location'), bfrom: g('bfrom'), buntil: g('buntil'), bdays: g('bdays'),
     dfrom: g('dfrom'), duntil: g('duntil'), note: g('note'),
+    note_tr: Object.fromEntries(require('../../lib/i18n').others().map((l) => [l, g(`note_${l}`)])),
   };
 }
 
@@ -153,6 +155,7 @@ const rowToRaw = (r, i) => ({
   public: !!r.is_public, from: !!r.is_from, location: r.location_id || '', bfrom: r.booking_from || '', buntil: r.booking_until || '',
   bdays: r.booking_until_days == null ? '' : String(r.booking_until_days), dfrom: r.date_from || '', duntil: r.date_until || '',
   note: r.note || '',
+  note_tr: noteTr.parse(r.note_tr),
 });
 
 const isBlank = (r) => !r.amount.trim() && !r.note.trim() && !r.bfrom && !r.buntil && !r.bdays.trim() && !r.dfrom && !r.duntil;
@@ -204,12 +207,14 @@ function readRows(body, { groups, tree, currentRows, dateWindow }) {
     if (dfrom && duntil && dfrom > duntil) msg.push('„Termine ab“ liegt nach „Termine bis“.');
     const note = text(raw.note);
     if (note && note.length > 255) msg.push('Hinweis: höchstens 255 Zeichen.');
+    const ntr = noteTr.read(Object.fromEntries(Object.entries(raw.note_tr || {}).map(([l, v]) => [`n_${l}`, v])), (l) => `n_${l}`, { base: note, max: 255 });
+    if (ntr.error) msg.push(ntr.error);
     if (msg.length) { errors[`pr${i}`] = msg.join(' '); continue; }
     rows.push({
       id: currentIds.has(raw.id) && !seen.has(raw.id) ? (seen.add(raw.id), raw.id) : crypto.randomUUID(),
       price_group_id: g.id, unit: raw.unit, amount_cents: amount.value, tax_rate: rate.value, is_public: raw.public ? 1 : 0, is_from: raw.from ? 1 : 0,
       location_id: loc, booking_from: bfrom, booking_until: buntil, booking_until_days: bdays.value,
-      date_from: dfrom, date_until: duntil, note,
+      date_from: dfrom, date_until: duntil, note, note_tr: ntr.json,
     });
   }
   return { rows, errors };
@@ -245,7 +250,7 @@ function priceOut(hit, { tree, unitLabels, groupLabels = {}, lang = null }) {
     tax_rate: r.tax_rate,
     net_amount: calc.netOf(r.amount_cents, r.tax_rate),
     valid_until: hit.valid_until,
-    note: r.note,
+    ...(() => { const n = noteTr.pick(r.note, r.note_tr, lang); return { note: n.text, fallback: n.fallback ? ['note'] : [] }; })(),
     is_from: !!r.is_from, // „ab“ vor dem Betrag zeigen
     is_public: r.is_public,
   };

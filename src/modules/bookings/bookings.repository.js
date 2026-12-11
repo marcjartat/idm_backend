@@ -7,7 +7,7 @@ const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode
 /** { eventId: Einstellung } */
 async function eventSettings(ids) {
   if (!ids.length) return {};
-  const [rows] = await db.query(`SELECT event_id AS id, ${SETTING_COLS}, event_requests FROM event_booking WHERE event_id IN (?)`, [ids]);
+  const [rows] = await db.query(`SELECT event_id AS id, ${SETTING_COLS}, event_requests, event_request_min FROM event_booking WHERE event_id IN (?)`, [ids]);
   return Object.fromEntries(rows.map((r) => [r.id, r]));
 }
 
@@ -30,11 +30,14 @@ async function saveSettings(conn, table, fk, id, s) {
        participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options)`,
     [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice']);
   // Nur an der Veranstaltung: Anfragen ohne Termin
-  if (table === 'event_booking') await conn.query('UPDATE event_booking SET event_requests = ? WHERE event_id = ?', [s.event_requests ? 1 : 0, id]);
+  if (table === 'event_booking') {
+    await conn.query('UPDATE event_booking SET event_requests = ?, event_request_min = ? WHERE event_id = ?',
+      [s.event_requests ? 1 : 0, s.event_requests ? s.event_request_min || null : null, id]);
+  }
 }
 
 async function copySettings(conn, table, fk, fromId, toId) {
-  const cols = table === 'event_booking' ? `${SETTING_COLS}, event_requests` : SETTING_COLS;
+  const cols = table === 'event_booking' ? `${SETTING_COLS}, event_requests, event_request_min` : SETTING_COLS;
   await conn.query(
     `INSERT INTO \`${table}\` (\`${fk}\`, ${cols}) SELECT ?, ${cols} FROM \`${table}\` WHERE \`${fk}\` = ?`,
     [toId, fromId]);

@@ -202,10 +202,18 @@ async function queueForBooking(key, bookingId, { extra = {}, userId = null, forc
     if (def.pdf === 'invoice') attachments = invoiceIds.map((id) => ({ type: 'invoice_pdf', invoice_id: id }));
     else if (data.booking.status !== 'declined') attachments = [{ type: 'booking_pdf', booking_id: bookingId }];
   }
+  // Antwortadresse an Buchende: der Veranstaltung, sonst Kontakt des Termins bzw. der Veranstaltung, sonst allgemein
+  let replyTo = settings.reply_to || null;
+  if (def.recipient === 'booker') {
+    const [[c]] = await require('../../db/pool').query(
+      `SELECT e.reply_to_email, e.contact_email, o.contact_email AS occ_email FROM events e
+         LEFT JOIN event_occurrences o ON o.id = ? WHERE e.id = ?`, [b0.occurrence_id || '', b0.event_id]);
+    if (c) replyTo = c.reply_to_email || c.occ_email || c.contact_email || replyTo;
+  }
   return outbox.enqueue({
     channel: 'email', label: key, refType: 'booking', refId: bookingId, userId,
     payload: {
-      to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo: settings.reply_to || null,
+      to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo,
       attachments,
     },
   });

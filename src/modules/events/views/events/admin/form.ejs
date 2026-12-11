@@ -30,6 +30,15 @@
     <% }) %>
     <%- include('partials/langtabs', { end: true }) %>
 
+    <h2>Kontakt</h2>
+    <p class="muted small">Erscheint öffentlich und in der API (<code>contact</code>). Termine können abweichen.</p>
+    <div class="grid">
+      <%- include('partials/field', { name: 'contact_email', label: 'E-Mail', type: 'email', value: f.contact_email, error: errors.contact_email, placeholder: 'z. B. akademie@firma.at' }) %>
+      <%- include('partials/field', { name: 'contact_phone', label: 'Telefon', value: f.contact_phone, error: errors.contact_phone }) %>
+      <%- include('partials/field', { name: 'reply_to_email', label: 'Antwortadresse der Mails zu Buchungen', type: 'email', value: f.reply_to_email, error: errors.reply_to_email, wide: true,
+           hint: 'Antworten auf Mails an Buchende gehen hierhin. Leer = Kontakt-E-Mail (die des Termins, wenn dort eine steht); ohne beide die allgemeine Antwortadresse unter Nachrichten.' }) %>
+    </div>
+
     <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>
 
     <h2>Vorgaben für Termine</h2>

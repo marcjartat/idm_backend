@@ -2,7 +2,7 @@ const db = require('../../db/pool');
 
 // Spalten, die über das Formular gepflegt werden
 const FIELDS = [
-  'slug', 'title', 'summary', 'description',
+  'slug', 'title', 'summary', 'description', 'contact_email', 'contact_phone', 'reply_to_email',
   'default_days', 'default_start_time', 'default_end_time', 'default_capacity', 'default_waitlist_enabled',
   'default_registration_opens_before_minutes', 'default_registration_closes_before_minutes',
 ];

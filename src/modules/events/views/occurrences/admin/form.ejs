@@ -18,7 +18,7 @@
     <div class="sessions" data-sessions>
       <% f.sessionRows.forEach((r) => { %><%- include('_session_row', { r, i: r.index }) %><% }) %>
     </div>
-    <template data-session-template><%- include('_session_row', { r: { index: '__i__', id: '', date: '', mode: 'timed', start: '', end: '', note: '', own: false, locations: [] }, i: '__i__' }) %></template>
+    <template data-session-template><%- include('_session_row', { r: { index: '__i__', id: '', date: '', mode: 'timed', start: '', end: '', note: '', note_tr: {}, own: false, locations: [] }, i: '__i__' }) %></template>
     <p><button type="button" class="btn ghost sm" data-add-session>+ Tag hinzufügen</button></p>
 
     <h2>Ort und Zeitzone</h2>
@@ -37,6 +37,16 @@
       <%- include('partials/field', { name: 'registration_closes_before_days', label: 'Anmeldefrist (Tage vor Beginn)', type: 'number', value: f.registration_closes_before_days, error: errors.registration_closes_before_days, hint: 'Leer = bis Beginn' }) %>
       <label class="check wide"><input type="checkbox" name="waitlist_enabled" value="1"<%= f.waitlist_enabled === '1' ? ' checked' : '' %>> Warteliste anbieten, wenn ausgebucht</label>
       <%- include('partials/field', { name: 'note', label: 'Öffentlicher Hinweis', value: f.note, error: errors.note, wide: true, placeholder: 'z. B. Dieser Termin findet auf Englisch statt.' }) %>
+      <% i18nOthers().forEach((l) => { %>
+      <%- include('partials/field', { name: 'note_' + l, label: 'Öffentlicher Hinweis (' + langLabel(l) + ')', value: f['note_' + l], wide: true, placeholder: f.note || '', hint: 'Leer: Es erscheint der deutsche Text.' }) %>
+      <% }) %>
+    </div>
+
+    <h2>Kontakt</h2>
+    <p class="muted small">Leer = Kontakt der Veranstaltung<% if (locals.event && (event.contact_email || event.contact_phone)) { %> (<%= [event.contact_email, event.contact_phone].filter(Boolean).join(', ') %>)<% } %>.</p>
+    <div class="grid">
+      <%- include('partials/field', { name: 'contact_email', label: 'E-Mail', type: 'email', value: f.contact_email, error: errors.contact_email }) %>
+      <%- include('partials/field', { name: 'contact_phone', label: 'Telefon', value: f.contact_phone, error: errors.contact_phone }) %>
     </div>
 
     <% (locals.sections || []).forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>

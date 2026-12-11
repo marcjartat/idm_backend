@@ -18,7 +18,7 @@ async function upcomingPublic(eventIds, lang = undefined) {
   // Öffentliche Abschnitte der Termin-Erweiterungen (z. B. Referent:innen, abweichende Felder), in der Sprache der Seite
   const ext = await occService.extensions.output(list.map((o) => o.id), { publicOnly: true, lang });
   for (const o of list) o.sections = occService.extensions.publicSections(ext[o.id]);
-  return list;
+  return occService.localize(list, lang);
 }
 
 /** Erster nicht abgesagter kommender Termin je Veranstaltung */

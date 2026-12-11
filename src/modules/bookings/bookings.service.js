@@ -406,7 +406,7 @@ async function eventRequestContext(slugOrId, { lang = null } = {}) {
     if (t && t.title) event.title = t.title;
   }
   return {
-    event, lang, setting: s, eventRequest: true, isRequest: true, quantity: true, open: true,
+    event, lang, setting: s, eventRequest: true, isRequest: true, quantity: true, open: true, minQuantity: s.event_request_min || 1,
     pricing: { mode: null, options: [] }, payment: null, sections: [],
     countries: countries.options(config.booking.topCountries, lang),
     termsUrl: config.booking.termsUrl, currency: config.currency, defaultCountry: config.booking.defaultCountry,
@@ -419,6 +419,8 @@ async function createEventRequest(slugOrId, body, { source = 'public', lang = nu
   const T = (key, vars) => i18n.t(ctx.lang, key, vars);
   if (text(body.bk_hp)) throw new ValidationError({ booking: T('booking.err.rejected') }); // Falle für Bots
   const r = readBooking(body, ctx);
+  // Mindestanzahl Personen (Einstellung der Veranstaltung)
+  if (!r.errors.quantity && r.quantity < ctx.minQuantity) r.errors.quantity = T('erq.err.min', { min: ctx.minQuantity });
   if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
   const id = crypto.randomUUID();
   const token = newToken();

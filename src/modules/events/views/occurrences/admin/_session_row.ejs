@@ -14,7 +14,10 @@
   </div>
   <small class="hint" data-overnight hidden></small>
   <div class="session-extra">
-    <label class="field"><span class="lbl">Notiz zum Tag</span><input name="s<%= i %>_note" value="<%= r.note %>" placeholder="z. B. Praxisteil in der Werkstatt"></label>
+    <label class="field"><span class="lbl">Titel bzw. Notiz zum Tag</span><input name="s<%= i %>_note" value="<%= r.note %>" placeholder="z. B. Praxisteil in der Werkstatt"></label>
+    <% i18nOthers().forEach((l) => { %>
+    <label class="field"><span class="lbl">… <%= langLabel(l) %></span><input name="s<%= i %>_note_<%= l %>" value="<%= (r.note_tr || {})[l] || '' %>" placeholder="leer = deutscher Text"></label>
+    <% }) %>
     <label class="check"><input type="checkbox" name="s<%= i %>_own" value="1" data-own<%= r.own ? ' checked' : '' %>> Eigener Ort an diesem Tag</label>
     <label class="field" data-own-locations<%= r.own ? '' : ' hidden' %>><span class="lbl">Orte an diesem Tag</span>
       <select name="s<%= i %>_locations" multiple size="4">

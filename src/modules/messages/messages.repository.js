@@ -64,7 +64,7 @@ async function saveSettings(v, userId) {
 async function sessionsFor(occurrenceId) {
   const [rows] = await db.query(
     `SELECT DATE_FORMAT(session_date, '%Y-%m-%d') AS session_date, time_mode,
-            TIME_FORMAT(start_time, '%H:%i') AS start_time, TIME_FORMAT(end_time, '%H:%i') AS end_time, note
+            TIME_FORMAT(start_time, '%H:%i') AS start_time, TIME_FORMAT(end_time, '%H:%i') AS end_time, note, note_tr
        FROM event_occurrence_sessions WHERE occurrence_id = ? ORDER BY session_date, sort_order, start_time`, [occurrenceId]);
   return rows;
 }

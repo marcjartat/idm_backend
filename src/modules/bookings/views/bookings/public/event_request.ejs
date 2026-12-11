@@ -15,7 +15,8 @@
       <%- include('partials/field', { name: 'email', label: t('field.email'), type: 'email', value: f.email, error: errors.email, required: true, hint: t('erq.email_hint') }) %>
       <%- include('partials/field', { name: 'phone', label: t('field.phone'), value: f.phone, error: errors.phone }) %>
       <%- include('partials/field', { name: 'company', label: t('field.company'), value: f.company, error: errors.company, wide: true }) %>
-      <%- include('partials/field', { name: 'quantity', label: t('erq.persons'), type: 'number', value: f.quantity || '1', error: errors.quantity, required: true }) %>
+      <%- include('partials/field', { name: 'quantity', label: t('erq.persons'), type: 'number', min: ctx.minQuantity, value: f.quantity || String(ctx.minQuantity), error: errors.quantity, required: true,
+           hint: ctx.minQuantity > 1 ? t('erq.min_hint', { min: ctx.minQuantity }) : null }) %>
     </div>
     <%- include('partials/field', { name: 'message', label: t('erq.message_label'), type: 'textarea', rows: 4, value: f.message, error: errors.message, hint: t('erq.message_hint') }) %>
     <% if (ctx.termsUrl) { %>

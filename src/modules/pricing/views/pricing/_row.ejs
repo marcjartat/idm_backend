@@ -33,6 +33,9 @@
       <label class="field"><span class="lbl">Für Termine bis</span><input type="date" name="pr<%= i %>_duntil" value="<%= r.duntil %>"></label>
       <% } %>
       <label class="field wide"><span class="lbl">Hinweis</span><input name="pr<%= i %>_note" value="<%= r.note %>" placeholder="z. B. Frühbucherpreis, inkl. Skript und Verpflegung"></label>
+      <% i18nOthers().forEach((l) => { %>
+      <label class="field wide"><span class="lbl">Hinweis (<%= langLabel(l) %>)</span><input name="pr<%= i %>_note_<%= l %>" value="<%= (r.note_tr || {})[l] || '' %>" placeholder="leer = deutscher Text"></label>
+      <% }) %>
     </div>
   </details>
   <% if (err) { %><small class="errmsg"><%= err %></small><% } %>

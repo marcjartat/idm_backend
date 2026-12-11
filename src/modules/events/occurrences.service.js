@@ -6,6 +6,8 @@ const eventsRepo = require('./events.repository');
 const extensions = require('./occurrence-extensions');
 const locations = require('../locations/locations.service');
 const time = require('../../lib/time');
+const i18n = require('../../lib/i18n');
+const noteTr = require('../../lib/note-tr');
 const { text, int, lengthErrors } = require('../../lib/input');
 const { MIN_PER_DAY } = require('../../lib/format');
 const { HttpError, ValidationError } = require('../../lib/errors');
@@ -74,6 +76,7 @@ function sessionRows(body) {
       start: text(body[`s${i}_start`]) || '',
       end: text(body[`s${i}_end`]) || '',
       note: text(body[`s${i}_note`]) || '',
+      note_tr: Object.fromEntries(i18n.others().map((l) => [l, text(body[`s${i}_note_${l}`]) || ''])),
       own: body[`s${i}_own`] === '1',
       locations: asList(body[`s${i}_locations`]),
     }));
@@ -82,7 +85,7 @@ function sessionRows(body) {
 /** Gespeicherte Tage → Rohdaten fürs Formular */
 const sessionRowsOf = (o) => o.sessions.map((s, i) => ({
   index: i, id: s.id, date: s.session_date, mode: s.time_mode, start: s.start_time || '', end: s.end_time || '',
-  note: s.note || '', own: !!s.ownLocationIds, locations: s.ownLocationIds || [],
+  note: s.note || '', note_tr: noteTr.parse(s.note_tr), own: !!s.ownLocationIds, locations: s.ownLocationIds || [],
 }));
 
 /** Orte prüfen: müssen existieren und aktiv sein; bereits verwendete dürfen bleiben. */
@@ -107,8 +110,13 @@ function readSessions(body, { tree, current, existingIds }) {
       start_time: null,
       end_time: null,
       note: r.note || null,
+      note_tr: null,
       locationIds: r.own ? unique(r.locations) : null,
     };
+    // Übersetzungen des Titels des Tages (nur mit deutschem Text)
+    const ntr = noteTr.read(Object.fromEntries(Object.entries(r.note_tr || {}).map(([l, v]) => [`n_${l}`, v])), (l) => `n_${l}`, { base: s.note });
+    s.note_tr = ntr.json;
+    if (ntr.error) errors[key] = errors[key] || ntr.error;
     if (!s.session_date) errors[key] = 'Bitte ein gültiges Datum angeben.';
     if (s.time_mode === 'timed') {
       s.start_time = time.parseTime(r.start);
@@ -203,6 +211,15 @@ async function readInput(body, { occurrence = null, tree }) {
 
   v.note = text(body.note);
   Object.assign(errors, lengthErrors(v, { note: 500 }));
+  const ntr = noteTr.read(body, (l) => `note_${l}`, { base: v.note });
+  v.note_tr = ntr.json;
+  if (ntr.error) errors.note = errors.note || ntr.error;
+  // Kontakt: leer = von der Veranstaltung
+  v.contact_email = text(body.contact_email);
+  v.contact_phone = text(body.contact_phone);
+  if (v.contact_email && (!require('../../lib/mailer').isAddress(v.contact_email) || v.contact_email.length > 255))
+    errors.contact_email = 'Bitte eine einzelne gültige E-Mail-Adresse angeben.';
+  if (v.contact_phone && v.contact_phone.length > 50) errors.contact_phone = 'Höchstens 50 Zeichen.';
 
   if (!errors.timezone) Object.assign(v, derived(ses.sessions.filter((s) => s.session_date), v.timezone));
   return { values: v, sessions: ses.sessions, locationIds, errors };
@@ -218,6 +235,8 @@ function toForm(o, event = null) {
       registration_opens_before_days: days(o.registration_opens_before_minutes),
       registration_closes_before_days: days(o.registration_closes_before_minutes),
       note: s(o.note), locations: o.locationIds, sessionRows: sessionRowsOf(o),
+      contact_email: s(o.contact_email), contact_phone: s(o.contact_phone),
+      ...Object.fromEntries(Object.entries(noteTr.parse(o.note_tr)).map(([l, v]) => [`note_${l}`, v])),
     };
   }
   const start = time.parseTime(event.default_start_time);
@@ -230,7 +249,7 @@ function toForm(o, event = null) {
     note: '', locations: [],
     // Vorbefüllte Tage ohne Datum; das Formular ergänzt Folgetage, sobald der erste Tag gesetzt ist
     sessionRows: Array.from({ length: n }, (_, i) => ({
-      index: i, id: '', date: '', mode: start ? 'timed' : 'tba', start: start || '', end: end || '', note: '', own: false, locations: [],
+      index: i, id: '', date: '', mode: start ? 'timed' : 'tba', start: start || '', end: end || '', note: '', note_tr: {}, own: false, locations: [],
     })),
   };
 }
@@ -284,13 +303,14 @@ async function duplicate(id, body, user) {
   const shift = o.first_date ? time.daysBetween(o.first_date, start) : 0;
   const sessions = o.sessions.map((s) => ({
     id: crypto.randomUUID(), session_date: time.addDays(s.session_date, shift), time_mode: s.time_mode,
-    start_time: s.start_time, end_time: s.end_time, note: s.note, locationIds: s.ownLocationIds,
+    start_time: s.start_time, end_time: s.end_time, note: s.note, note_tr: noteTr.toJson(s.note_tr), locationIds: s.ownLocationIds,
   }));
   const values = {
     status: 'draft', timezone: o.timezone, capacity: o.capacity, waitlist_enabled: o.waitlist_enabled,
     registration_opens_before_minutes: o.registration_opens_before_minutes,
     registration_closes_before_minutes: o.registration_closes_before_minutes,
-    note: o.note, ...derived(sessions, o.timezone),
+    note: o.note, note_tr: noteTr.toJson(o.note_tr), contact_email: o.contact_email, contact_phone: o.contact_phone,
+    ...derived(sessions, o.timezone),
   };
   const newId = crypto.randomUUID();
   await withTransaction(async (conn) => {
@@ -352,6 +372,15 @@ function registration(o, now = new Date()) {
   return { opens_at: opensAt, closes_at: closesAt, state, is_open: state === 'open' && o.status === 'published' };
 }
 
+/** Hinweise des Termins und Titel der Tage in die Sprache setzen (öffentliche Seiten) */
+function localize(list, lang) {
+  for (const o of list) {
+    o.note = noteTr.pick(o.note, o.note_tr, lang).text;
+    for (const s of o.sessions || []) s.note = noteTr.pick(s.note, s.note_tr, lang).text;
+  }
+  return list;
+}
+
 const isPast = (o) => !!o.ends_at && new Date(o.ends_at) < new Date();
 
 /** Standorte (oberste Orte) eines Termins: site = der erste vor Ort (sonst online), sites = alle ohne Doppelte */
@@ -368,6 +397,9 @@ function sitesOf(nodes) {
 /** Termin für die API. eventExt: Ausgabe der Veranstaltungs-Erweiterungen (Kategorien, Felder), occExt: der Termin-Erweiterungen. */
 function toApi(o, { tree, eventExt = {}, occExt = {}, lang = null }) {
   const loc = (id) => tree.byId.get(id);
+  const note = noteTr.pick(o.note, o.note_tr, lang);
+  const contactEmail = o.contact_email || o.event_contact_email || null;
+  const contactPhone = o.contact_phone || o.event_contact_phone || null;
   return {
     id: o.id,
     event: { id: o.event_id, slug: o.event_slug, title: o.event_title },
@@ -387,7 +419,7 @@ function toApi(o, { tree, eventExt = {}, occExt = {}, lang = null }) {
       end_time: s.end_time,
       end_date: time.sessionEndDate(s), // Folgetag, wenn der Block über Mitternacht geht
       time_text: time.formatSessionTime(s, lang),
-      note: s.note,
+      ...(() => { const n = noteTr.pick(s.note, s.note_tr, lang); return { note: n.text, fallback: n.fallback ? ['note'] : [] }; })(),
       location_ids: s.locationIds, // Details unter locations
     })),
     locations: o.allLocationIds.map(loc).filter(Boolean).map((n) => locations.toApi(n)),
@@ -395,7 +427,10 @@ function toApi(o, { tree, eventExt = {}, occExt = {}, lang = null }) {
     capacity: o.capacity,
     waitlist_enabled: !!o.waitlist_enabled,
     registration: registration(o),
-    note: o.note,
+    note: note.text,
+    fallback: note.fallback ? ['note'] : [], // Felder dieses Termins, die mangels Übersetzung auf Deutsch kommen
+    // Kontakt: vom Termin, sonst von der Veranstaltung
+    contact: contactEmail || contactPhone ? { email: contactEmail, phone: contactPhone } : null,
     ...eventExt,
     ...occExt, // z. B. fields: Werte der Veranstaltung, wo erlaubt vom Termin überschrieben
     updated_at: o.updated_at,
@@ -404,5 +439,5 @@ function toApi(o, { tree, eventExt = {}, occExt = {}, lang = null }) {
 
 module.exports = {
   STATUSES, MODES, extensions, hydrate, getOr404, getEventOr404, toForm, echo,
-  create, update, changeStatus, duplicate, remove, registration, priceContext, isPast, toApi,
+  create, update, changeStatus, duplicate, remove, registration, priceContext, isPast, toApi, localize,
 };

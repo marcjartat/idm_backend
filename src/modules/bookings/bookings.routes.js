@@ -58,7 +58,7 @@ async function renderEventRequest(res, ctx, { form = {}, errors = {}, status = 2
 
 pub.get('/veranstaltungen/:slug/anfrage', asyncHandler(async (req, res) => {
   const ctx = await service.eventRequestContext(req.params.slug, { lang: req.lang });
-  await renderEventRequest(res, ctx, { form: { quantity: '1' } });
+  await renderEventRequest(res, ctx, { form: { quantity: String(ctx.minQuantity) } });
 }));
 
 pub.post('/veranstaltungen/:slug/anfrage', express.urlencoded({ extended: false, limit: '50kb' }), asyncHandler(async (req, res) => {
@@ -184,7 +184,7 @@ eventApi.get('/:ref/requests/options', asyncHandler(async (req, res) => {
     data: {
       event: { id: ctx.event.id, slug: ctx.event.slug, title: ctx.event.title },
       fields: { required: ['first_name', 'last_name', 'email', 'quantity'], optional: ['phone', 'company', 'message'] },
-      max_quantity: 50, terms_url: ctx.termsUrl,
+      min_quantity: ctx.minQuantity, max_quantity: 50, terms_url: ctx.termsUrl,
     },
   });
 }));

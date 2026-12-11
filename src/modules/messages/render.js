@@ -33,6 +33,8 @@ async function bookingData(bookingId, lang = null) {
   lang = i18n.pick(lang || b.lang);
   const d = await bookingService.details(b);
   const [sessions, locations] = await Promise.all([repo.sessionsFor(b.occurrence_id), repo.locationNamesFor(b.occurrence_id, lang)]);
+  // Titel der Tage in der Sprache der Mail
+  for (const s of sessions) s.note = require('../../lib/note-tr').pick(s.note, s.note_tr, lang).text;
   let proofs = [];
   if (modules.isEnabled('requirements')) proofs = await require('../requirements/requirements.repository').proofsForBooking(b.id);
   if (lang !== i18n.MAIN) {

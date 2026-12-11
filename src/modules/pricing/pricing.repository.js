@@ -56,7 +56,7 @@ async function groupUsage(lists) {
 
 const ROW_FIELDS = [
   'price_group_id', 'unit', 'amount_cents', 'tax_rate', 'is_public', 'is_from', 'location_id',
-  'booking_from', 'booking_until', 'booking_until_days', 'date_from', 'date_until', 'note',
+  'booking_from', 'booking_until', 'booking_until_days', 'date_from', 'date_until', 'note', 'note_tr',
 ];
 
 /** { entityId: { mode, display } } für Einträge mit eigener Preisart */
@@ -75,7 +75,7 @@ async function rowsFor(list, ids) {
             DATE_FORMAT(p.booking_from, '%Y-%m-%d') AS booking_from, DATE_FORMAT(p.booking_until, '%Y-%m-%d') AS booking_until,
             p.booking_until_days,
             DATE_FORMAT(p.date_from, '%Y-%m-%d') AS date_from, DATE_FORMAT(p.date_until, '%Y-%m-%d') AS date_until,
-            p.note, p.sort_order,
+            p.note, p.note_tr, p.sort_order,
             g.label AS group_label, g.slug AS group_slug, g.sort_order AS group_sort, g.is_active AS group_active
        FROM \`${list.table}\` p JOIN price_groups g ON g.id = p.price_group_id
       WHERE p.\`${list.fk}\` IN (?) ORDER BY p.\`${list.fk}\`, p.sort_order`,

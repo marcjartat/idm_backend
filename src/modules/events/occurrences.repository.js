@@ -3,7 +3,8 @@ const db = require('../../db/pool');
 // Datums- und Zeitspalten kommen als Text ('YYYY-MM-DD', 'HH:MM'), nicht als Date-Objekte:
 // Sie sind lokale Werte in der Zeitzone des Termins und dürfen nicht umgerechnet werden.
 const OCC_COLS = `o.id, o.event_id, o.status, o.timezone, o.capacity, o.waitlist_enabled,
-  o.registration_opens_before_minutes, o.registration_closes_before_minutes, o.note,
+  o.registration_opens_before_minutes, o.registration_closes_before_minutes, o.note, o.note_tr, o.contact_email, o.contact_phone,
+  e.contact_email AS event_contact_email, e.contact_phone AS event_contact_phone,
   DATE_FORMAT(o.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(o.last_date, '%Y-%m-%d') AS last_date,
   o.starts_at, o.ends_at, o.created_at, o.updated_at,
   e.title AS event_title, e.slug AS event_slug, e.status AS event_status,
@@ -17,7 +18,7 @@ const BASE = `SELECT ${OCC_COLS}
 
 const FIELDS = [
   'status', 'timezone', 'capacity', 'waitlist_enabled',
-  'registration_opens_before_minutes', 'registration_closes_before_minutes', 'note',
+  'registration_opens_before_minutes', 'registration_closes_before_minutes', 'note', 'note_tr', 'contact_email', 'contact_phone',
   'first_date', 'last_date', 'starts_at', 'ends_at',
 ];
 
@@ -73,7 +74,7 @@ async function sessionsFor(occurrenceIds) {
   if (!occurrenceIds.length) return [];
   const [rows] = await db.query(
     `SELECT id, occurrence_id, DATE_FORMAT(session_date, '%Y-%m-%d') AS session_date, time_mode,
-            TIME_FORMAT(start_time, '%H:%i') AS start_time, TIME_FORMAT(end_time, '%H:%i') AS end_time, note, sort_order
+            TIME_FORMAT(start_time, '%H:%i') AS start_time, TIME_FORMAT(end_time, '%H:%i') AS end_time, note, note_tr, sort_order
        FROM event_occurrence_sessions WHERE occurrence_id IN (?) ORDER BY occurrence_id, sort_order`,
     [occurrenceIds]
   );
@@ -143,15 +144,15 @@ async function saveSessions(conn, occurrenceId, sessions) {
   if (gone.length) await conn.query('DELETE FROM event_occurrence_sessions WHERE id IN (?)', [gone]);
   const have = new Set(existing.map((r) => r.id));
   for (const [i, s] of sessions.entries()) {
-    const vals = [s.session_date, s.time_mode, s.start_time, s.end_time, s.note, i];
+    const vals = [s.session_date, s.time_mode, s.start_time, s.end_time, s.note, s.note_tr || null, i];
     if (have.has(s.id)) {
       await conn.query(
-        `UPDATE event_occurrence_sessions SET session_date = ?, time_mode = ?, start_time = ?, end_time = ?, note = ?, sort_order = ?
+        `UPDATE event_occurrence_sessions SET session_date = ?, time_mode = ?, start_time = ?, end_time = ?, note = ?, note_tr = ?, sort_order = ?
           WHERE id = ?`, [...vals, s.id]);
     } else {
       await conn.query(
-        `INSERT INTO event_occurrence_sessions (session_date, time_mode, start_time, end_time, note, sort_order, occurrence_id, id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [...vals, occurrenceId, s.id]);
+        `INSERT INTO event_occurrence_sessions (session_date, time_mode, start_time, end_time, note, note_tr, sort_order, occurrence_id, id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...vals, occurrenceId, s.id]);
     }
     await conn.query('DELETE FROM event_occurrence_session_locations WHERE session_id = ?', [s.id]);
     if (s.locationIds && s.locationIds.length) {

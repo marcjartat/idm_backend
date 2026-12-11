@@ -38,6 +38,10 @@
         <label class="check"><input type="checkbox" name="booking_event_requests" value="1"<%= v.event_requests ? ' checked' : '' %>> Anfragen ohne Termin möglich</label>
         <small class="hint">Buchende können die Veranstaltung auch ohne Termin anfragen, z. B. wenn gerade keiner geplant ist. Die Anfrage erscheint unter Buchungen; dort weisen Sie ihr einen Termin zu.</small>
       </div>
+      <label class="field<%= errors.booking_event_request_min ? ' err' : '' %>" data-bk-show="direct request"><span class="lbl">Anfragen ab … Personen</span>
+        <input type="number" min="1" max="50" name="booking_event_request_min" value="<%= v.event_request_min %>" placeholder="1">
+        <small class="hint">Mindestanzahl bei Anfragen ohne Termin. Leer = ab 1 Person.</small>
+        <% if (errors.booking_event_request_min) { %><small class="errmsg"><%= errors.booking_event_request_min %></small><% } %></label>
       <% } %>
       <label class="field" data-bk-show="request"><span class="lbl">Preis gilt</span>
         <select name="booking_price_fixed_at">

@@ -3,7 +3,7 @@ const i18n = require('../../lib/i18n');
 const repo = require('./bookings.repository');
 const occRepo = require('../events/occurrences.repository');
 const occService = require('../events/occurrences.service');
-const { text } = require('../../lib/input');
+const { text, int } = require('../../lib/input');
 const systems = require('./booking-systems');
 
 // Buchungsart: an der Veranstaltung, Termine erben sie oder haben eine eigene.
@@ -69,7 +69,13 @@ async function readSettings(body) {
     payment_options: PAYMENT_OPTIONS[body.booking_payment_options] ? body.booking_payment_options : 'invoice',
     // Nur an der Veranstaltung gespeichert
     event_requests: body.booking_event_requests === '1' && (mode === 'direct' || mode === 'request') ? 1 : 0,
+    event_request_min: null,
   };
+  if (s.event_requests) {
+    const min = int(body.booking_event_request_min, { min: 1, max: 50 });
+    if (min.error) errors.booking_event_request_min = min.error;
+    s.event_request_min = min.value;
+  }
   if (mode === 'external') {
     s.external_system_id = text(body.booking_external_system);
     if (!s.external_system_id) errors.booking_external_system = 'Bitte ein Buchungssystem wählen.';
@@ -87,6 +93,7 @@ function formValues(s, body) {
       participant_mode: body.booking_participant_mode || 'names',
       payment_options: body.booking_payment_options || 'invoice',
       event_requests: body.booking_event_requests === '1',
+      event_request_min: body.booking_event_request_min || '',
     };
   }
   return {
@@ -95,6 +102,7 @@ function formValues(s, body) {
     participant_mode: (s && s.participant_mode) || 'names',
     payment_options: (s && s.payment_options) || 'invoice',
     event_requests: !!(s && s.event_requests),
+    event_request_min: s && s.event_request_min ? String(s.event_request_min) : '',
   };
 }
 
@@ -109,7 +117,7 @@ const describe = (s, system = null) => {
   if ((s.mode === 'direct' || s.mode === 'request') && s.participant_mode === 'quantity') t += ', nur Anzahl';
   if ((s.mode === 'direct' || s.mode === 'request') && s.payment_options && s.payment_options !== 'invoice') t += `, ${PAYMENT_OPTIONS[s.payment_options]}`;
   if (s.mode === 'external' && system) t += `: ${system.name}`;
-  if (allowsEventRequests(s)) t += ', Anfragen ohne Termin möglich';
+  if (allowsEventRequests(s)) t += `, Anfragen ohne Termin möglich${s.event_request_min > 1 ? ` (ab ${s.event_request_min} Personen)` : ''}`;
   return t;
 };
 

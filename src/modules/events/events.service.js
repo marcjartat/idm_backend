@@ -43,6 +43,15 @@ function readEventInput(body) {
   // Spaltengrößen: summary TEXT (64 KB), description MEDIUMTEXT (16 MB, über dem Formularlimit)
   if (v.summary && Buffer.byteLength(v.summary) > 65535) errors.summary = 'Die Kurzbeschreibung ist zu lang.';
 
+  // Kontakt (öffentlich) und Antwortadresse der Mails zu Buchungen (leer = Kontakt-E-Mail)
+  const { isAddress } = require('../../lib/mailer');
+  v.contact_email = text(body.contact_email);
+  v.contact_phone = text(body.contact_phone);
+  v.reply_to_email = text(body.reply_to_email);
+  for (const f of ['contact_email', 'reply_to_email'])
+    if (v[f] && (!isAddress(v[f]) || v[f].length > 255)) errors[f] = 'Bitte eine einzelne gültige E-Mail-Adresse angeben.';
+  if (v.contact_phone && v.contact_phone.length > 50) errors.contact_phone = 'Höchstens 50 Zeichen.';
+
   const num = (field, opts, target, factor = 1) => {
     const r = int(body[field], opts);
     if (r.error) errors[field] = r.error;
@@ -80,6 +89,9 @@ function toForm(e) {
     slug: e.slug,
     summary: e.summary || '',
     description: e.description || '',
+    contact_email: e.contact_email || '',
+    contact_phone: e.contact_phone || '',
+    reply_to_email: e.reply_to_email || '',
     default_days: e.default_days == null ? '' : String(e.default_days),
     default_start_time: parseTime(e.default_start_time) || '',
     default_end_time: parseTime(e.default_end_time) || '',
@@ -326,6 +338,8 @@ function toApi(e, imgs, ext = {}, { lang = i18n.MAIN, trRow = null } = {}) {
     summary_text: toPlainText(v.summary),
     description: v.description, // HTML (bereinigt)
     status: e.status,
+    // Kontakt für Fragen; null ohne Angabe
+    contact: e.contact_email || e.contact_phone ? { email: e.contact_email || null, phone: e.contact_phone || null } : null,
     // Dauer für Kund:innen aus „Anzahl Tage“ (z. B. für Anfragen ohne Termin); null ohne Angabe
     duration: e.default_days ? { days: e.default_days, text: i18n.t(lang, e.default_days === 1 ? 'events.duration_one' : 'events.duration', { n: e.default_days }) } : null,
     defaults: {
