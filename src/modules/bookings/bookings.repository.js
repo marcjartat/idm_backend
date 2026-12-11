@@ -32,7 +32,7 @@ async function saveSettings(conn, table, fk, id, s) {
   // Nur an der Veranstaltung: Anfragen ohne Termin
   if (table === 'event_booking') {
     await conn.query('UPDATE event_booking SET event_requests = ?, event_request_min = ? WHERE event_id = ?',
-      [s.event_requests ? 1 : 0, s.event_requests ? s.event_request_min || null : null, id]);
+      [s.event_requests ? 1 : 0, s.event_request_min || null, id]);
   }
 }
 

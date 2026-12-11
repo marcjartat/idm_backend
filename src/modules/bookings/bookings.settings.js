@@ -71,7 +71,8 @@ async function readSettings(body) {
     event_requests: body.booking_event_requests === '1' && (mode === 'direct' || mode === 'request') ? 1 : 0,
     event_request_min: null,
   };
-  if (s.event_requests) {
+  // Mindestanzahl immer speichern (nur an der Veranstaltung); sie wirkt, sobald Anfragen ohne Termin erlaubt sind
+  if (mode === 'direct' || mode === 'request') {
     const min = int(body.booking_event_request_min, { min: 1, max: 50 });
     if (min.error) errors.booking_event_request_min = min.error;
     s.event_request_min = min.value;

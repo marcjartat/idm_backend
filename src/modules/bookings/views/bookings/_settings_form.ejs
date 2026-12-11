@@ -40,7 +40,7 @@
       </div>
       <label class="field<%= errors.booking_event_request_min ? ' err' : '' %>" data-bk-show="direct request"><span class="lbl">Anfragen ab … Personen</span>
         <input type="number" min="1" max="50" name="booking_event_request_min" value="<%= v.event_request_min %>" placeholder="1">
-        <small class="hint">Mindestanzahl bei Anfragen ohne Termin. Leer = ab 1 Person.</small>
+        <small class="hint">Mindestanzahl bei Anfragen ohne Termin; gilt nur, wenn „Anfragen ohne Termin möglich“ angekreuzt ist. Leer = ab 1 Person.</small>
         <% if (errors.booking_event_request_min) { %><small class="errmsg"><%= errors.booking_event_request_min %></small><% } %></label>
       <% } %>
       <label class="field" data-bk-show="request"><span class="lbl">Preis gilt</span>
