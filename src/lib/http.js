@@ -2,7 +2,7 @@ const https = require('https');
 const http = require('http');
 
 // Kleiner HTTP-Client für Anbieter-Schnittstellen (entstanden unter Node 16, das noch kein fetch hatte).
-// request({ method, url, headers, json, form, auth: { user, pass } | bearer, timeoutMs }) → { status, headers, body, json }
+// request({ method, url, headers, json, form, raw, auth: { user, pass } | bearer, timeoutMs })  raw: fertiger Text (Content-Type in headers) → { status, headers, body, json }
 
 class HttpError extends Error {
   constructor(message, { status = null, body = null } = {}) {
@@ -23,12 +23,13 @@ function formEncode(obj, prefix = null, out = []) {
   return out.join('&');
 }
 
-function request({ method = 'GET', url, headers = {}, json, form, auth, bearer, timeoutMs = 20000 }) {
+function request({ method = 'GET', url, headers = {}, json, form, raw, auth, bearer, timeoutMs = 20000 }) {
   const u = new URL(url);
   const h = { Accept: 'application/json', ...headers };
   let body = null;
   if (json !== undefined) { body = JSON.stringify(json); h['Content-Type'] = 'application/json'; }
   else if (form !== undefined) { body = typeof form === 'string' ? form : formEncode(form); h['Content-Type'] = 'application/x-www-form-urlencoded'; }
+  else if (raw !== undefined) body = String(raw);
   if (body != null) h['Content-Length'] = Buffer.byteLength(body);
   if (auth) h.Authorization = `Basic ${Buffer.from(`${auth.user}:${auth.pass || ''}`).toString('base64')}`;
   if (bearer) h.Authorization = `Bearer ${bearer}`;

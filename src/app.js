@@ -26,6 +26,7 @@ const modules = [
   require('./modules/payments-paypal'),
   require('./modules/payments-mollie'),
   require('./modules/payments-unzer'),
+  require('./modules/payments-mpay24'),
   require('./modules/system'),
 ];
 for (const m of modules) registry.define(m);

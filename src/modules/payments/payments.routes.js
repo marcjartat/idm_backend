@@ -47,7 +47,9 @@ function makePublic(bookings) {
   }));
 
   // Benachrichtigungen der Anbieter. Antwort 200 auch bei unbekannter Kennung, damit nicht endlos wiederholt wird.
-  pub.post('/zahlung/webhook/:provider', express.raw({ type: '*/*', limit: '256kb' }), asyncHandler(async (req, res) => {
+  // GET: mPAY24 ruft die Confirmation-URL mit den Werten in der Adresse auf
+  pub.all('/zahlung/webhook/:provider', express.raw({ type: '*/*', limit: '256kb' }), asyncHandler(async (req, res, next) => {
+    if (req.method !== 'POST' && req.method !== 'GET') return next();
     const raw = Buffer.isBuffer(req.body) ? req.body : null;
     let body = raw ? null : req.body;
     if (raw) { try { body = JSON.parse(raw.toString('utf8')); } catch (err) { body = Object.fromEntries(new URLSearchParams(raw.toString('utf8'))); } }

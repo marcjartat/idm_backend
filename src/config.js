@@ -81,6 +81,11 @@ module.exports = {
     test: { privateKey: env('UNZER_PRIVATE_KEY_TEST') || legacy('UNZER_PRIVATE_KEY', (k) => k.startsWith('s-')) },
     live: { privateKey: env('UNZER_PRIVATE_KEY_LIVE') || legacy('UNZER_PRIVATE_KEY', (k) => k.startsWith('p-')) },
   },
+  // mPAY24: Test- und Produktivsystem sind getrennte Konten (Händler-ID 9… bzw. 7…)
+  mpay24: {
+    test: { merchantId: env('MPAY24_MERCHANT_ID_TEST'), password: env('MPAY24_SOAP_PASSWORD_TEST') },
+    live: { merchantId: env('MPAY24_MERCHANT_ID_LIVE'), password: env('MPAY24_SOAP_PASSWORD_LIVE') },
+  },
   // Anmeldung (Kernmodul users)
   auth: {
     // Ohne Aktivität endet eine Sitzung nach so vielen Stunden, spätestens aber nach so vielen Tagen

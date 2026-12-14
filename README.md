@@ -1,6 +1,6 @@
 # Veranstaltungs-Backend (Prototyp)
 
-Generisches Backend für Veranstaltungen mit Buchung, gedacht als eine Instanz je Kunde. Der Kern enthält **Veranstaltungen** mit Bildern und **Terminen**, **Orte** sowie **Anmeldung und Benutzer** mit Rechten je Bereich. Optionale Module, zur Laufzeit ein- und ausschaltbar: **Kategorien**, **Referent:innen**, **Inhaltsfelder**, **Preise**, **Buchungen und Anfragen**, **Voraussetzungen und Nachweise**, **Nachrichten** (E-Mail, PDF), **Rechnungen** und **Online-Zahlung** mit Stripe, PayPal, Mollie und Unzer sowie **Widgets** für fremde Webseiten.
+Generisches Backend für Veranstaltungen mit Buchung, gedacht als eine Instanz je Kunde. Der Kern enthält **Veranstaltungen** mit Bildern und **Terminen**, **Orte** sowie **Anmeldung und Benutzer** mit Rechten je Bereich. Optionale Module, zur Laufzeit ein- und ausschaltbar: **Kategorien**, **Referent:innen**, **Inhaltsfelder**, **Preise**, **Buchungen und Anfragen**, **Voraussetzungen und Nachweise**, **Nachrichten** (E-Mail, PDF), **Rechnungen** und **Online-Zahlung** mit Stripe, PayPal, Mollie, Unzer und mPAY24 sowie **Widgets** für fremde Webseiten.
 
 Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8 oder MariaDB ab 10.11 (alle Migrationen und die wichtigsten Seiten gegen MariaDB 10.11 getestet; in berechneten Spalten keine CHAR-Spalten in Funktionen ohne RTRIM, das lehnt MariaDB ab).
 
@@ -60,7 +60,7 @@ src/
     invoices/    Rechnungen und Storno-Rechnungen als PDF, Mail, CSV-Export (optional, standardmäßig an)
     payments/    Online-Zahlung beim Buchen, Testzahlung, Erstattung (optional, standardmäßig an)
     widgets/     Veranstaltungen und Buchung auf fremden Webseiten (optional, standardmäßig an)
-    payments-stripe/, payments-paypal/, payments-mollie/, payments-unzer/   je ein Zahlungsanbieter (optional, standardmäßig aus)
+    payments-stripe/, payments-paypal/, payments-mollie/, payments-unzer/, payments-mpay24/   je ein Zahlungsanbieter (optional, standardmäßig aus)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -214,7 +214,7 @@ Modul `invoices` (optional, standardmäßig an, braucht `bookings` und `messages
 
 ## Online-Zahlung
 
-Modul `payments` (optional, standardmäßig an, braucht `bookings`), dazu je Anbieter ein eigenes Modul: `payments-stripe`, `payments-paypal`, `payments-mollie`, `payments-unzer` (standardmäßig aus). Menü *Zahlungen*.
+Modul `payments` (optional, standardmäßig an, braucht `bookings`), dazu je Anbieter ein eigenes Modul: `payments-stripe`, `payments-paypal`, `payments-mollie`, `payments-unzer`, `payments-mpay24` (standardmäßig aus). Menü *Zahlungen*.
 
 - **Einstellung je Veranstaltung** (Termine erben oder weichen ab): *Bezahlung* = nur auf Rechnung, nur online, oder zur Wahl. Online gibt es nur bei direkter Buchung mit Preisen und wenn mindestens ein Anbieter eingerichtet und eingeschaltet ist.
 - **Ablauf:** Wer online bezahlt, bekommt die Buchung im Status „Wartet auf Zahlung“; die Plätze sind `PAYMENT_HOLD_MINUTES` (Vorgabe 30) gehalten. Weiter geht es zur Bezahlseite des Anbieters. Mit der Zahlung ist die Buchung bestätigt (Mails „Buchung bestätigt“, Hinweis ans Team, Rechnung). Vorher gehen keine Mails hinaus.
@@ -224,7 +224,7 @@ Modul `payments` (optional, standardmäßig an, braucht `bookings`), dazu je Anb
 - **Schlüssel** nur in `.env` (siehe `.env.example`), nie in der Datenbank: je Anbieter ein Satz für den Testbetrieb (`…_TEST`, Test-API bzw. Sandbox) und einer für den Produktivbetrieb (`…_LIVE`). Ältere Variablen ohne Zusatz gelten weiter für den Modus, zu dem der Schlüssel passt.
 - **Test oder Produktiv** wird unter *Zahlungen* je Anbieter umgeschaltet (Vorgabe Test, gespeichert in `payment_provider_settings`). Produktiv geht nur mit Live-Schlüsseln. Jede Zahlung merkt sich ihren Modus (`payments.mode`), Abfrage und Erstattung nehmen immer dessen Schlüssel, auch nach dem Umschalten. Im Testmodus steht beim Anbieter im Buchungsformular „Testmodus, es wird nichts abgebucht“; Testzahlungen sind in den Listen markiert. *Zahlungen* zeigt außerdem je Anbieter die Webhook-Adresse.
 - **Testzahlung:** eingebauter Anbieter ohne Geldfluss (Seite mit Bezahlen, Fehlschlagen, Abbrechen), nur solange `PUBLIC_URL` auf localhost zeigt oder `PAYMENT_TEST_PROVIDER=true`.
-- **Anbieter:** Stripe (Checkout Sessions, Signatur des Webhooks mit `STRIPE_WEBHOOK_SECRET`), PayPal (Orders v2, Einzug bei der Rückkehr), Mollie (Payments API, Webhook automatisch außer bei localhost), Unzer (Payment Page v2). Alle vier sind ohne echte Testkonten gebaut und vor dem Einsatz im Testmodus durchzuspielen; Unzer besonders (Erstattung über *cancel* auf die Belastung).
+- **Anbieter:** Stripe (Checkout Sessions, Signatur des Webhooks mit `STRIPE_WEBHOOK_SECRET`), PayPal (Orders v2, Einzug bei der Rückkehr), Mollie (Payments API, Webhook automatisch außer bei localhost), Unzer (Payment Page v2), mPAY24 (Bezahlseite über die SOAP-Schnittstelle ETP 1.5, Händler-ID und SOAP-Passwort; Test- und Produktivsystem sind getrennte Konten). Alle fünf sind ohne echte Testkonten gebaut und vor dem Einsatz im Testmodus durchzuspielen; Unzer besonders (Erstattung über *cancel* auf die Belastung) und mPAY24: Erstattung abgerechneter Zahlungen per Gutschrift (*ManualCredit*, laut mPAY24 meist nur einmal je Zahlung), nur reservierte Zahlungen (manuelle Abrechnung) werden ganz storniert (*ManualReverse*); die Benachrichtigung kommt per GET auf `/zahlung/webhook/mpay24`, ohne Signatur, der Status wird immer nachgefragt.
 - Ein neuer Anbieter ist ein Modul mit einem Adapter (`createCheckout`, `fetchStatus`, `refund`, optional `complete`, `webhookRef`), siehe `src/modules/payments/payments.service.js` und `provider-module.js`.
 
 ## Widgets (fremde Webseiten)
