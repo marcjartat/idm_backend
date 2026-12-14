@@ -18,7 +18,7 @@
   <% } else if (a.state === 'waitlist') { %><p class="notice warn"><%= t('form.waitlist_note') %></p>
   <% } else if (a.seats_left != null) { %><p class="small muted"><%= a.seats_left === 1 ? t('form.seats_left_one') : t('form.seats_left', { n: a.seats_left }) %></p><% } %>
 
-  <% if (Object.keys(errors).length) { %><p class="notice bad"><%= t('form.check_errors') %><% ['booking', 'participants', 'terms'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
+  <% if (Object.keys(errors).length) { %><p class="notice bad"><%= t('form.check_errors') %><% ['booking', 'participants', 'terms', 'privacy'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
 
   <% if (hasPrices && opts.length) { %>
   <h2><%= t('form.prices') %></h2>
@@ -29,11 +29,18 @@
   <form method="post" action="<%= adm ? '/admin/bookings/neu/' + o.id : '/buchen/' + o.id + (lang !== 'de' ? '?lang=' + lang : '') %>" enctype="multipart/form-data" class="panel" data-booking-form data-currency="<%= ctx.currency %>" data-locale="<%= locale %>" novalidate>
     <h2><%= adm ? 'Buchende Person' : t('form.your_details') %></h2>
     <div class="grid">
+      <% if (ctx.salutations) { %>
+      <label class="field<%= errors.salutation ? ' err' : '' %>"><span class="lbl"><%= t('field.salutation') %><%= ctx.required.salutation ? ' *' : '' %></span>
+        <select name="salutation"><option value=""><%= t('form.please_choose') %></option>
+          <% ctx.salutations.forEach((x) => { %><option value="<%= x.key %>"<%= f.salutation === x.key ? ' selected' : '' %>><%= x.label %></option><% }) %>
+        </select>
+        <% if (errors.salutation) { %><small class="errmsg"><%= errors.salutation %></small><% } %></label>
+      <% } %>
       <%- include('partials/field', { name: 'first_name', label: t('field.first_name'), value: f.first_name, error: errors.first_name, required: true }) %>
       <%- include('partials/field', { name: 'last_name', label: t('field.last_name'), value: f.last_name, error: errors.last_name, required: true }) %>
       <%- include('partials/field', { name: 'email', label: t('field.email'), type: 'email', value: f.email, error: errors.email, required: true, hint: adm ? 'Hierher geht die Bestätigung, falls gewünscht.' : t('field.email_hint') }) %>
       <%- include('partials/field', { name: 'phone', label: t('field.phone'), value: f.phone, error: errors.phone }) %>
-      <%- include('partials/field', { name: 'company', label: t('field.company'), value: f.company, error: errors.company, wide: true }) %>
+      <%- include('partials/field', { name: 'company', label: t('field.company'), value: f.company, error: errors.company, wide: true, required: ctx.required.company }) %>
     </div>
     <% if (hasPrices) { %>
     <h3><%= t('form.billing_address') %></h3>
@@ -58,10 +65,10 @@
     <div class="bk-qty<%= errors.quantity ? ' err' : '' %>" data-bk-qty>
       <% if (opts.length > 1) { %>
       <% opts.forEach((x) => { const n = qtyField(ctx, x.key); %>
-      <label class="bk-qty-row"><input type="number" name="<%= n %>" min="0" max="50" step="1" value="<%= f[n] || '' %>" inputmode="numeric" data-total="<%= x.price.total %>" data-flat="<%= x.price.unit === 'flat' ? 1 : 0 %>"> <span><%= x.label %></span></label>
+      <label class="bk-qty-row"><input type="number" name="<%= n %>" min="0" max="<%= ctx.maxPerBooking %>" step="1" value="<%= f[n] || '' %>" inputmode="numeric" data-total="<%= x.price.total %>" data-flat="<%= x.price.unit === 'flat' ? 1 : 0 %>"> <span><%= x.label %></span></label>
       <% }) %>
       <% } else { %>
-      <label class="bk-qty-row"><input type="number" name="quantity" min="1" max="50" step="1" value="<%= f.quantity || '1' %>" inputmode="numeric"<% if (opts.length) { %> data-total="<%= opts[0].price.total %>" data-flat="<%= opts[0].price.unit === 'flat' ? 1 : 0 %>"<% } %>> <span><%= opts.length ? opts[0].label : t('form.seats') %></span></label>
+      <label class="bk-qty-row"><input type="number" name="quantity" min="1" max="<%= ctx.maxPerBooking %>" step="1" value="<%= f.quantity || '1' %>" inputmode="numeric"<% if (opts.length) { %> data-total="<%= opts[0].price.total %>" data-flat="<%= opts[0].price.unit === 'flat' ? 1 : 0 %>"<% } %>> <span><%= opts.length ? opts[0].label : t('form.seats') %></span></label>
       <% } %>
       <% if (errors.quantity) { %><small class="errmsg"><%= errors.quantity %></small><% } %>
     </div>
@@ -86,7 +93,7 @@
     <div class="bk-people" data-bk-people>
       <% f.participantRows.forEach((r) => { %><%- include('_participant', { r, i: r.index, ctx, form: f, errors }) %><% }) %>
     </div>
-    <template data-bk-template><%- include('_participant', { r: { first: '', last: '', email: '', price: '' }, i: '__i__', ctx, form: {}, errors: {} }) %></template>
+    <template data-bk-template><%- include('_participant', { r: { salutation: '', first: '', last: '', email: '', price: '' }, i: '__i__', ctx, form: {}, errors: {} }) %></template>
     <p><button type="button" class="btn ghost sm" data-bk-add>+ <%= adm ? 'Person hinzufügen' : t('form.add_person') %></button></p>
     <% if (opts.length === 1) { %><p class="small muted"><%= t('form.price_per_person', { price: opts[0].label }) %></p><% } %>
     <% if (hasPrices && opts.length) { %><p class="bk-total" data-bk-total data-single="<%= opts.length === 1 ? opts[0].price.total : '' %>" data-single-flat="<%= opts.length === 1 && opts[0].price.unit === 'flat' ? 1 : 0 %>" hidden><%= t('form.total') %>: <b data-bk-sum></b> <span class="small muted"><%= t('form.incl_vat') %></span></p><% } %>
@@ -114,6 +121,10 @@
     <% } %>
     <% if (ctx.termsUrl) { %>
     <label class="check<%= errors.terms ? ' err' : '' %>"><input type="checkbox" name="terms" value="1"<%= f.terms === '1' ? ' checked' : '' %>> <%= t('form.terms_before') %> <a href="<%= ctx.termsUrl %>" target="_blank" rel="noopener"><%= t('form.terms_link') %></a><%= t('form.terms_after') === '.' ? '' : ' ' %><%= t('form.terms_after') %></label>
+    <% } %>
+    <% if (ctx.privacyUrl) { %>
+    <label class="check<%= errors.privacy ? ' err' : '' %>"><input type="checkbox" name="privacy" value="1"<%= f.privacy === '1' ? ' checked' : '' %>> <%= t('form.privacy_before') %> <a href="<%= ctx.privacyUrl %>" target="_blank" rel="noopener"><%= t('form.privacy_link') %></a><%= t('form.privacy_after') === '.' ? '' : ' ' %><%= t('form.privacy_after') %></label>
+    <% if (errors.privacy) { %><small class="errmsg"><%= errors.privacy %></small><% } %>
     <% } %>
     <%# Falle für Bots: bleibt für Menschen unsichtbar und leer %>
     <%# Kein Name wie „website“: den füllt das automatische Ausfüllen des Browsers sonst mit aus %>

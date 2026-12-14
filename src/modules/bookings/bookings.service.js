@@ -50,7 +50,17 @@ function paymentChoices(setting, pricing, { forRequest = false } = {}) {
   if (!online.length) return null;
   return { online, invoice: opt === 'both' };
 }
-const MAX_PARTICIPANTS = 50;
+// Technische Obergrenze; die Buchungsart kann eine kleinere Höchstzahl je Buchung haben (ctx.maxPerBooking)
+const MAX_PARTICIPANTS = settings.HARD_MAX;
+
+/** Anreden für das Formular: [{ key, label }] oder null (Modul aus) */
+const salutationOptions = (lang) => require('../salutations/salutations.service').options(lang);
+
+/** Pflichtangaben einer Buchungsart; admin: Verwaltung muss nichts davon angeben */
+function requiredFor(s, salutations, admin = false) {
+  if (admin || !s) return { salutation: false, company: false, participant_email: false };
+  return { salutation: !!s.salutation_required && !!salutations, company: !!s.company_required, participant_email: !!s.participant_email_required };
+}
 // Dieselbe Prüfung wie beim Versand: eine einzelne Adresse, ohne Umlaute in der Domain
 const { isAddress } = require('../../lib/mailer');
 const EMAIL_RE = { test: isAddress };
@@ -102,8 +112,11 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
   const open = admin ? o.status !== 'cancelled'
     : isRequest ? !['cancelled', 'past', 'unpublished', 'closed', 'not_yet_open'].includes(availability.state) : availability.can_book;
   const pricing = await pricingFor(o.id, { publicOnly: !admin, lang });
+  const salutations = await salutationOptions(lang);
   return {
     occurrence: o, setting: s, lang, isRequest, quantity, availability, open, admin,
+    salutations, required: requiredFor(s, salutations, admin), maxPerBooking: settings.maxPerBooking(s),
+    privacyUrl: admin ? null : config.booking.privacyUrl,
     counts,
     pricing,
     payment: admin || availability.state === 'waitlist' ? null : paymentChoices(s, pricing),
@@ -127,7 +140,7 @@ function participantIndexes(body) {
 /** Rohdaten fürs Formular (nach Fehlern zurück) */
 function echo(body) {
   const rows = participantIndexes(body).map((i) => ({
-    index: i, first: body[`p${i}_first`] || '', last: body[`p${i}_last`] || '', email: body[`p${i}_email`] || '', price: body[`p${i}_price`] || '',
+    index: i, salutation: body[`p${i}_salutation`] || '', first: body[`p${i}_first`] || '', last: body[`p${i}_last`] || '', email: body[`p${i}_email`] || '', price: body[`p${i}_price`] || '',
   }));
   return { ...body, participantRows: rows };
 }
@@ -146,6 +159,18 @@ function readBooking(body, ctx) {
   const b = {};
   for (const f of ['first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id', 'message'])
     b[f] = text(body[f]);
+  const req = ctx.required || {};
+  // Anrede: nur Schlüssel aus der Liste (Modul salutations); ohne Modul wird nichts gespeichert
+  const salutationKeys = ctx.salutations ? ctx.salutations.map((x) => x.key) : null;
+  const readSalutation = (raw, errKey, required, msg) => {
+    const v = text(raw);
+    if (!salutationKeys) return null;
+    if (v && !salutationKeys.includes(v)) { errors[errKey] = T('booking.err.salutation_invalid'); return null; }
+    if (!v && required) errors[errKey] = msg;
+    return v || null;
+  };
+  b.salutation = readSalutation(body.salutation, 'salutation', req.salutation, T('booking.err.salutation'));
+  if (req.company && !b.company) errors.company = T('booking.err.company');
   if (!b.first_name) errors.first_name = T('booking.err.first_name');
   if (!b.last_name) errors.last_name = T('booking.err.last_name');
   if (!b.email) errors.email = T('booking.err.email');
@@ -176,26 +201,33 @@ function readBooking(body, ctx) {
   if (ctx.quantity) {
     const tickets = readTickets(body, ctx, errors);
     if (ctx.termsUrl && body.terms !== '1') errors.terms = T('booking.err.terms');
+    if (ctx.privacyUrl && body.privacy !== '1') errors.privacy = T('booking.err.privacy');
     return { booker: b, participants: [], tickets, quantity: tickets.reduce((s, t) => s + t.count, 0), payWith, errors };
   }
 
   const participants = [];
   if (body.self === '1') {
-    participants.push({ index: 'self', first_name: b.first_name, last_name: b.last_name, email: b.email, is_booker: true, price: pickPrice(text(body.self_price), 'self_price') });
+    participants.push({ index: 'self', salutation: b.salutation, first_name: b.first_name, last_name: b.last_name, email: b.email, is_booker: true, price: pickPrice(text(body.self_price), 'self_price') });
   }
   for (const i of participantIndexes(body)) {
     const p = { index: i, first_name: text(body[`p${i}_first`]), last_name: text(body[`p${i}_last`]), email: text(body[`p${i}_email`]), is_booker: false };
     if (!p.first_name && !p.last_name && !p.email) continue; // leere Zeile
     const key = `p${i}`;
-    if (!p.first_name || !p.last_name) errors[key] = T('booking.err.participant_name');
-    else if (p.email && !EMAIL_RE.test(p.email)) errors[key] = T('booking.err.email_invalid');
-    else if (Object.keys(lengthErrors(p, { first_name: 100, last_name: 100, email: 320 })).length) errors[key] = T('booking.err.participant_long');
+    p.salutation = readSalutation(body[`p${i}_salutation`], key, req.salutation, T('booking.err.participant_salutation'));
+    // Ein Fehler je Person: Name, E-Mail, Länge, sonst der Fehler der Anrede (schon gesetzt)
+    const personError = !p.first_name || !p.last_name ? T('booking.err.participant_name')
+      : !p.email && req.participant_email ? T('booking.err.participant_email')
+        : p.email && !EMAIL_RE.test(p.email) ? T('booking.err.email_invalid')
+          : Object.keys(lengthErrors(p, { first_name: 100, last_name: 100, email: 320 })).length ? T('booking.err.participant_long') : null;
+    if (personError) errors[key] = personError;
     p.price = pickPrice(text(body[`p${i}_price`]), key);
     participants.push(p);
   }
   if (!participants.length) errors.participants = T('booking.err.participants_none');
-  if (participants.length > MAX_PARTICIPANTS) errors.participants = T('booking.err.participants_max', { max: MAX_PARTICIPANTS });
+  const max = ctx.maxPerBooking || MAX_PARTICIPANTS;
+  if (participants.length > max) errors.participants = T('booking.err.participants_max', { max });
   if (ctx.termsUrl && body.terms !== '1') errors.terms = T('booking.err.terms');
+  if (ctx.privacyUrl && body.privacy !== '1') errors.privacy = T('booking.err.privacy');
   return { booker: b, participants, tickets: null, quantity: participants.length, payWith, errors };
 }
 
@@ -228,7 +260,8 @@ function readTickets(body, ctx, errors) {
   }
   const sum = tickets.reduce((s, t) => s + t.count, 0);
   if (!errors.quantity && !sum) errors.quantity = i18n.t(ctx.lang, 'booking.err.quantity_none');
-  if (sum > MAX_PARTICIPANTS) errors.quantity = i18n.t(ctx.lang, 'booking.err.quantity_max', { max: MAX_PARTICIPANTS });
+  const max = ctx.maxPerBooking || MAX_PARTICIPANTS;
+  if (sum > max) errors.quantity = i18n.t(ctx.lang, 'booking.err.quantity_max', { max });
   return tickets;
 }
 
@@ -369,7 +402,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
       payment_method: online ? 'online' : 'invoice', payment_provider: online ? r.payWith : null,
       hold_until: online ? holdUntil() : null,
       payment_status: (status === 'confirmed' || online) && total > 0 ? 'open' : 'none',
-      terms_accepted_at: ctx.termsUrl ? new Date() : null, source, lang: ctx.lang,
+      terms_accepted_at: ctx.termsUrl ? new Date() : null, privacy_accepted_at: ctx.privacyUrl ? new Date() : null, source, lang: ctx.lang,
       confirmed_at: status === 'confirmed' ? new Date() : null,
     };
     await repo.insert(conn, id, booking);
@@ -405,8 +438,10 @@ async function eventRequestContext(slugOrId, { lang = null } = {}) {
     const t = (await require('../events/events.service').tr.forLang([ev.id], lang))[ev.id];
     if (t && t.title) event.title = t.title;
   }
+  const salutations = await salutationOptions(lang);
   return {
     event, lang, setting: s, eventRequest: true, isRequest: true, quantity: true, open: true, minQuantity: s.event_request_min || 1,
+    salutations, required: requiredFor(s, salutations), maxPerBooking: settings.maxPerBooking(s), privacyUrl: config.booking.privacyUrl,
     pricing: { mode: null, options: [] }, payment: null, sections: [],
     countries: countries.options(config.booking.topCountries, lang),
     termsUrl: config.booking.termsUrl, currency: config.currency, defaultCountry: config.booking.defaultCountry,
@@ -432,7 +467,7 @@ async function createEventRequest(slugOrId, body, { source = 'public', lang = nu
       ...r.booker, quantity: r.quantity, number: `${config.booking.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, access_token: token,
       occurrence_id: null, event_id: ctx.event.id, kind: 'request', status: 'requested', price_fixed_at: 'confirmation',
       currency: config.currency, total_cents: null, payment_method: 'invoice', payment_status: 'none',
-      terms_accepted_at: ctx.termsUrl ? new Date() : null, source, lang: ctx.lang,
+      terms_accepted_at: ctx.termsUrl ? new Date() : null, privacy_accepted_at: ctx.privacyUrl ? new Date() : null, source, lang: ctx.lang,
     };
     await repo.insert(conn, id, booking);
     await repo.replaceItems(conn, id, items);
@@ -640,17 +675,20 @@ function bodyFromJson(j) {
   const bk = j && typeof j.booker === 'object' && j.booker ? j.booker : {};
   const body = {};
   for (const f of ['first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id']) body[f] = s(bk[f]);
+  body.salutation = s(bk.salutation);
   body.message = s(j && j.message);
   if (bk.participates) { body.self = '1'; body.self_price = s(bk.price); }
   const ps = Array.isArray(j && j.participants) ? j.participants.slice(0, MAX_PARTICIPANTS + 1) : [];
   ps.forEach((p, i) => {
     const x = p && typeof p === 'object' ? p : {};
+    body[`p${i}_salutation`] = s(x.salutation);
     body[`p${i}_first`] = s(x.first_name); body[`p${i}_last`] = s(x.last_name); body[`p${i}_email`] = s(x.email); body[`p${i}_price`] = s(x.price);
   });
   // Nur Anzahl: quantity (ein Preis) oder tickets: [{ price, quantity }]
   if (j && j.quantity != null) body.quantity = s(j.quantity);
   if (j && Array.isArray(j.tickets)) j.tickets.forEach((t) => { if (t && typeof t === 'object') body[`qty_${s(t.price)}`] = s(t.quantity); });
   if (j && j.terms_accepted === true) body.terms = '1';
+  if (j && j.privacy_accepted === true) body.privacy = '1';
   if (j && j.payment != null) body.payment = s(j.payment);
   if (j && j.website != null) body.bk_hp = s(j.website); // Falle für Bots wie im Formular
   return body;
@@ -664,6 +702,20 @@ function apiOptions(ctx, lang = i18n.MAIN) {
   };
 }
 
+/** (key) → { salutation, salutation_label } in einer Sprache (Bezeichnung null, wenn die Anrede fehlt oder das Modul aus ist) */
+async function salutationLabels(lang) {
+  const svc = require('../salutations/salutations.service');
+  const map = svc.isEnabled() ? await svc.byKey(lang) : new Map();
+  return (key) => ({ salutation: key || null, salutation_label: key && map.get(key) ? map.get(key).label : null });
+}
+
+/** { Schlüssel: Bezeichnung } aller Anreden in einer Sprache (leer, wenn das Modul aus ist) – für Ansichten */
+async function salutationNames(lang = i18n.MAIN) {
+  const svc = require('../salutations/salutations.service');
+  if (!svc.isEnabled()) return {};
+  return Object.fromEntries([...(await svc.byKey(lang)).values()].map((s) => [s.key, s.label]));
+}
+
 /** Buchung als JSON für die Seite der Buchenden (über den geheimen Link): mit Personen-IDs und Teilen der Erweiterungen */
 async function toApiFull(b, lang = i18n.MAIN) {
   lang = i18n.pick(lang);
@@ -674,8 +726,9 @@ async function toApiFull(b, lang = i18n.MAIN) {
   }
   const d = await details(b);
   const out = toApi(d, lang);
-  out.participants = d.participants.map((p) => ({ id: p.id, first_name: p.first_name, last_name: p.last_name, is_booker: !!p.is_booker }));
-  out.booker = { first_name: b.first_name, last_name: b.last_name, email: b.email, company: b.company };
+  const sal = await salutationLabels(lang);
+  out.participants = d.participants.map((p) => ({ id: p.id, ...sal(p.salutation), first_name: p.first_name, last_name: p.last_name, email: p.email || null, is_booker: !!p.is_booker }));
+  out.booker = { ...sal(b.salutation), first_name: b.first_name, last_name: b.last_name, email: b.email, phone: b.phone || null, company: b.company };
   out.taxes = d.taxes.map((t) => ({ rate: t.rate, gross: t.gross, tax: t.tax }));
   out.payment.status_text = i18n.t(lang, `booking.payment_status.${b.payment_status}`);
   out.payment.method_text = b.payment_method === 'online' && b.payment_provider ? paymentLabel(b) : i18n.t(lang, `booking.payment_method.${b.payment_method}`);
@@ -703,6 +756,6 @@ module.exports = {
   STATUSES, PAYMENT_STATUSES, PAYMENT_METHODS, money, extensions, pageUrl,
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
   eventRequestContext, createEventRequest, assignOccurrence, assignableOccurrences,
-  bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown,
+  bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown, salutationNames,
   setPaymentHook, paymentLabel, onlinePayable, holdForPayment, markPaid, expireHolds,
 };

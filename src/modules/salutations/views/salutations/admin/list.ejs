@@ -1,0 +1,27 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Anreden</h1>
+  <a class="btn" href="/admin/salutations/new">+ Neue Anrede</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Die Anrede wird beim Buchen für die buchende Person und jede teilnehmende Person abgefragt. Ob sie Pflicht ist, stellen Sie in der Buchungsart der Veranstaltung ein. In Mails steht die Briefanrede über den Platzhalter <code>{{briefanrede}}</code>.</p>
+<% if (!rows.length) { %>
+<p class="panel muted">Noch keine Anreden.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Bezeichnung</th><th>Briefanrede</th><th>Schlüssel</th><th>Verwendet</th></tr></thead>
+  <tbody>
+  <% rows.forEach((s) => { %>
+  <tr<%= s.is_active ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/salutations/<%= s.id %>"><b><%= s.label %></b></a><%- include('partials/langchips', { langs: s.langs }) %><% if (!s.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+    <td class="small"><%= s.greeting %></td>
+    <td class="small"><code><%= s.salutation_key %></code></td>
+    <td class="small"><%= s.usage_count %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

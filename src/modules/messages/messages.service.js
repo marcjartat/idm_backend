@@ -268,6 +268,7 @@ const SAMPLE = {
     total_cents: 48000, payment_status: 'open', access_token: 'beispiel',
   },
   participants: [{ id: 'p1', first_name: 'Maria', last_name: 'Muster' }, { id: 'p2', first_name: 'Max', last_name: 'Beispiel' }],
+  salutation: { key: 'frau', label: 'Frau', greeting: 'Sehr geehrte Frau {nachname}' },
   items: [
     { label: 'Teilnahme Maria Muster', persons: 1, unit: 'piece', quantity: 1, total_cents: 24000 },
     { label: 'Teilnahme Max Beispiel', persons: 1, unit: 'piece', quantity: 1, total_cents: 24000 },

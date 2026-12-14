@@ -33,6 +33,8 @@ module.exports = {
     priceFixedAt: process.env.BOOKING_PRICE_FIXED_AT === 'confirmation' ? 'confirmation' : 'request',
     // Adresse der AGB bzw. Teilnahmebedingungen; gesetzt = Zustimmung beim Buchen verpflichtend
     termsUrl: process.env.BOOKING_TERMS_URL || null,
+    // gesetzt = Zustimmung zur Datenschutzerklärung beim Buchen und Anfragen Pflicht
+    privacyUrl: process.env.BOOKING_PRIVACY_URL || null,
     defaultCountry: process.env.BOOKING_DEFAULT_COUNTRY || 'AT',
     // Länder oben in der Auswahl, durch Komma getrennt
     topCountries: (process.env.BOOKING_TOP_COUNTRIES || 'AT,DE,CH,IT,LI').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),

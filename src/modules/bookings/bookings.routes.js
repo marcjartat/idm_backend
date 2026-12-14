@@ -95,7 +95,7 @@ async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
   res.set('X-Robots-Tag', 'noindex');
   res.status(status).render('bookings/public/show', {
     title: `${i18n.t(lang, b.kind === 'request' ? 'booking.kind.request' : 'booking.kind.booking')} ${b.number}`,
-    ...d, token: req.params.token, isNew: req.query.neu === '1', errors,
+    ...d, token: req.params.token, isNew: req.query.neu === '1', errors, salutationLabels: await service.salutationNames(lang),
     sections: await service.extensions.publicSections(b, d.participants, lang),
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     notice: PUBLIC_NOTICES.includes(req.query.notice) ? i18n.t(lang, `page.notice.${req.query.notice}`) : null,
@@ -124,8 +124,8 @@ function bookingJson(req) {
 
 /**
  * POST /api/occurrences/:id/bookings
- * { booker: { first_name, last_name, email, phone, company, street, postal_code, city, country, vat_id, participates, price, requirements },
- *   participants: [{ first_name, last_name, email, price, requirements }], message, terms_accepted, payment, website }
+ * { booker: { salutation, first_name, last_name, email, phone, company, street, postal_code, city, country, vat_id, participates, price, requirements },
+ *   participants: [{ salutation, first_name, last_name, email, price, requirements }], message, terms_accepted, privacy_accepted, payment, website }
  * Bei participant_mode quantity statt participants: quantity (ein Preis) oder tickets: [{ price, quantity }]
  * price: Schlüssel aus GET …/bookings/options (nur nötig, wenn es mehrere Preise gibt)
  * requirements (je Person, siehe options.requirements): { <key>: { confirmed: true, value: '…' } }
@@ -159,7 +159,13 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
       pricing_mode: ctx.pricing.mode,
       prices: ctx.pricing.options.map((o) => ({ key: o.key, label: o.label, amount: o.price.amount, total: o.price.total, unit: o.price.unit, tax_rate: o.price.tax_rate, is_from: !!o.price.is_from })),
       terms_url: ctx.termsUrl,
+      // privacy_url gesetzt: privacy_accepted: true Pflicht
+      privacy_url: ctx.privacyUrl,
       address_required: ctx.pricing.mode === 'prices',
+      // Anreden (null = Modul aus, dann kein Feld salutation) und Pflichtangaben über Name und E-Mail hinaus
+      salutations: ctx.salutations,
+      required: ctx.required,
+      max_participants: ctx.maxPerBooking,
       participant_mode: ctx.quantity ? 'quantity' : 'names', // quantity: statt participants nur quantity bzw. tickets senden
       // payment: Wert für das Feld payment (Anbieter oder invoice); null = keine Wahl, auf Rechnung
       payment: ctx.payment ? { invoice: ctx.payment.invoice, online: ctx.payment.online.map((p) => ({ key: p.key, label: p.label })) } : null,
@@ -172,7 +178,7 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
 /*
  * Anfrage ohne Termin: /api/events/:ref/requests (ref = Slug oder Id; nur wenn booking.event_request in /api/events)
  * GET  …/requests/options → was angegeben werden muss
- * POST …/requests { booker: { first_name, last_name, email, phone, company }, quantity, message, terms_accepted, website, lang }
+ * POST …/requests { booker: { salutation, first_name, last_name, email, phone, company }, quantity, message, terms_accepted, privacy_accepted, website, lang }
  *   → 201 die Anfrage (wie GET /api/bookings/:token, occurrence: null) mit token und page_url; 422 { errors }
  */
 const eventApi = express.Router();
@@ -183,8 +189,12 @@ eventApi.get('/:ref/requests/options', asyncHandler(async (req, res) => {
   res.json({
     data: {
       event: { id: ctx.event.id, slug: ctx.event.slug, title: ctx.event.title },
-      fields: { required: ['first_name', 'last_name', 'email', 'quantity'], optional: ['phone', 'company', 'message'] },
-      min_quantity: ctx.minQuantity, max_quantity: 50, terms_url: ctx.termsUrl,
+      fields: {
+        required: ['first_name', 'last_name', 'email', 'quantity', ...(ctx.required.salutation ? ['salutation'] : []), ...(ctx.required.company ? ['company'] : [])],
+        optional: ['phone', 'message', ...(ctx.salutations && !ctx.required.salutation ? ['salutation'] : []), ...(ctx.required.company ? [] : ['company'])],
+      },
+      salutations: ctx.salutations,
+      min_quantity: ctx.minQuantity, max_quantity: ctx.maxPerBooking, terms_url: ctx.termsUrl, privacy_url: ctx.privacyUrl,
     },
   });
 }));
@@ -289,7 +299,7 @@ async function renderDetail(req, res, { errors = {}, status = 200, id = req.para
   const assignable = ['requested', 'waitlisted'].includes(b.status) ? await service.assignableOccurrences(b) : [];
   res.status(status).render('bookings/admin/show', {
     title: `${b.kind === 'request' ? 'Anfrage' : 'Buchung'} ${b.number}`,
-    ...d, errors, sections, cancelSections, assignable,
+    ...d, errors, sections, cancelSections, assignable, salutationLabels: await service.salutationNames(),
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     notice: NOTICES[req.query.notice] || null,
   });

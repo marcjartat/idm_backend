@@ -138,6 +138,8 @@ const TEMPLATES = [
 // Platzhalter. block: liefert HTML (Liste, Tabelle, Link) und gehört auf eine eigene Zeile.
 // only: nur in diesen Vorlagen sinnvoll
 const PLACEHOLDERS = [
+  { key: 'briefanrede', label: 'Briefanrede, z. B. „Sehr geehrte Frau Muster“ (ohne Anrede: „Guten Tag Maria Muster“), ohne Komma' },
+  { key: 'anrede', label: 'Anrede der buchenden Person, z. B. „Frau“ (leer ohne Anrede)' },
   { key: 'vorname', label: 'Vorname der buchenden Person' },
   { key: 'nachname', label: 'Nachname der buchenden Person' },
   { key: 'firma', label: 'Firma bzw. Organisation' },

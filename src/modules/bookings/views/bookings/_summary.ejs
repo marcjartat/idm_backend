@@ -1,9 +1,9 @@
 <%# Teilnehmende, Positionen und Summen einer Buchung. booking, participants, items, taxes (Texte in der Sprache der Seite) %>
-<% const b = booking; %>
+<% const b = booking; const sl = locals.salutationLabels || {}; %>
 <% if (participants.length) { %>
 <h2><%= t('form.participants') %></h2>
 <ol class="small">
-  <% participants.forEach((p) => { %><li><b><%= p.first_name %> <%= p.last_name %></b><%= p.email ? ' · ' + p.email : '' %><%= p.is_booker ? ' (' + t('summary.self') + ')' : '' %></li><% }) %>
+  <% participants.forEach((p) => { %><li><b><%= p.salutation && sl[p.salutation] ? sl[p.salutation] + ' ' : '' %><%= p.first_name %> <%= p.last_name %></b><%= p.email ? ' · ' + p.email : '' %><%= p.is_booker ? ' (' + t('summary.self') + ')' : '' %></li><% }) %>
 </ol>
 <% } else { %>
 <p><b><%= t('summary.quantity', { n: b.quantity }) %></b></p>

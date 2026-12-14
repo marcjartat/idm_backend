@@ -83,15 +83,24 @@ function effective(rows, ctx, { persons = 1, today = null, publicOnly = false, t
   const day = today || time.todayIn(ctx.timezone || config.timezone);
   const usable = rows.filter((r) => (!publicOnly || r.is_public) && timeMatches(r, ctx, day));
   let places;
+  // Ausgabe: Preisgruppen ohne Ort in einer Bedingung nur einmal (ohne Ort), nur Gruppen mit Ort je Ort
+  let located = null;
+  let general = true;
   if (place !== undefined) places = [place];
   else {
     const pv = placeVariants(usable, ctx, tree);
-    places = [...(pv.general ? [null] : []), ...pv.variants];
+    located = new Set(usable.filter((r) => r.location_id).map((r) => r.price_group_id));
+    general = pv.general;
+    places = [null, ...pv.variants];
   }
   const out = [];
   for (const p of places) {
     const best = new Map(); // Gruppe → Treffer
     for (const r of usable) {
+      if (located) {
+        if (p == null && !general && located.has(r.price_group_id)) continue;
+        if (p != null && !located.has(r.price_group_id)) continue;
+      }
       if (!placeMatches(r, p, tree)) continue;
       const q = quantity(r.unit, ctx, persons);
       if (q == null) continue;

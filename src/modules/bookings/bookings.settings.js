@@ -19,7 +19,12 @@ const PRICE_FIXED = { request: 'bei der Anfrage', confirmation: 'bei der Bestät
 const PARTICIPANT_MODES = { names: 'Namen aller Teilnehmenden', quantity: 'Nur die Anzahl (z. B. Tickets)' };
 // Wie bezahlt wird (Online nur mit dem Modul payments und einem eingerichteten Anbieter)
 const PAYMENT_OPTIONS = { invoice: 'Nur auf Rechnung', online: 'Nur online', both: 'Online oder auf Rechnung (zur Wahl)' };
-const NONE = { mode: 'none', external_system_id: null, event_requests: 0, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice' };
+const NONE = { mode: 'none', external_system_id: null, event_requests: 0, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice',
+  salutation_required: 0, company_required: 0, participant_email_required: 0, max_per_booking: null };
+// Technische Obergrenze Personen je Buchung, wenn die Buchungsart keine eigene Höchstzahl hat
+const HARD_MAX = 500;
+/** Höchstzahl Personen je Buchung einer Einstellung */
+const maxPerBooking = (s) => (s && s.max_per_booking) || HARD_MAX;
 
 /** Wirksame Buchungsart je Termin: { id: { ...Einstellung, inherited } } */
 async function resolve(occurrenceIds) {
@@ -77,6 +82,16 @@ async function readSettings(body) {
     if (min.error) errors.booking_event_request_min = min.error;
     s.event_request_min = min.value;
   }
+  // Pflichtangaben und Höchstzahl je Buchung
+  s.salutation_required = 0; s.company_required = 0; s.participant_email_required = 0; s.max_per_booking = null;
+  if (mode === 'direct' || mode === 'request') {
+    s.salutation_required = body.booking_salutation_required === '1' ? 1 : 0;
+    s.company_required = body.booking_company_required === '1' ? 1 : 0;
+    s.participant_email_required = body.booking_participant_email_required === '1' ? 1 : 0;
+    const max = int(body.booking_max_per_booking, { min: 1, max: HARD_MAX });
+    if (max.error) errors.booking_max_per_booking = max.error;
+    s.max_per_booking = max.value;
+  }
   if (mode === 'external') {
     s.external_system_id = text(body.booking_external_system);
     if (!s.external_system_id) errors.booking_external_system = 'Bitte ein Buchungssystem wählen.';
@@ -95,6 +110,10 @@ function formValues(s, body) {
       payment_options: body.booking_payment_options || 'invoice',
       event_requests: body.booking_event_requests === '1',
       event_request_min: body.booking_event_request_min || '',
+      salutation_required: body.booking_salutation_required === '1',
+      company_required: body.booking_company_required === '1',
+      participant_email_required: body.booking_participant_email_required === '1',
+      max_per_booking: body.booking_max_per_booking || '',
     };
   }
   return {
@@ -104,6 +123,10 @@ function formValues(s, body) {
     payment_options: (s && s.payment_options) || 'invoice',
     event_requests: !!(s && s.event_requests),
     event_request_min: s && s.event_request_min ? String(s.event_request_min) : '',
+    salutation_required: !!(s && s.salutation_required),
+    company_required: !!(s && s.company_required),
+    participant_email_required: !!(s && s.participant_email_required),
+    max_per_booking: s && s.max_per_booking ? String(s.max_per_booking) : '',
   };
 }
 
@@ -118,6 +141,11 @@ const describe = (s, system = null) => {
   if ((s.mode === 'direct' || s.mode === 'request') && s.participant_mode === 'quantity') t += ', nur Anzahl';
   if ((s.mode === 'direct' || s.mode === 'request') && s.payment_options && s.payment_options !== 'invoice') t += `, ${PAYMENT_OPTIONS[s.payment_options]}`;
   if (s.mode === 'external' && system) t += `: ${system.name}`;
+  if (s.mode === 'direct' || s.mode === 'request') {
+    const req = [s.salutation_required && 'Anrede', s.company_required && 'Firma', s.participant_email_required && 'E-Mail je Person'].filter(Boolean);
+    if (req.length) t += `, Pflicht: ${req.join(', ')}`;
+    if (s.max_per_booking) t += `, höchstens ${s.max_per_booking} Personen je Buchung`;
+  }
   if (allowsEventRequests(s)) t += `, Anfragen ohne Termin möglich${s.event_request_min > 1 ? ` (ab ${s.event_request_min} Personen)` : ''}`;
   return t;
 };
@@ -253,4 +281,5 @@ function makeExtensions(isEnabled) {
   return { eventExt, occurrenceExt };
 }
 
-module.exports = { MODES, PRICE_FIXED, PARTICIPANT_MODES, PAYMENT_OPTIONS, resolve, availability, allowsEventRequests, makeExtensions };
+module.exports = {
+  HARD_MAX, maxPerBooking, MODES, PRICE_FIXED, PARTICIPANT_MODES, PAYMENT_OPTIONS, resolve, availability, allowsEventRequests, makeExtensions };

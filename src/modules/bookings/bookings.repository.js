@@ -2,7 +2,7 @@ const db = require('../../db/pool');
 
 /* ---------- Buchungsart ---------- */
 
-const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options';
+const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options, salutation_required, company_required, participant_email_required, max_per_booking';
 
 /** { eventId: Einstellung } */
 async function eventSettings(ids) {
@@ -25,10 +25,14 @@ async function saveSettings(conn, table, fk, id, s) {
     return;
   }
   await conn.query(
-    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options,
+       salutation_required, company_required, participant_email_required, max_per_booking) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_system_id = VALUES(external_system_id), price_fixed_at = VALUES(price_fixed_at),
-       participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options)`,
-    [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice']);
+       participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options),
+       salutation_required = VALUES(salutation_required), company_required = VALUES(company_required),
+       participant_email_required = VALUES(participant_email_required), max_per_booking = VALUES(max_per_booking)`,
+    [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice',
+      s.salutation_required ? 1 : 0, s.company_required ? 1 : 0, s.participant_email_required ? 1 : 0, s.max_per_booking || null]);
   // Nur an der Veranstaltung: Anfragen ohne Termin
   if (table === 'event_booking') {
     await conn.query('UPDATE event_booking SET event_requests = ?, event_request_min = ? WHERE event_id = ?',
@@ -84,8 +88,8 @@ async function lockOccurrence(conn, id) {
 
 const BOOKING_FIELDS = [
   'number', 'access_token', 'occurrence_id', 'event_id', 'kind', 'status', 'quantity', 'price_fixed_at',
-  'first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id',
-  'message', 'user_id', 'currency', 'total_cents', 'payment_method', 'payment_provider', 'payment_status', 'hold_until', 'terms_accepted_at', 'source', 'lang', 'confirmed_at',
+  'salutation', 'first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id',
+  'message', 'user_id', 'currency', 'total_cents', 'payment_method', 'payment_provider', 'payment_status', 'hold_until', 'terms_accepted_at', 'privacy_accepted_at', 'source', 'lang', 'confirmed_at',
 ];
 
 async function insert(conn, id, v) {
@@ -97,8 +101,8 @@ async function insert(conn, id, v) {
 async function insertParticipants(conn, bookingId, list) {
   if (!list.length) return;
   await conn.query(
-    `INSERT INTO booking_participants (id, booking_id, first_name, last_name, email, is_booker, sort_order) VALUES ?`,
-    [list.map((p, i) => [p.id, bookingId, p.first_name, p.last_name, p.email, p.is_booker ? 1 : 0, i])]);
+    `INSERT INTO booking_participants (id, booking_id, salutation, first_name, last_name, email, is_booker, sort_order) VALUES ?`,
+    [list.map((p, i) => [p.id, bookingId, p.salutation || null, p.first_name, p.last_name, p.email, p.is_booker ? 1 : 0, i])]);
 }
 
 const ITEM_FIELDS = [

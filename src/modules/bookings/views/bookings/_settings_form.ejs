@@ -43,6 +43,16 @@
         <small class="hint">Mindestanzahl bei Anfragen ohne Termin; gilt nur, wenn „Anfragen ohne Termin möglich“ angekreuzt ist. Leer = ab 1 Person.</small>
         <% if (errors.booking_event_request_min) { %><small class="errmsg"><%= errors.booking_event_request_min %></small><% } %></label>
       <% } %>
+      <div class="field wide" data-bk-show="direct request"><span class="lbl">Pflichtangaben beim Buchen</span>
+        <% if (isModuleEnabled('salutations')) { %><label class="check"><input type="checkbox" name="booking_salutation_required" value="1"<%= v.salutation_required ? ' checked' : '' %>> Anrede (buchende Person und jede Person)</label><% } else { %><input type="hidden" name="booking_salutation_required" value="<%= v.salutation_required ? '1' : '' %>"><% } %>
+        <label class="check"><input type="checkbox" name="booking_company_required" value="1"<%= v.company_required ? ' checked' : '' %>> Firma bzw. Organisation</label>
+        <label class="check"><input type="checkbox" name="booking_participant_email_required" value="1"<%= v.participant_email_required ? ' checked' : '' %>> E-Mail jeder teilnehmenden Person</label>
+        <small class="hint">Vor- und Nachname sowie die E-Mail der buchenden Person sind immer Pflicht. Gilt auch für Anfragen ohne Termin (ohne die Personen).</small>
+      </div>
+      <label class="field<%= errors.booking_max_per_booking ? ' err' : '' %>" data-bk-show="direct request"><span class="lbl">Höchstens … Personen je Buchung</span>
+        <input type="number" min="1" max="500" name="booking_max_per_booking" value="<%= v.max_per_booking %>" placeholder="ohne Grenze">
+        <small class="hint">Leer = nur durch die freien Plätze begrenzt.</small>
+        <% if (errors.booking_max_per_booking) { %><small class="errmsg"><%= errors.booking_max_per_booking %></small><% } %></label>
       <label class="field" data-bk-show="request"><span class="lbl">Preis gilt</span>
         <select name="booking_price_fixed_at">
           <% Object.entries(ext.priceFixed).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.price_fixed_at === k ? ' selected' : '' %>><%= l %></option><% }) %>

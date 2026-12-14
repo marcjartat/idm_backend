@@ -45,7 +45,10 @@ async function bookingData(bookingId, lang = null) {
       for (const p of proofs) if (rq[p.requirement_id] && rq[p.requirement_id].label) p.label = rq[p.requirement_id].label;
     }
   }
-  return { ...d, sessions, locations, proofs, url: bookingService.pageUrl(b.access_token), lang };
+  // Anrede der buchenden Person in der Sprache der Mail
+  let salutation = null;
+  if (b.salutation && modules.isEnabled('salutations')) salutation = (await require('../salutations/salutations.service').byKey(lang)).get(b.salutation) || null;
+  return { ...d, sessions, locations, proofs, salutation, url: bookingService.pageUrl(b.access_token), lang };
 }
 
 const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };
@@ -74,6 +77,9 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
   const link = (url) => `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`;
   return {
     text: {
+      anrede: data.salutation ? data.salutation.label : '',
+      briefanrede: (data.salutation && require('../salutations/salutations.service').greet(data.salutation, b.first_name, b.last_name))
+        || T('msg.greeting', { first: b.first_name, last: b.last_name }),
       vorname: b.first_name, nachname: b.last_name, firma: b.company || '', email: b.email,
       buchungsnummer: b.number, status: statusText(b.status, lang),
       veranstaltung: b.event_title, termin: b.occurrence_id ? time.formatDateRange(b.first_date, b.last_date, lang) : T('booking.no_date'),

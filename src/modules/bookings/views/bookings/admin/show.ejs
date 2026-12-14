@@ -32,12 +32,13 @@
     <% } %>
     <h2>Gebucht von</h2>
     <dl class="meta two">
-      <dt>Name</dt><dd><%= b.first_name %> <%= b.last_name %></dd>
+      <dt>Name</dt><dd><%= b.salutation && salutationLabels[b.salutation] ? salutationLabels[b.salutation] + ' ' : '' %><%= b.first_name %> <%= b.last_name %></dd>
       <dt>E-Mail</dt><dd><a href="mailto:<%= b.email %>"><%= b.email %></a></dd>
       <% if (b.phone) { %><dt>Telefon</dt><dd><%= b.phone %></dd><% } %>
       <% if (b.company) { %><dt>Firma</dt><dd><%= b.company %></dd><% } %>
       <% if (b.street) { %><dt>Rechnungsadresse</dt><dd><%= b.street %>, <%= b.postal_code %> <%= b.city %><%= b.country ? ', ' + countryName(b.country) : '' %></dd><% } %>
       <% if (b.vat_id) { %><dt>UID</dt><dd><%= b.vat_id %></dd><% } %>
+      <% if (b.privacy_accepted_at) { %><dt>Datenschutz</dt><dd>zugestimmt am <%= formatDateTime(b.privacy_accepted_at) %></dd><% } %>
       <dt>Konto</dt><dd><%= b.user_id ? 'angemeldet' : 'Gast' %> · über <%= { public: 'Website', api: 'API', admin: 'Verwaltung' }[b.source] || b.source %></dd>
     </dl>
     <% if (b.message) { %><h2>Nachricht</h2><p class="small pre"><%= b.message %></p><% } %>

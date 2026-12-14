@@ -1,0 +1,37 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !salutation; %>
+<p class="crumb"><a href="/admin/salutations">‹ Alle Anreden</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neue Anrede' : salutation.label %></h1>
+  <% if (!isNew && !salutation.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/salutations' : '/admin/salutations/' + salutation.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'label', label: 'Bezeichnung', value: f.label, error: errors.label, required: true, placeholder: 'z. B. Frau', hint: 'Auswahl im Formular.' }) %>
+      <%- include('partials/field', { name: 'greeting', label: 'Briefanrede', value: f.greeting, error: errors.greeting, required: true, placeholder: 'z. B. Sehr geehrte Frau {nachname}', hint: 'In Mails über {{briefanrede}}, ohne Komma. Platzhalter: {vorname}, {nachname}.' }) %>
+      <%- include('partials/field', { name: 'salutation_key', label: 'Schlüssel', value: f.salutation_key, error: errors.salutation_key,
+           hint: isNew ? 'Leer lassen: wird aus der Bezeichnung gebildet. Steht so in der API und an den Buchungen.' : 'Steht so in der API und an den Buchungen.' }) %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst.' }) %>
+    </div>
+    <%- include('partials/trfields', { fields: trFields, tr: trForm, de: f, errors }) %>
+    <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: beim Buchen wählbar</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Verwendung</h2>
+    <p class="small"><%= usage ? usage + ' Buchung(en) bzw. Person(en)' : 'Noch nicht verwendet.' %></p>
+    <% if (!usage) { %>
+    <form method="post" action="/admin/salutations/<%= salutation.id %>/delete" onsubmit="return confirm('Diese Anrede löschen?')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } else { %><p class="small muted">Löschen ist nur ohne Verwendung möglich. Deaktivieren nimmt die Anrede aus der Auswahl; bestehende Buchungen behalten sie.</p><% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(salutation.created_at) %></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(salutation.updated_at) %></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>
