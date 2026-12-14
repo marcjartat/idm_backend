@@ -8,6 +8,11 @@ const pool = mysql.createPool({
   charset: 'utf8mb4',
 });
 
+// Die App rechnet in UTC (timezone 'Z'). Auch die Sitzung der Datenbank auf UTC stellen: Sonst liefern NOW(),
+// CURRENT_TIMESTAMP und Spalten-Vorgaben die Ortszeit des Servers (z. B. MariaDB unter Plesk mit Europe/Vienna),
+// und Vergleiche mit UTC_TIMESTAMP() (Warteschlange, Fristen) verschieben sich um die Zeitverschiebung.
+pool.on('connection', (conn) => { conn.query("SET time_zone = '+00:00'"); });
+
 /** Führt fn(conn) in einer Transaktion aus und gibt das Ergebnis zurück. */
 async function withTransaction(fn) {
   const conn = await pool.getConnection();

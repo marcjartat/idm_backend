@@ -10,7 +10,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function connect(retries = 30) {
   for (let i = 1; ; i++) {
     try {
-      return await mysql.createConnection({ ...config.db, multipleStatements: true, timezone: 'Z' });
+      const conn = await mysql.createConnection({ ...config.db, multipleStatements: true, timezone: 'Z' });
+      await conn.query("SET time_zone = '+00:00'"); // wie im Pool: Vorgaben und NOW() in UTC
+      return conn;
     } catch (err) {
       const notReady = ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST'].includes(err.code);
       if (!notReady || i >= retries) throw err;
