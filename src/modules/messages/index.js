@@ -37,7 +37,8 @@ module.exports = {
       async adminData(booking) {
         return {
           bookingId: booking.id,
-          entries: await outbox.list({ refType: 'booking', refId: booking.id, limit: 50 }),
+          // Nur Mails; Erstattungen laufen über dieselbe Warteschlange und stehen unter Zahlungen
+          entries: await outbox.list({ refType: 'booking', refId: booking.id, channel: 'email', limit: 50 }),
           templates: (await service.listTemplates()).filter((t) => service.manualKeys(t.key)),
           statuses: outbox.STATUSES,
         };
