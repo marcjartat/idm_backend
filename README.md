@@ -2,7 +2,7 @@
 
 Generisches Backend für Veranstaltungen mit Buchung, gedacht als eine Instanz je Kunde. Der Kern enthält **Veranstaltungen** mit Bildern und **Terminen**, **Orte** sowie **Anmeldung und Benutzer** mit Rechten je Bereich. Optionale Module, zur Laufzeit ein- und ausschaltbar: **Kategorien**, **Referent:innen**, **Inhaltsfelder**, **Preise**, **Buchungen und Anfragen**, **Voraussetzungen und Nachweise**, **Nachrichten** (E-Mail, PDF), **Rechnungen** und **Online-Zahlung** mit Stripe, PayPal, Mollie und Unzer sowie **Widgets** für fremde Webseiten.
 
-Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8.
+Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8 oder MariaDB ab 10.11 (alle Migrationen und die wichtigsten Seiten gegen MariaDB 10.11 getestet; in berechneten Spalten keine CHAR-Spalten in Funktionen ohne RTRIM, das lehnt MariaDB ab).
 
 > **Node 22 einplanen:** Sicherheitskorrekturen für `sanitize-html` (XSS-Umgehungen) und `image-size` (Endlosschleife bei präparierten Bildern) gibt es nur für Node 22. Bis dahin prüft der Upload die Dateisignatur selbst und ruft `image-size` nur für JPG, PNG, WebP und GIF auf; die erlaubten HTML-Tags sind eng begrenzt.
 

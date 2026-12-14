@@ -32,8 +32,9 @@ CREATE TABLE event_images (
   title       VARCHAR(255) NULL,
   alt_text    VARCHAR(500) NULL,
   caption     VARCHAR(500) NULL,
-  -- MySQL kennt keine Teilindizes: höchstens ein Titelbild je Veranstaltung über eine berechnete Spalte
-  cover_event_id CHAR(36) GENERATED ALWAYS AS (IF(role = 'cover', event_id, NULL)) STORED,
+  -- MySQL kennt keine Teilindizes: höchstens ein Titelbild je Veranstaltung über eine berechnete Spalte.
+  -- RTRIM: MariaDB lehnt CHAR-Spalten in Funktionen einer berechneten Spalte sonst ab (Ergebnis hinge von PAD_CHAR_TO_FULL_LENGTH ab).
+  cover_event_id CHAR(36) GENERATED ALWAYS AS (IF(role = 'cover', RTRIM(event_id), NULL)) STORED,
   created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   UNIQUE KEY uq_event_images_cover (cover_event_id),
