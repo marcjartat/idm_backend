@@ -8,6 +8,8 @@ on:
 
 jobs:
   sync:
+    # Nur hier laufen, nicht in den Kundenrepos, die diese Datei mitbekommen
+    if: github.repository == 'marcjartat/backend'
     runs-on: ubuntu-latest
 
     steps:
