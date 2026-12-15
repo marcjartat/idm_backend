@@ -1,0 +1,16 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="<%= back %>">‹ Zum Kalender</a></p>
+<div class="pagehead"><h1>Termin am <%= formatDate(date, { weekday: true }) %> anlegen</h1></div>
+<p class="muted">Zu welcher Veranstaltung gehört der Termin? Danach öffnet sich das Formular mit diesem Datum.</p>
+<% if (!events.length) { %>
+<p class="panel muted">Es gibt noch keine Veranstaltung. <a href="/admin/events/new">Veranstaltung anlegen</a></p>
+<% } else { %>
+<div class="panel">
+  <ul class="cal-events">
+    <% events.forEach((e) => { %>
+    <li><a href="/admin/occurrences/new?event=<%= e.id %>&amp;date=<%= date %>"><%= e.title %></a><% if (e.status !== 'published') { %> <span class="pill st-<%= e.status %>"><%= e.status === 'draft' ? 'Entwurf' : e.status %></span><% } %></li>
+    <% }) %>
+  </ul>
+</div>
+<% } %>
+<%- include('partials/foot') %>

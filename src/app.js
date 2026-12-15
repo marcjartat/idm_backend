@@ -13,6 +13,7 @@ const modules = [
   require('./modules/events'),
   require('./modules/speakers'), // optional, erweitert Termine
   require('./modules/series'), // optional, Reihen gleichartiger Veranstaltungen
+  require('./modules/calendar'), // optional, Monatskalender der Verwaltung
   require('./modules/categories'), // optional, nach den Modulen, die es als Ziel nutzen
   require('./modules/custom-fields'), // optional, ebenso
   require('./modules/pricing'), // optional, ebenso

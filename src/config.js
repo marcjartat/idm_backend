@@ -23,6 +23,8 @@ module.exports = {
   },
   // Zeitzone der Instanz: Vorgabe für Orte und Termine, Anzeige im Admin
   timezone: process.env.TIMEZONE || 'Europe/Vienna',
+  // Gesetzliche Feiertage im Kalender der Verwaltung: Länder mit Komma, z. B. AT oder AT,DE; leer = keine
+  holidays: process.env.HOLIDAYS || '',
   // Preise (Modul pricing): Währung (ISO 4217) und Vorgabe für den Steuersatz neuer Preiszeilen
   currency: process.env.CURRENCY || 'EUR',
   defaultTaxRate: process.env.DEFAULT_TAX_RATE != null ? Number(process.env.DEFAULT_TAX_RATE) : 20,

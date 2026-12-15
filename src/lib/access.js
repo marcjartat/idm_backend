@@ -14,6 +14,13 @@ function registerArea(a) {
   areas.set(a.key, { key: a.key, label: a.label, prefixes: a.prefixes, module: a.module || null, hint: a.hint || null });
 }
 
+/** Weiterer Pfad für einen bestehenden Bereich (z. B. Kalender gehört zu Veranstaltungen und Termine) */
+function addPrefix(key, prefix) {
+  const a = areas.get(key);
+  if (!a) throw new Error(`Bereich ${key} gibt es nicht`);
+  if (!a.prefixes.includes(prefix)) a.prefixes.push(prefix);
+}
+
 const list = () => [...areas.values()];
 const get = (key) => areas.get(key) || null;
 
@@ -51,4 +58,4 @@ function canPath(user, path, method = 'GET') {
   return can(user, a.key, ['GET', 'HEAD'].includes(method) ? 'read' : 'write');
 }
 
-module.exports = { LEVELS, registerArea, list, get, areaFor, can, canPath };
+module.exports = { LEVELS, registerArea, addPrefix, list, get, areaFor, can, canPath };

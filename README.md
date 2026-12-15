@@ -139,6 +139,18 @@ SQL-Dateien in `src/db/migrations` laufen beim Start in Namensreihenfolge, jewei
 - **API:** `/api/occurrences` (Filter: `when=upcoming|past|all`, `from`, `to`, `event`, `location` inkl. Unterorte, `city` = Stadt des obersten Orts, mehrere mit Komma, `category`), `/api/occurrences/:id`. Je Termin **Standort** `site: { id, name, city, country_code, country, is_online, badge }` = oberster Ort im Baum (bei mehreren der erste vor Ort, sonst online) und `sites` (alle, ohne Doppelte). `/api/events` liefert `next_occurrence`, `/api/events/:slug` die kommenden `occurrences`. Je Veranstaltung `duration: { days, text }` aus „Anzahl Tage“ (z. B. „3 Tage“, in der Sprache von `?lang`; `null` ohne Angabe), etwa für Anfragen ohne Termin.
 - **Referent:innen** (Modul `speakers`): Personenliste mit öffentlichen Angaben (Name, Funktion, Organisation, Kurzvorstellung) und internen (E-Mail, Telefon). Zuordnung je Termin, an einzelnen Tagen abweichend (ab dem ersten Speichern). Die API liefert je Person `session_ids`, also die Tage, an denen sie dabei ist.
 
+## Kalender
+
+Modul `calendar` (optional, Menü *Inhalte › Kalender*, `/admin/calendar`). Rechte wie *Veranstaltungen und Termine*: wer Termine ansehen darf, sieht den Kalender; Tage anklicken zum Anlegen nur mit Bearbeiten-Recht.
+
+- **Monatsansicht**, Woche ab Montag, mit ‹ › und „Heute“. Monat, Filter und gewählter Termin stehen in der Adresse (`?monat=2027-03&kategorie=…&standort=…&termin=…`), ohne JavaScript.
+- **Balken** über alle Tage eines Termins, auch über Wochengrenzen; überlappende Termine in eigenen Zeilen. Farbe aus dem ersten farbigen Badge der Veranstaltung (Modul Kategorien), sonst neutral. Text: Titel · Standort (oberster Ort) · belegt/Plätze · n angefragt · n Warteliste, bei externer Buchung der Name des Systems. Entwürfe (Termin oder Veranstaltung) schraffiert, abgesagte durchgestrichen, vergangene blass, ausgebuchte rot umrandet.
+- **Filter:** Kategorien (mit Farbe) und Standorte (oberste Orte, inkl. Unterorte). Oben die Zahl der Termine im Monat und die offenen Anfragen (Link zu den Buchungen).
+- **Details** (Balken anklicken): Termin und Zeiten, Orte, Anmeldefrist, Buchungsart, Belegung mit Balken, Warteliste, Buchungen des Termins; Knöpfe „Buchungen dieses Termins“, „Termin bearbeiten“, „+ Buchung anlegen“. Ohne das Modul Buchungen nur Termin, Ort und Plätze.
+- **Tag anklicken:** Veranstaltung wählen, dann öffnet sich das Formular für einen neuen Termin mit diesem Datum (`/admin/occurrences/new?event=…&date=YYYY-MM-DD`, Folgetage anschließend).
+- **Feiertage:** `HOLIDAYS` in `.env`, z. B. `AT` oder `AT,DE` (landesweite gesetzliche Feiertage, berechnet in `src/lib/holidays.js`); leer = keine, nur Wochenenden.
+- **Handy:** statt des Rasters eine Liste der Termine des Monats.
+
 ## Preise
 
 Modul `pricing` (optional), generisch über `priceTarget` wie Kategorien und Inhaltsfelder.

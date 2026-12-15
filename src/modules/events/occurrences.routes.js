@@ -106,7 +106,11 @@ async function renderForm(req, res, { occurrence = null, event, form, errors = {
 
 admin.get('/new', asyncHandler(async (req, res) => {
   const event = await service.getEventOr404(String(req.query.event || ''));
-  await renderForm(req, res, { event, form: service.toForm(null, event) });
+  const form = service.toForm(null, event);
+  // Aus dem Kalender: erster Tag vorgegeben, Folgetage daran anschließend
+  const date = time.parseDate(req.query.date);
+  if (date) form.sessionRows.forEach((r, i) => { r.date = time.addDays(date, i); });
+  await renderForm(req, res, { event, form });
 }));
 
 admin.post('/', asyncHandler(async (req, res) => {

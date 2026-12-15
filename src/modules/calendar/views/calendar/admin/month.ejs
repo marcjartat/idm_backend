@@ -1,0 +1,137 @@
+<%- include('partials/head') %>
+<%
+  const evClass = (x, extra) => ['ev', x.color ? '' : 'ev-plain', x.draft ? 'draft' : '', x.cancelled ? 'cancelled' : '', x.past ? 'past' : '', x.full ? 'full' : '',
+    cal.selected && cal.selected.id === x.id ? 'sel' : '', extra].filter(Boolean).join(' ');
+  const evStyle = (x) => (x.color && !x.draft ? badgeStyle(x.color) : '');
+  const tip = (x) => `${x.title}, ${formatDateRange(x.first_date, x.last_date)}${x.site ? ', ' + x.site : ''}`;
+  const sessionText = (x) => x.sessions.length === 1 ? formatSessionTime(x.sessions[0]) : x.sessions.length ? x.sessions.length + ' Zeitblöcke' : '';
+%>
+<div class="pagehead"><h1>Kalender</h1></div>
+
+<div class="panel cal-panel">
+  <div class="calbar">
+    <a class="btn sm ghost" href="<%= link({ monat: cal.prev, termin: '' }) %>" aria-label="Vorheriger Monat" title="Vorheriger Monat">&lsaquo;</a>
+    <h2><%= cal.label %></h2>
+    <a class="btn sm ghost" href="<%= link({ monat: cal.next, termin: '' }) %>" aria-label="Nächster Monat" title="Nächster Monat">&rsaquo;</a>
+    <% if (cal.key !== cal.current) { %><a class="btn sm ghost" href="<%= link({ monat: cal.current, termin: '' }) %>">Heute</a><% } %>
+    <span class="muted small cal-sum"><%= cal.inMonth.length %> <%= cal.inMonth.length === 1 ? 'Termin' : 'Termine' %> im Monat<% if (cal.requestsOpen) { %> · <a href="/admin/bookings?status=requested"><%= cal.requestsOpen %> <%= cal.requestsOpen === 1 ? 'Anfrage' : 'Anfragen' %> offen</a><% } %></span>
+  </div>
+
+  <% if (cal.categories.length || cal.sites.length > 1) { %>
+  <nav class="chips cal-filter" aria-label="Kalender filtern">
+    <% if (cal.categories.length) { %>
+      <a class="chip" href="<%= link({ kategorie: '', termin: '' }) %>" aria-current="<%= !cal.filter.kategorie %>">Alle Kategorien</a>
+      <% cal.categories.forEach((c) => { %>
+      <a class="chip" href="<%= link({ kategorie: c.key, termin: '' }) %>" aria-current="<%= cal.filter.kategorie === c.key %>"><% if (c.badge) { %><i class="dot" style="<%= badgeStyle(c.badge) %>"></i><% } %><%= c.label %></a>
+      <% }) %>
+    <% } %>
+    <% if (cal.categories.length && cal.sites.length > 1) { %><span class="cal-sep" aria-hidden="true"></span><% } %>
+    <% if (cal.sites.length > 1) { %>
+      <a class="chip" href="<%= link({ standort: '', termin: '' }) %>" aria-current="<%= !cal.filter.standort %>">Alle Standorte</a>
+      <% cal.sites.forEach((s) => { %>
+      <a class="chip" href="<%= link({ standort: s.key, termin: '' }) %>" aria-current="<%= cal.filter.standort === s.key %>"><%= s.label %></a>
+      <% }) %>
+    <% } %>
+  </nav>
+  <% } %>
+
+  <div class="cal">
+    <div class="calin">
+      <div class="calh"><% cal.weekdays.forEach((d) => { %><div><%= d %></div><% }) %></div>
+      <% cal.weeks.forEach((w) => { %>
+      <div class="wk">
+        <div class="wkbg" aria-hidden="true"><% w.days.forEach((d) => { %><div class="<%= [d.weekend ? 'we' : '', d.holiday ? 'hd' : '', d.inMonth ? '' : 'om'].filter(Boolean).join(' ') %>"></div><% }) %></div>
+        <div class="wkfg">
+          <% w.days.forEach((d, i) => { %>
+          <div class="dn<%= d.inMonth ? '' : ' om' %><%= d.today ? ' today' : '' %>" style="grid-column:<%= i + 1 %>;grid-row:1">
+            <% const dl = formatDate(d.date, { weekday: true }); %>
+            <% if (canCreate) { %><a class="dnb" href="/admin/calendar/new?date=<%= d.date %>" title="Termin am <%= dl %> anlegen" aria-label="Termin am <%= dl %> anlegen"><%= d.day %></a><% } else { %><span class="dnb" aria-label="<%= dl %>"><%= d.day %></span><% } %>
+            <% if (d.holiday) { %><span class="hl"><%= d.holiday %></span><% } %>
+          </div>
+          <% }) %>
+          <% w.lanes.forEach((lane, li) => { lane.forEach((e) => { const x = e.item; %>
+          <a class="<%= evClass(x, (e.starts ? 'cs' : '') + (e.ends ? ' ce' : '')) %>" style="grid-column:<%= e.c0 + 1 %>/<%= e.c1 + 2 %>;grid-row:<%= li + 2 %>;<%= evStyle(x) %>"
+             href="<%= cal.selected && cal.selected.id === x.id ? link({ termin: '' }) : link({ termin: x.id }) + '#detail' %>" title="<%= tip(x) %>"><%= barLabel(x) %></a>
+          <% }) }) %>
+        </div>
+      </div>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="agenda">
+    <% if (!cal.inMonth.length) { %><p class="muted">Keine Termine in diesem Monat.</p><% } %>
+    <% cal.inMonth.forEach((x) => { %>
+    <a class="ag<%= cal.selected && cal.selected.id === x.id ? ' sel' : '' %><%= x.cancelled ? ' cancelled' : '' %><%= x.past ? ' past' : '' %>" href="<%= link({ termin: x.id }) %>#detail"<% if (x.color) { %> style="border-left-color:<%= x.color.bg %>"<% } %>>
+      <span class="agd"><%= formatDateRange(x.first_date, x.last_date) %></span>
+      <span class="agt"><b><%= x.title %></b><% if (x.draft) { %> <span class="pill occ-draft">Entwurf</span><% } %><% if (x.cancelled) { %> <span class="pill occ-cancelled">Abgesagt</span><% } %><% if (x.full) { %> <span class="pill warn">Ausgebucht</span><% } %>
+        <br><span class="muted small"><%= infoLabel(x) %></span></span>
+    </a>
+    <% }) %>
+  </div>
+
+  <div class="legend">
+    <span><i class="lg-draft"></i>Entwurf</span>
+    <span><i class="lg-full"></i>Ausgebucht</span>
+    <span><i class="lg-past"></i>Vorbei</span>
+    <span><s>Abgesagt</s></span>
+    <span><i style="background:var(--soft)"></i>Wochenende</span>
+    <% if (cal.holidaysOn) { %><span><i style="background:var(--warnbg)"></i>Feiertag</span><% } %>
+    <span>Anzeige: belegt/Plätze<% if (canCreate) { %>, Tag anklicken zum Anlegen eines Termins<% } %></span>
+  </div>
+</div>
+
+<% if (cal.selected) { const x = cal.selected; %>
+<div class="panel cal-detail" id="detail"<% if (x.color) { %> style="border-left-color:<%= x.color.bg %>"<% } %>>
+  <div class="cal-dhead">
+    <div>
+      <h2><a href="/admin/events/<%= x.event_id %>"><%= x.title %></a></h2>
+      <div class="badges">
+        <% x.badges.forEach((b) => { %><%- include('partials/badge', b) %><% }) %>
+        <span class="pill occ-<%= x.status %>"><%= { draft: 'Entwurf', published: 'Veröffentlicht', cancelled: 'Abgesagt' }[x.status] %></span>
+        <% if (x.draft && x.status !== 'draft') { %><span class="pill occ-draft">Veranstaltung nicht veröffentlicht</span><% } %>
+        <% if (x.past) { %><span class="small muted">vorbei</span><% } %>
+      </div>
+    </div>
+    <a class="btn sm ghost" href="<%= link({ termin: '' }) %>" aria-label="Details schließen" title="Schließen">&times;</a>
+  </div>
+  <dl class="facts">
+    <dt>Termin</dt><dd><%= formatDateRange(x.first_date, x.last_date) %><% const st = sessionText(x); if (st) { %> · <%= st %><% } %><%= x.timezone !== instanceTimezone ? ' · ' + x.timezone : '' %></dd>
+    <dt>Ort</dt><dd><%= x.locations.length ? x.locations.join('; ') : '–' %></dd>
+    <% if (x.closes_at) { %><dt>Anmeldefrist</dt><dd><%= formatDateTime(x.closes_at) %></dd><% } %>
+    <% if (x.modeLabel) { %><dt>Buchungsart</dt><dd><%= x.modeLabel %></dd><% } %>
+    <% if (x.counts && (x.mode === 'direct' || x.mode === 'request')) { const c = x.counts, free = x.capacity ? Math.max(x.capacity - c.taken, 0) : null; %>
+    <dt>Belegung</dt><dd><%= c.taken %> belegt<%= c.requested ? `, ${c.requested} angefragt` : '' %><%= x.capacity ? ` von ${x.capacity} Plätzen (${free} frei)` : ' (Plätze unbegrenzt)' %>
+      <% if (x.capacity) { %><div class="meter"><i style="width:<%= Math.min((c.taken + c.requested) / x.capacity * 100, 100) %>%"></i><i class="ok" style="width:<%= Math.min(c.taken / x.capacity * 100, 100) %>%"></i></div><% } %></dd>
+    <% if (c.waitlisted) { %><dt>Warteliste</dt><dd><%= c.waitlisted %> <%= c.waitlisted === 1 ? 'Person' : 'Personen' %></dd><% } %>
+    <% } else if (x.capacity) { %><dt>Plätze</dt><dd><%= x.capacity %><%= x.waitlist ? ' · Warteliste' : '' %></dd><% } %>
+  </dl>
+
+  <% if (x.bookings) { %>
+    <% if (x.bookings.length) { %>
+    <div class="scroll">
+    <table class="table">
+      <thead><tr><th>Nummer</th><th>Gebucht von</th><th>Personen</th><th>Status</th></tr></thead>
+      <tbody>
+      <% x.bookings.forEach((b) => { %>
+      <tr>
+        <td><a href="/admin/bookings/<%= b.id %>"><%= b.number %></a></td>
+        <td><%= [b.first_name, b.last_name].filter(Boolean).join(' ') %><% if (b.company) { %><div class="small muted"><%= b.company %></div><% } %></td>
+        <td><%= b.quantity %></td>
+        <td><span class="pill bk-<%= b.status %>"><%= x.bookingStatuses[b.status] || b.status %></span></td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } else { %><p class="muted">Noch keine Buchungen.</p><% } %>
+  <% } %>
+
+  <div class="cal-actions">
+    <% if (x.bookings) { %><a class="btn sm" href="/admin/bookings?occurrence=<%= x.id %>">Buchungen dieses Termins</a><% } %>
+    <a class="btn sm ghost" href="/admin/occurrences/<%= x.id %>">Termin bearbeiten</a>
+    <% if (x.bookings && !x.cancelled && x.mode !== 'external') { %><a class="btn sm ghost" href="/admin/bookings/neu?occurrence=<%= x.id %>">+ Buchung anlegen</a><% } %>
+  </div>
+</div>
+<% } %>
+<%- include('partials/foot') %>
