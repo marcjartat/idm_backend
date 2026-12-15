@@ -360,9 +360,18 @@ async function cancelData(booking) {
   return { total: r.total, providers: [...new Set(r.payments.map((p) => labelOf(p.provider)))] };
 }
 
-/** In der Transaktion der Stornierung: gewählte Erstattung einreihen (Vorgabe: bezahlt minus Stornogebühr) */
-async function onCancel(conn, booking, body, user) {
-  if (!isEnabled() || body.refund !== '1') return;
+/**
+ * In der Transaktion der Stornierung: gewählte Erstattung einreihen (Vorgabe: bezahlt minus Stornogebühr).
+ * by booker (selbst storniert bis zur Frist): alles Bezahlte wird erstattet
+ */
+async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
+  if (!isEnabled()) return;
+  if (by === 'booker') {
+    const r = await refundable(booking.id, conn);
+    if (r.total > 0) await queueRefund(conn, booking.id, r.total, null);
+    return;
+  }
+  if (body.refund !== '1') return;
   if (!require('../../lib/access').can(user, 'payments', 'write')) throw new ValidationError({ refund: 'Für Erstattungen fehlt Ihnen das Recht „Online-Zahlungen bearbeiten“.' });
   let amount;
   if (text(body.refund_amount)) {
@@ -376,6 +385,14 @@ async function onCancel(conn, booking, body, user) {
     if (amount <= 0) throw new ValidationError({ refund: 'Nach Abzug der Stornogebühr bleibt nichts zu erstatten.' });
   }
   await queueRefund(conn, booking.id, amount, user.id);
+}
+
+/** In der Transaktion: Person storniert, Summe kleiner → Differenz der Online-Zahlung erstatten */
+async function onReduce(conn, booking, { oldTotal, newTotal, user }) {
+  if (!isEnabled()) return;
+  const r = await refundable(booking.id, conn);
+  const amount = Math.min((oldTotal || 0) - (newTotal || 0), r.total);
+  if (amount > 0) await queueRefund(conn, booking.id, amount, user ? user.id : null);
 }
 
 /* ---------- Anzeige ---------- */
@@ -425,6 +442,7 @@ async function list(q) {
 }
 
 module.exports = {
+  onReduce,
   STATUSES, REFUND_STATUSES, MODES, isEnabled, registerProvider, providers, providerOverview, labelOf, loadModes, modeOf, setMode,
   start, apply, refresh, handleReturn, handleWebhook, reconcile,
   refundable, refundManually, deliverRefund, cancelData, onCancel, adminData, publicData, apiData, list,

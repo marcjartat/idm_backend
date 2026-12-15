@@ -39,7 +39,8 @@ module.exports = {
       publicView: 'invoices/_booking_public',
       cancelData: (booking) => service.cancelData(booking),
       cancelView: 'invoices/_cancel_fields',
-      onCancel: (conn, booking, body, user) => service.onCancel(conn, booking, body, user),
+      onCancel: (conn, booking, body, user, opts) => service.onCancel(conn, booking, body, user, opts),
+      onReduce: (conn, booking, ctx) => service.onReduce(conn, booking, ctx),
     });
     const gate = (r) => modules.gate('invoices', modules.gate('bookings', r));
     app.use(gate(routes.makePublic(bookings)));

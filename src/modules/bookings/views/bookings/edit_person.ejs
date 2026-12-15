@@ -1,0 +1,26 @@
+<%- include('partials/head') %>
+<%# Person ändern: Buchende (über den Link, in der Sprache der Buchung) und Verwaltung (admin). ctx: booking-manage.editContext %>
+<% const p = ctx.participant; const f = form || {}; %>
+<article class="<%= admin ? '' : 'public booking-doc' %>">
+  <p class="crumb"><a href="<%= back %>">‹ <%= admin ? 'Zur Buchung ' + b.number : t('manage.back') %></a></p>
+  <h1><%= admin ? 'Person ändern' : t('manage.edit_title') %>: <%= p.first_name %> <%= p.last_name %></h1>
+  <p class="small muted"><%= b.event_title %><%= b.occurrence_id ? ', ' + formatDateRange(b.first_date, b.last_date) : '' %> · <%= b.number %></p>
+  <% if (Object.keys(errors).length) { %><p class="notice bad"><%= admin ? 'Bitte prüfen Sie die markierten Angaben.' : t('form.check_errors') %><% if (errors.manage) { %><br><%= errors.manage %><% } %></p><% } %>
+  <form method="post" action="<%= action %>" class="panel">
+    <div class="grid">
+      <% if (ctx.salutations) { %>
+      <%- include('partials/field', { name: 'pe_salutation', label: t('field.salutation'), type: 'select', value: f.pe_salutation, error: errors.pe_salutation, required: ctx.required.salutation,
+           options: ctx.salutations.map((x) => ({ value: x.key, label: x.label })), placeholder: t('form.please_choose') }) %>
+      <% } %>
+      <%- include('partials/field', { name: 'pe_first', label: t('field.first_name'), value: f.pe_first, error: errors.pe_first, required: true }) %>
+      <%- include('partials/field', { name: 'pe_last', label: t('field.last_name'), value: f.pe_last, error: errors.pe_last, required: true }) %>
+      <%- include('partials/field', { name: 'pe_email', label: t('field.email'), type: 'email', value: f.pe_email, error: errors.pe_email, required: ctx.required.participant_email }) %>
+    </div>
+    <% ctx.sections.forEach((s) => { %><%- include(s.view, { ext: s.data, i: 'e', form: f, errors }) %><% }) %>
+    <% if (errors.pe) { %><p class="errmsg"><%= errors.pe %></p><% } %>
+    <% if (isModuleEnabled('requirements')) { %><p class="small muted"><%= admin ? 'Anderer Name = andere Person: Deren Nachweise werden wieder offen und müssen neu eingereicht werden.' : t('manage.replace_hint') %></p><% } %>
+    <% if (admin && isModuleEnabled('messages')) { %><input type="hidden" name="notify_present" value="1"><label class="check small"><input type="checkbox" name="notify" value="1"<%= f.notify_present === '1' && f.notify !== '1' ? '' : ' checked' %>> Buchende Person per E-Mail benachrichtigen</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= admin ? 'Speichern' : t('manage.save') %></button> <a class="btn ghost" href="<%= back %>"><%= admin ? 'Abbrechen' : t('manage.back') %></a></div>
+  </form>
+</article>
+<%- include('partials/foot') %>

@@ -2,7 +2,8 @@ const db = require('../../db/pool');
 
 /* ---------- Buchungsart ---------- */
 
-const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options, salutation_required, company_required, participant_email_required, max_per_booking';
+const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options, salutation_required, company_required, participant_email_required, max_per_booking, '
+  + 'manage_edit, manage_cancel, manage_cancel_persons, manage_days';
 
 /** { eventId: Einstellung } */
 async function eventSettings(ids) {
@@ -26,13 +27,17 @@ async function saveSettings(conn, table, fk, id, s) {
   }
   await conn.query(
     `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options,
-       salutation_required, company_required, participant_email_required, max_per_booking) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       salutation_required, company_required, participant_email_required, max_per_booking,
+       manage_edit, manage_cancel, manage_cancel_persons, manage_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_system_id = VALUES(external_system_id), price_fixed_at = VALUES(price_fixed_at),
        participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options),
        salutation_required = VALUES(salutation_required), company_required = VALUES(company_required),
-       participant_email_required = VALUES(participant_email_required), max_per_booking = VALUES(max_per_booking)`,
+       participant_email_required = VALUES(participant_email_required), max_per_booking = VALUES(max_per_booking),
+       manage_edit = VALUES(manage_edit), manage_cancel = VALUES(manage_cancel), manage_cancel_persons = VALUES(manage_cancel_persons),
+       manage_days = VALUES(manage_days)`,
     [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice',
-      s.salutation_required ? 1 : 0, s.company_required ? 1 : 0, s.participant_email_required ? 1 : 0, s.max_per_booking || null]);
+      s.salutation_required ? 1 : 0, s.company_required ? 1 : 0, s.participant_email_required ? 1 : 0, s.max_per_booking || null,
+      s.manage_edit ? 1 : 0, s.manage_cancel ? 1 : 0, s.manage_cancel_persons ? 1 : 0, s.manage_days == null ? null : s.manage_days]);
   // Nur an der Veranstaltung: Anfragen ohne Termin
   if (table === 'event_booking') {
     await conn.query('UPDATE event_booking SET event_requests = ?, event_request_min = ? WHERE event_id = ?',
@@ -160,13 +165,26 @@ async function findByToken(token) {
   return rows[0] || null;
 }
 
-async function participantsFor(bookingId) {
-  const [rows] = await db.query('SELECT * FROM booking_participants WHERE booking_id = ? ORDER BY sort_order', [bookingId]);
+/** Teilnehmende einer Buchung; ohne stornierte Personen, außer cancelled: true (nur die stornierten) */
+async function participantsFor(bookingId, { cancelled = false, conn = db } = {}) {
+  const [rows] = await conn.query(
+    `SELECT * FROM booking_participants WHERE booking_id = ? AND cancelled_at IS ${cancelled ? 'NOT ' : ''}NULL ORDER BY sort_order`, [bookingId]);
   return rows.map((p) => ({ ...p, is_booker: !!p.is_booker }));
 }
 
-async function itemsFor(bookingId) {
-  const [rows] = await db.query('SELECT * FROM booking_items WHERE booking_id = ? ORDER BY sort_order', [bookingId]);
+/** Angaben einer Person ändern (Anrede, Name, E-Mail) oder sie stornieren (cancelled_at) */
+async function updateParticipant(conn, id, v) {
+  const keys = Object.keys(v);
+  await conn.query(`UPDATE booking_participants SET ${keys.map((k) => `\`${k}\` = ?`).join(', ')} WHERE id = ?`, [...keys.map((k) => v[k]), id]);
+}
+
+/** Buchung für die Dauer der Transaktion sperren (Änderungen nacheinander) */
+async function lockBooking(conn, id) {
+  await conn.query('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [id]);
+}
+
+async function itemsFor(bookingId, conn = db) {
+  const [rows] = await conn.query('SELECT * FROM booking_items WHERE booking_id = ? ORDER BY sort_order', [bookingId]);
   return rows.map((it) => ({ ...it, quantity: Number(it.quantity), tax_rate: it.tax_rate == null ? null : Number(it.tax_rate) }));
 }
 
@@ -201,5 +219,5 @@ async function countForOccurrence(occurrenceId) {
 module.exports = {
   eventSettings, occurrenceSettings, saveSettings, copySettings, nextNumber,
   seatCounts, lockOccurrence, insert, insertParticipants, replaceItems,
-  list, countByStatus, findById, findByToken, participantsFor, itemsFor, update, countForOccurrence, openEventRequests, expiredHolds,
+  list, countByStatus, findById, findByToken, participantsFor, updateParticipant, lockBooking, itemsFor, update, countForOccurrence, openEventRequests, expiredHolds,
 };

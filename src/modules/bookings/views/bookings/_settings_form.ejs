@@ -53,6 +53,16 @@
         <input type="number" min="1" max="500" name="booking_max_per_booking" value="<%= v.max_per_booking %>" placeholder="ohne Grenze">
         <small class="hint">Leer = nur durch die freien Plätze begrenzt.</small>
         <% if (errors.booking_max_per_booking) { %><small class="errmsg"><%= errors.booking_max_per_booking %></small><% } %></label>
+      <div class="field wide" data-bk-show="direct request"><span class="lbl">Buchende dürfen selbst (über den Link ihrer Buchung)</span>
+        <label class="check"><input type="checkbox" name="booking_manage_edit" value="1"<%= v.manage_edit ? ' checked' : '' %>> Personen ändern bzw. austauschen (Name, E-Mail, Antworten)</label>
+        <label class="check"><input type="checkbox" name="booking_manage_cancel" value="1"<%= v.manage_cancel ? ' checked' : '' %>> die ganze Buchung stornieren bzw. eine Anfrage zurückziehen</label>
+        <label class="check"><input type="checkbox" name="booking_manage_cancel_persons" value="1"<%= v.manage_cancel_persons ? ' checked' : '' %>> einzelne Personen stornieren</label>
+        <small class="hint">Bis zur Frist kostenlos: Rechnung wird storniert und neu ausgestellt, Online-Zahlungen werden anteilig erstattet. Danach geht es nur über Sie. Das Team bekommt eine Mail über jede Änderung.</small>
+      </div>
+      <label class="field<%= errors.booking_manage_days ? ' err' : '' %>" data-bk-show="direct request"><span class="lbl">… bis … Tage vor Beginn</span>
+        <input type="number" min="0" max="365" name="booking_manage_days" value="<%= v.manage_days %>" placeholder="bis zum Beginn">
+        <small class="hint">z. B. 7. Leer = bis zum Beginn. Gilt für alles Angehakte. Offene Anfragen lassen sich auch danach zurückziehen; einzelne Personen nur bei „Namen aller Teilnehmenden“.</small>
+        <% if (errors.booking_manage_days) { %><small class="errmsg"><%= errors.booking_manage_days %></small><% } %></label>
       <label class="field" data-bk-show="request"><span class="lbl">Preis gilt</span>
         <select name="booking_price_fixed_at">
           <% Object.entries(ext.priceFixed).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.price_fixed_at === k ? ' selected' : '' %>><%= l %></option><% }) %>

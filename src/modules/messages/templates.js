@@ -78,6 +78,18 @@ const TEMPLATES = [
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
+    key: 'booking_changed', label: 'Buchung geändert', recipient: 'booker', attachPdf: true,
+    when: 'Eine Person wurde geändert, ausgetauscht oder einzeln storniert (von der buchenden Person über den Link oder in der Verwaltung).',
+    subject: 'Änderung Ihrer Buchung {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>Ihre Buchung {{buchungsnummer}} für <b>{{veranstaltung}}</b> am {{termin}} wurde geändert:</p>
+<p>{{aenderung}}</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>Die aktuelle Buchungsbestätigung finden Sie im Anhang. Ihre Buchung: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
     key: 'proof_rejected', label: 'Nachweis abgelehnt', recipient: 'booker', attachPdf: false, requires: 'requirements',
     when: 'Ein Nachweis wird in der Verwaltung abgelehnt.',
     subject: 'Nachweis für {{veranstaltung}} bitte erneut einreichen',
@@ -133,6 +145,15 @@ const TEMPLATES = [
 <p>Gebucht von {{vorname}} {{nachname}} {{firma}} ({{email}}), Anzahl: {{anzahl}}, Summe: {{summe}}</p>
 <p>In der Verwaltung: {{link_verwaltung}}</p>`,
   },
+  {
+    key: 'staff_booking_changed', label: 'Hinweis ans Team: von Buchenden geändert', recipient: 'staff', attachPdf: false,
+    when: 'Die buchende Person hat über den Link ihrer Buchung etwas geändert, eine Person oder die ganze Buchung storniert.',
+    subject: 'Geändert von Buchenden: {{buchungsnummer}} – {{veranstaltung}}',
+    body: `<p>{{vorname}} {{nachname}} {{firma}} ({{email}}) hat die Buchung {{buchungsnummer}} geändert:</p>
+<p>{{aenderung}}</p>
+<p>{{veranstaltung}}, {{termin}} · Status: {{status}}, Anzahl: {{anzahl}}, Summe: {{summe}}</p>
+<p>In der Verwaltung: {{link_verwaltung}}</p>`,
+  },
 ];
 
 // Platzhalter. block: liefert HTML (Liste, Tabelle, Link) und gehört auf eine eigene Zeile.
@@ -164,7 +185,8 @@ const PLACEHOLDERS = [
   { key: 'rechnungsbetrag', label: 'Betrag der Rechnung', only: ['invoice', 'invoice_cancellation'] },
   { key: 'faellig_am', label: 'Zahlbar bis (Datum)', only: ['invoice'] },
   { key: 'zahlungsinfo', label: 'Bitte um Überweisung mit Betrag, Frist, Bankverbindung und Zahlungsreferenz (leer, wenn nichts zu zahlen ist)', block: true, only: ['invoice', 'invoice_cancellation'] },
-  { key: 'link_verwaltung', label: 'Link zur Buchung in der Verwaltung', block: true, only: ['staff_new_booking'] },
+  { key: 'aenderung', label: 'Was geändert wurde (z. B. „Max Muster storniert“), mit Hinweis zur Erstattung', block: true, only: ['booking_changed', 'staff_booking_changed'] },
+  { key: 'link_verwaltung', label: 'Link zur Buchung in der Verwaltung', block: true, only: ['staff_new_booking', 'staff_booking_changed'] },
   { key: 'absender', label: 'Name des Absenders (Einstellungen)' },
 ];
 

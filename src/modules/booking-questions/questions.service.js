@@ -384,25 +384,67 @@ function apiOptions(data, lang = i18n.MAIN) {
   return { booking: data.booking.map(out), participant: data.participant.map(out) };
 }
 
+/** Antworten aus JSON ({ schlüssel: wert }) in Formularfelder prefix<k> */
+function putJson(body, prefix, list, values) {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return;
+  for (const q of list) {
+    if (!Object.prototype.hasOwnProperty.call(values, q.key)) continue; // nicht angegeben: bleibt (beim Ändern der bisherige Wert)
+    const v = values[q.key];
+    const name = `${prefix}${q.k}`;
+    delete body[name];
+    if (v == null) continue; // null: keine Antwort
+    if (q.type === 'boolean') { if (v === true || v === 'true' || v === 1 || v === '1') body[name] = '1'; continue; }
+    if (Array.isArray(v)) body[name] = v.filter((x) => x != null && typeof x !== 'object').map(String);
+    else if (typeof v !== 'object') body[name] = String(v);
+  }
+}
+
 /** JSON → Formularfelder: fields { key: wert } (Buchung), booker.fields bzw. participants[].fields (je Person) */
 function fromJson(json, body, filesIn, data) {
-  const put = (prefix, list, values) => {
-    if (!values || typeof values !== 'object' || Array.isArray(values)) return;
-    for (const q of list) {
-      if (!Object.prototype.hasOwnProperty.call(values, q.key)) continue;
-      const v = values[q.key];
-      const name = `${prefix}${q.k}`;
-      if (v == null) continue;
-      if (q.type === 'boolean') { if (v === true || v === 'true' || v === 1 || v === '1') body[name] = '1'; continue; }
-      if (Array.isArray(v)) body[name] = v.filter((x) => x != null && typeof x !== 'object').map(String);
-      else if (typeof v !== 'object') body[name] = String(v);
-    }
-  };
-  put('bq_', data.booking, json.fields);
+  putJson(body, 'bq_', data.booking, json.fields);
   const booker = json.booker && typeof json.booker === 'object' ? json.booker : {};
-  put('pself_bq', data.participant, booker.fields);
-  (Array.isArray(json.participants) ? json.participants : []).forEach((p, i) => put(`p${i}_bq`, data.participant, p && p.fields));
+  putJson(body, 'pself_bq', data.participant, booker.fields);
+  (Array.isArray(json.participants) ? json.participants : []).forEach((p, i) => putJson(body, `p${i}_bq`, data.participant, p && p.fields));
 }
+
+/* ---------- Person ändern (Buchung verwalten) ---------- */
+
+/** Fragen je Person mit den bisherigen Antworten als Formularwerte (Felder pe_bq<k>) oder null */
+async function editForm(booking, participant) {
+  if (!booking.event_id) return null;
+  const all = await bookingFormData({ id: booking.occurrence_id, event_id: booking.event_id });
+  if (!all || !all.participant.length) return null;
+  const data = { booking: [], participant: all.participant };
+  const [rows] = await db.query('SELECT question_key, value FROM booking_answers WHERE booking_id = ? AND participant_id = ?', [booking.id, participant.id]);
+  const form = {};
+  for (const q of data.participant) {
+    const r = rows.find((x) => x.question_key === q.key);
+    const v = r ? parseJson(r.value, null) : null;
+    if (v == null) continue;
+    form[`pe_bq${q.k}`] = q.type === 'boolean' ? (v ? '1' : '') : Array.isArray(v) ? v.map(String) : String(v);
+  }
+  return { data, form };
+}
+
+async function editRead(body, { data, lang, admin }) {
+  const r = await bookingRead(body, { data, participants: [{ index: 'e' }], lang, admin });
+  return { values: r.values.persons[0], errors: r.errors.pe ? { pe: r.errors.pe } : {} };
+}
+
+/** Antworten dieser Fragen ersetzen (Antworten auf Fragen, die nicht mehr gestellt werden, bleiben) → geändert? */
+async function editSave(conn, booking, participant, list) {
+  if (!list || !list.length) return false;
+  const keys = list.map((a) => a.q.key);
+  const [old] = await conn.query('SELECT question_key, value FROM booking_answers WHERE booking_id = ? AND participant_id = ? AND question_key IN (?)', [booking.id, participant.id, keys]);
+  const before = Object.fromEntries(old.map((r) => [r.question_key, JSON.stringify(parseJson(r.value, null))]));
+  const changed = list.some((a) => (a.value == null ? null : JSON.stringify(a.value)) !== (before[a.q.key] === undefined ? null : before[a.q.key]));
+  if (!changed) return false;
+  await conn.query('DELETE FROM booking_answers WHERE booking_id = ? AND participant_id = ? AND question_key IN (?)', [booking.id, participant.id, keys]);
+  await bookingSave(conn, booking, [participant.id], { booking: [], persons: [list] });
+  return true;
+}
+
+const editJson = (json, body, data) => putJson(body, 'pe_bq', data.participant, json.fields);
 
 /** GET /api/bookings/:token: { booking: [...], participants: [{ participant_id, answers }] } */
 async function apiData(booking, participants, lang) {
@@ -433,5 +475,5 @@ async function mailHtml(bookingId, participants, lang, escapeHtml) {
 module.exports = {
   TYPES, SCOPES, WITH_OPTIONS, tr, localize, list, getOr404, usage, create, update, remove, toForm, trFormOf,
   forEvents, eventForm, readEvent, saveEvent, copyEvent,
-  bookingFormData, bookingRead, bookingSave, answersFor, grouped, apiOptions, fromJson, apiData, mailHtml, displayOf,
+  bookingFormData, bookingRead, bookingSave, answersFor, editForm, editRead, editSave, editJson, grouped, apiOptions, fromJson, apiData, mailHtml, displayOf,
 };

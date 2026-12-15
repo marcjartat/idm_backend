@@ -24,6 +24,28 @@
   <%- include('../_summary') %>
   <% if (b.message) { %><h2><%= t('page.your_message') %></h2><p class="small pre"><%= b.message %></p><% } %>
   <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b, token }) %><% }) %>
+  <% if (manage.enabled && ['requested', 'waitlisted', 'confirmed'].includes(b.status)) { const any = manage.can_edit || manage.can_cancel || manage.can_cancel_persons; %>
+  <section class="bk-manage noprint" id="verwalten">
+    <h2><%= t('manage.heading') %></h2>
+    <% if (participants.length && (manage.can_edit || manage.can_cancel_persons)) { %>
+    <ul class="bk-manage-persons">
+      <% participants.forEach((p) => { const name = p.first_name + ' ' + p.last_name; %>
+      <li><span><%= name %></span>
+        <% if (manage.can_edit) { %><a class="btn ghost sm" href="/buchung/<%= token %>/personen/<%= p.id %>"><%= t('manage.edit') %></a><% } %>
+        <% if (manage.can_cancel_persons) { %><form method="post" action="/buchung/<%= token %>/personen/<%= p.id %>/stornieren" onsubmit="return confirm(<%= JSON.stringify(t('manage.cancel_person_confirm', { name })) %>)"><button class="btn ghost sm danger"><%= t('manage.cancel_person') %></button></form><% } %>
+      </li>
+      <% }) %>
+    </ul>
+    <% } %>
+    <% if (manage.can_cancel) { const wd = b.status !== 'confirmed'; %>
+    <form method="post" action="/buchung/<%= token %>/stornieren" onsubmit="return confirm(<%= JSON.stringify(t(wd ? 'manage.withdraw_confirm' : 'manage.cancel_confirm')) %>)">
+      <button class="btn ghost danger"><%= t(wd ? 'manage.withdraw' : 'manage.cancel_booking') %></button>
+    </form>
+    <% } %>
+    <% if (b.status === 'confirmed' && b.payment_status === 'paid' && (manage.can_cancel || manage.can_cancel_persons)) { %><p class="small muted"><%= t(b.payment_method === 'online' ? 'manage.refund_online' : 'manage.refund_transfer') %></p><% } %>
+    <% if (manage.until && b.status === 'confirmed') { %><p class="small muted"><%= t(any ? 'manage.until' : 'manage.after_deadline', { date: formatDateTime(manage.until) }) %></p><% } %>
+  </section>
+  <% } %>
   <p class="small muted noprint"><a href="#" onclick="window.print();return false"><%= t('page.print') %></a> · <a href="/veranstaltungen/<%= b.event_slug %><%= lang !== 'de' ? '?lang=' + lang : '' %>"><%= t('page.to_event') %></a></p>
 </article>
 <%- include('partials/foot') %>

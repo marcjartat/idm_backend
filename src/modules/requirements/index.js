@@ -64,6 +64,8 @@ module.exports = {
         apiOptions: service.apiOptions,
         fromJson: service.fromJson,
         apiData: service.apiData,
+        // Andere Person (Name geändert): bisherige Nachweise gelten nicht mehr
+        onParticipantChange: async (conn, booking, before, after) => { if (after.nameChanged) await repo.resetProofs(conn, after.id); },
       });
       app.use(modules.gate('requirements', modules.gate('bookings', routes.makePublic(bookings))));
       app.use('/api/bookings', modules.gate('requirements', modules.gate('bookings', routes.makeApi(bookings))));

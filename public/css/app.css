@@ -325,3 +325,9 @@ textarea.code{width:100%;font:.8rem ui-monospace,SFMono-Regular,Consolas,monospa
 .bq-multi{border:0;padding:0;margin:.2rem 0;min-width:0}
 .bq-multi .check{margin-right:1rem}
 .bq-person{margin-top:.3rem}
+/* Buchung verwalten */
+.bk-manage-persons{list-style:none;padding:0;margin:.4rem 0 .8rem}
+.bk-manage-persons li{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;padding:.3rem 0;border-bottom:1px solid var(--line)}
+.bk-manage-persons li>span{flex:1;min-width:10rem}
+.bk-manage-persons form{display:flex;align-items:center;gap:.5rem;margin:0}
+.bk-manage-admin{margin:.8rem 0}

@@ -508,8 +508,9 @@ async function getOr404(id) {
 /** Buchung samt Teilnehmenden, Positionen und Summen */
 async function details(b) {
   const participants = await repo.participantsFor(b.id);
+  const cancelledParticipants = await repo.participantsFor(b.id, { cancelled: true });
   const items = await repo.itemsFor(b.id);
-  return { booking: b, participants, items, taxes: taxBreakdown(items), total: b.total_cents };
+  return { booking: b, participants, cancelledParticipants, items, taxes: taxBreakdown(items), total: b.total_cents };
 }
 
 /** Preise neu berechnen (Anfrage mit „Preis gilt bei Bestätigung“) */
@@ -594,17 +595,25 @@ async function decline(id, user, { notify = true } = {}) {
   await events.emit('booking.declined', { id, notify, userId: user.id });
 }
 
-/** opts.body: Formular (Felder der Erweiterungen, z. B. Stornogebühr) */
-async function cancel(id, user, { notify = true, body = {} } = {}) {
+/**
+ * opts.body: Formular (Felder der Erweiterungen, z. B. Stornogebühr).
+ * opts.by: 'admin' oder 'booker' (selbst storniert über den Link, ohne user; Prüfung der Frist in booking-manage)
+ */
+async function cancel(id, user, { notify = true, body = {}, by = 'admin' } = {}) {
   const b = await getOr404(id);
-  if (['declined', 'cancelled'].includes(b.status)) throw new ValidationError({ action: 'Die Buchung ist bereits beendet.' });
+  if (['declined', 'cancelled'].includes(b.status)) throw new ValidationError({ action: i18n.t(by === 'booker' ? b.lang : i18n.MAIN, 'manage.err.ended') });
   const v = { status: 'cancelled', cancelled_at: new Date() };
   if (b.payment_status === 'open') v.payment_status = 'none';
+  const userId = user ? user.id : null;
   await withTransaction(async (conn) => {
-    await repo.update(conn, id, v, user.id);
-    await extensions.onCancel(conn, { ...b, ...v }, body || {}, user);
+    await repo.lockBooking(conn, id);
+    await repo.update(conn, id, v, userId);
+    await extensions.onCancel(conn, { ...b, ...v }, by === 'booker' ? {} : body || {}, user, { by });
   });
-  await events.emit('booking.cancelled', { id, notify, userId: user.id });
+  // Schon bezahlt: online wird erstattet (Modul payments), per Überweisung erstattet das Team
+  const paid = b.payment_status === 'paid' ? (b.total_cents || 0) : 0;
+  const refund = b.payment_method === 'online' ? { refundOnline: paid } : { refundManual: paid };
+  await events.emit('booking.cancelled', { id, notify, userId, by, from: b.status, ...refund });
 }
 
 async function setPayment(id, status, user) {
@@ -754,6 +763,9 @@ async function toApiFull(b, lang = i18n.MAIN) {
   out.payment.method_text = b.payment_method === 'online' && b.payment_provider ? paymentLabel(b) : i18n.t(lang, `booking.payment_method.${b.payment_method}`);
   out.payment.paid_at = b.paid_at || null;
   Object.assign(out, await extensions.apiData(b, d.participants, lang));
+  // Was die buchende Person selbst ändern darf (Buchung verwalten)
+  const m = await require('./booking-manage').state(b, d.participants);
+  out.manage = { until: m.until, can_edit: m.can_edit, can_cancel: m.can_cancel, can_cancel_persons: m.can_cancel_persons };
   return out;
 }
 

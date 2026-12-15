@@ -3,6 +3,7 @@ const multer = require('multer');
 const config = require('../../config');
 const repo = require('./bookings.repository');
 const service = require('./bookings.service');
+const manage = require('./booking-manage');
 const i18n = require('../../lib/i18n');
 const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
 
@@ -80,7 +81,7 @@ async function byToken(token) {
 }
 
 // Hinweise nach Aktionen (Texte: page.notice.<key>)
-const PUBLIC_NOTICES = ['proof', 'paid', 'payment_pending', 'payment_failed'];
+const PUBLIC_NOTICES = ['proof', 'paid', 'payment_pending', 'payment_failed', 'changed', 'unchanged', 'person_cancelled', 'cancelled'];
 
 /** Seite der Buchenden; auch für Aktionen anderer Module (z. B. Nachweis nachreichen) mit Fehlern */
 async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
@@ -97,6 +98,7 @@ async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
     title: `${i18n.t(lang, b.kind === 'request' ? 'booking.kind.request' : 'booking.kind.booking')} ${b.number}`,
     ...d, token: req.params.token, isNew: req.query.neu === '1', errors, salutationLabels: await service.salutationNames(lang),
     sections: await service.extensions.publicSections(b, d.participants, lang),
+    manage: await manage.state(b, d.participants),
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     notice: PUBLIC_NOTICES.includes(req.query.notice) ? i18n.t(lang, `page.notice.${req.query.notice}`) : null,
     noticeWarn: req.query.notice === 'payment_failed',
@@ -104,6 +106,61 @@ async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
 }
 
 pub.get('/buchung/:token', asyncHandler((req, res) => renderBookingPage(req, res)));
+
+/* Buchung verwalten (Buchende, soweit die Buchungsart es erlaubt) */
+
+/** Formular „Person ändern“ (Buchende und Verwaltung). admin: { booking } für Pfade und Benachrichtigung */
+async function renderEditPerson(req, res, b, { lang, admin = false, form = null, errors = {}, status = 200, ctx = null }) {
+  ctx = ctx || await manage.editContext(b, req.params.pid, { lang, admin });
+  if (!admin) {
+    Object.assign(res.locals, require('../../lib/i18n-views').viewLocals(lang));
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Robots-Tag', 'noindex');
+  }
+  const back = admin ? `/admin/bookings/${b.id}` : `/buchung/${req.params.token}`;
+  res.status(status).render('bookings/edit_person', {
+    title: `${i18n.t(lang, 'manage.edit_title')}: ${ctx.participant.first_name} ${ctx.participant.last_name}`,
+    ctx, b, form: form || ctx.form, errors, admin, back, action: req.originalUrl.split('?')[0],
+  });
+}
+
+const pageLang = (req, b) => i18n.pick(req.query.lang ? req.lang : b.lang);
+const urlencoded = express.urlencoded({ extended: false, limit: '100kb' });
+
+pub.get('/buchung/:token/personen/:pid', asyncHandler(async (req, res) => {
+  const b = await byToken(req.params.token);
+  const lang = pageLang(req, b);
+  if (!(await manage.state(b)).can_edit) return res.redirect(303, `/buchung/${req.params.token}`);
+  await renderEditPerson(req, res, b, { lang });
+}));
+
+pub.post('/buchung/:token/personen/:pid', urlencoded, asyncHandler(async (req, res) => {
+  const b = await byToken(req.params.token);
+  const lang = pageLang(req, b);
+  const ctx = await manage.editContext(b, req.params.pid, { lang });
+  try {
+    const r = await manage.updateParticipant(b, req.params.pid, req.body, { by: 'booker', lang, ctx });
+    res.redirect(303, `/buchung/${req.params.token}?notice=${r.changed ? 'changed' : 'unchanged'}`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    await renderEditPerson(req, res, b, { lang, ctx, form: req.body, errors: err.errors, status: 422 });
+  }
+}));
+
+/** Aktion auf der Seite der Buchenden; Fehler erscheinen oben auf der Seite */
+const pubAction = (fn, notice) => [urlencoded, asyncHandler(async (req, res) => {
+  const b = await byToken(req.params.token);
+  try {
+    await fn(b, req);
+  } catch (err) {
+    if (err instanceof ValidationError) return renderBookingPage(req, res, { errors: err.errors, status: 422 });
+    throw err;
+  }
+  res.redirect(303, `/buchung/${req.params.token}?notice=${notice}`);
+})];
+
+pub.post('/buchung/:token/personen/:pid/stornieren', ...pubAction((b, req) => manage.cancelParticipant(b, req.params.pid, { by: 'booker', lang: pageLang(req, b) }), 'person_cancelled'));
+pub.post('/buchung/:token/stornieren', ...pubAction((b, req) => manage.cancelByBooker(b, { lang: pageLang(req, b) }), 'cancelled'));
 
 /* ---------- API ---------- */
 
@@ -225,6 +282,41 @@ tokenApi.get('/:token', asyncHandler(async (req, res) => {
   res.json({ data: await service.toApiFull(b, req.query.lang ? req.lang : b.lang) });
 }));
 
+/*
+ * Buchung verwalten (was erlaubt ist: manage in GET /api/bookings/:token)
+ * PATCH /api/bookings/:token/participants/:id { salutation, first_name, last_name, email, fields } (nur Angegebenes ändert sich)
+ * POST  /api/bookings/:token/participants/:id/cancel
+ * POST  /api/bookings/:token/cancel
+ * → 200 die Buchung wie GET; 422 { errors } (errors.manage: nicht erlaubt bzw. Frist vorbei)
+ */
+const tokenAction = (fn) => asyncHandler(async (req, res) => {
+  const b = await byToken(req.params.token);
+  const lang = req.query.lang ? req.lang : b.lang;
+  res.set('Cache-Control', 'no-store');
+  try {
+    await fn(b, req, i18n.pick(lang));
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return res.status(422).json({ error: 'validation', errors: err.errors });
+  }
+  res.json({ data: await service.toApiFull(await repo.findById(b.id), lang) });
+});
+
+// Fehler unter den Namen der API: first_name, last_name, email, salutation, fields (Antworten der Erweiterungen)
+const API_ERROR_KEYS = { pe_first: 'first_name', pe_last: 'last_name', pe_email: 'email', pe_salutation: 'salutation', pe: 'fields' };
+
+tokenApi.patch('/:token/participants/:pid', tokenAction(async (b, req, lang) => {
+  const ctx = await manage.editContext(b, req.params.pid, { lang });
+  try {
+    await manage.updateParticipant(b, req.params.pid, manage.bodyFromJson(ctx, req.body), { by: 'booker', lang, ctx });
+  } catch (err) {
+    if (err instanceof ValidationError) err.errors = Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [API_ERROR_KEYS[k] || k, v]));
+    throw err;
+  }
+}));
+tokenApi.post('/:token/participants/:pid/cancel', tokenAction((b, req, lang) => manage.cancelParticipant(b, req.params.pid, { by: 'booker', lang })));
+tokenApi.post('/:token/cancel', tokenAction((b, req, lang) => manage.cancelByBooker(b, { lang })));
+
 /* ---------- Verwaltung ---------- */
 
 const admin = express.Router();
@@ -232,7 +324,7 @@ const admin = express.Router();
 const NOTICES = {
   created: 'Buchung angelegt.', proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
   payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.', payment_checked: 'Status beim Zahlungsanbieter abgefragt.', refund: 'Erstattung eingereiht, sie wird beim Anbieter ausgeführt.',
-  message: 'Nachricht eingereiht.', occurrence: 'Termin zugewiesen.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
+  message: 'Nachricht eingereiht.', person: 'Person geändert.', person_unchanged: 'Keine Änderung.', person_cancelled: 'Person storniert.', occurrence: 'Termin zugewiesen.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
 };
 
 /** „Person benachrichtigen“: nur wenn das Kästchen im Formular stand und abgehakt wurde, nicht benachrichtigen */
@@ -323,5 +415,29 @@ admin.post('/:id/cancel', action((req) => service.cancel(req.params.id, req.user
 admin.post('/:id/payment', action((req) => service.setPayment(req.params.id, String(req.body.payment_status || ''), req.user), 'payment'));
 admin.post('/:id/occurrence', action((req) => service.assignOccurrence(req.params.id, String(req.body.occurrence_id || ''), req.user), 'occurrence'));
 admin.post('/:id/note', action((req) => service.saveNote(req.params.id, req.body.internal_note, req.user), 'note'));
+
+/* Personen ändern und stornieren */
+
+admin.get('/:id/personen/:pid', asyncHandler(async (req, res) => {
+  const b = await service.getOr404(req.params.id);
+  await renderEditPerson(req, res, b, { lang: i18n.MAIN, admin: true, form: null });
+}));
+
+admin.post('/:id/personen/:pid', asyncHandler(async (req, res) => {
+  const b = await service.getOr404(req.params.id);
+  const ctx = await manage.editContext(b, req.params.pid, { admin: true });
+  try {
+    const r = await manage.updateParticipant(b, req.params.pid, req.body, { by: 'admin', user: req.user, lang: i18n.MAIN, notify: notifyOf(req), ctx });
+    res.redirect(303, `/admin/bookings/${b.id}?notice=${r.changed ? 'person' : 'person_unchanged'}`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    await renderEditPerson(req, res, b, { lang: i18n.MAIN, admin: true, ctx, form: req.body, errors: err.errors, status: 422 });
+  }
+}));
+
+admin.post('/:id/personen/:pid/cancel', action(async (req) => {
+  const b = await service.getOr404(req.params.id);
+  await manage.cancelParticipant(b, req.params.pid, { by: 'admin', user: req.user, lang: i18n.MAIN, notify: notifyOf(req) });
+}, 'person_cancelled'));
 
 module.exports = { pub, api, eventApi, tokenApi, admin, byToken, parseForm, jsonOrMultipart, renderBookingPage, renderAdminBooking: renderDetail };

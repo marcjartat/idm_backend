@@ -37,7 +37,8 @@ module.exports = {
       publicView: 'payments/_booking_public',
       cancelData: (booking) => service.cancelData(booking),
       cancelView: 'payments/_cancel_fields',
-      onCancel: (conn, booking, body, user) => service.onCancel(conn, booking, body, user),
+      onCancel: (conn, booking, body, user, opts) => service.onCancel(conn, booking, body, user, opts),
+      onReduce: (conn, booking, ctx) => service.onReduce(conn, booking, ctx),
       apiData: (booking) => service.apiData(booking),
     });
     outbox.registerChannel('payment_refund', service.deliverRefund);

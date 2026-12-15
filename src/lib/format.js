@@ -4,7 +4,8 @@ const MIN_PER_DAY = 1440;
 
 function formatDateTime(d) {
   if (!d) return '–';
-  return new Date(d).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' });
+  // In der Zeitzone der Instanz, nicht der des Servers
+  return new Date(d).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short', timeZone: require('../config').timezone });
 }
 
 function formatDuration(min) {

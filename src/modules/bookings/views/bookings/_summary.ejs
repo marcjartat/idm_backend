@@ -5,6 +5,7 @@
 <ol class="small">
   <% participants.forEach((p) => { %><li><b><%= p.salutation && sl[p.salutation] ? sl[p.salutation] + ' ' : '' %><%= p.first_name %> <%= p.last_name %></b><%= p.email ? ' · ' + p.email : '' %><%= p.is_booker ? ' (' + t('summary.self') + ')' : '' %></li><% }) %>
 </ol>
+<% if (locals.cancelledParticipants && cancelledParticipants.length) { %><p class="small muted"><%= t('manage.cancelled_persons') %>: <%= cancelledParticipants.map((p) => p.first_name + ' ' + p.last_name).join(', ') %></p><% } %>
 <% } else { %>
 <p><b><%= t('summary.quantity', { n: b.quantity }) %></b></p>
 <% } %>

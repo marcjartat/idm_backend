@@ -40,6 +40,10 @@ module.exports = {
       apiOptions: service.apiOptions,
       fromJson: service.fromJson,
       apiData: service.apiData,
+      editForm: service.editForm,
+      editRead: service.editRead,
+      editSave: service.editSave,
+      editJson: service.editJson,
     });
     app.use('/admin/booking-questions', modules.gate('booking-questions', routes.admin));
     app.locals.nav.push({ href: '/admin/booking-questions', label: 'Buchungsfragen', order: 18, group: 'sales', module: 'booking-questions' });

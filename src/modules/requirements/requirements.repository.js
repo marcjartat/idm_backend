@@ -132,7 +132,8 @@ async function openProofs({ status = null } = {}) {
        JOIN bookings b ON b.id = x.booking_id
        JOIN event_occurrences o ON o.id = b.occurrence_id
        JOIN events e ON e.id = o.event_id
-      WHERE x.status IN (?) AND b.status IN ('requested', 'waitlisted', 'pending', 'confirmed') AND (o.ends_at IS NULL OR o.ends_at >= UTC_TIMESTAMP())
+      WHERE x.status IN (?) AND b.status IN ('requested', 'waitlisted', 'pending', 'confirmed') AND p.cancelled_at IS NULL
+        AND (o.ends_at IS NULL OR o.ends_at >= UTC_TIMESTAMP())
       ORDER BY x.due_date IS NULL, x.due_date, o.starts_at, b.number`, [st]);
   return rows.map(proofOut);
 }
@@ -140,13 +141,24 @@ async function openProofs({ status = null } = {}) {
 async function countOpen() {
   const [rows] = await db.query(
     `SELECT x.status, COUNT(*) AS n FROM booking_participant_requirements x JOIN bookings b ON b.id = x.booking_id
+       JOIN booking_participants p ON p.id = x.participant_id
        JOIN event_occurrences o ON o.id = b.occurrence_id
-      WHERE b.status IN ('requested', 'waitlisted', 'pending', 'confirmed') AND (o.ends_at IS NULL OR o.ends_at >= UTC_TIMESTAMP())
+      WHERE b.status IN ('requested', 'waitlisted', 'pending', 'confirmed') AND p.cancelled_at IS NULL AND (o.ends_at IS NULL OR o.ends_at >= UTC_TIMESTAMP())
       GROUP BY x.status`);
   return Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
 }
 
+/** Andere Person (Austausch): Nachweise der Person wieder offen, Eingereichtes verworfen → Anzahl */
+async function resetProofs(conn, participantId) {
+  const [r] = await conn.query(
+    `UPDATE booking_participant_requirements SET status = 'open', confirmed = 0, value = NULL, file_id = NULL, submitted_at = NULL,
+       review_note = NULL, reviewed_at = NULL, reviewed_by_user_id = NULL, reminded_at = NULL
+      WHERE participant_id = ? AND (status <> 'open' OR confirmed = 1 OR value IS NOT NULL OR file_id IS NOT NULL)`, [participantId]);
+  return r.affectedRows;
+}
+
 module.exports = {
+  resetProofs,
   list, findById, slugExists, nextSortOrder, insert, update, usage, remove,
   forEvents, notesFor, saveForEvent, copyForEvent,
   insertProofs, proofsForBooking, findProof, updateProof, openProofs, countOpen,

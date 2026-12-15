@@ -15,7 +15,16 @@
 //   publicData(booking, participants) → Daten für publicView (Seite der Buchenden, z. B. Nachweise nachreichen)
 //   publicView                 EJS-Partial: { ext, booking, token }
 //   cancelData(booking)        → Daten für cancelView oder null; cancelView: Felder im Formular „Stornieren“ { ext, booking }
-//   onCancel(conn, booking, body, user)  in der Transaktion der Stornierung (darf mit ValidationError abbrechen)
+//   onCancel(conn, booking, body, user, { by })  in der Transaktion der Stornierung (darf mit ValidationError abbrechen);
+//                              by: 'admin' oder 'booker' (selbst storniert über den Link, user null, body leer)
+// Buchung ändern (Verwaltung und Buchende über den Link):
+//   editForm(booking, participant) → { data, form } oder null: Daten für participantView beim Ändern einer Person
+//                              (Index e, Felder pe_<name>) und die bisherigen Werte als Formularwerte
+//   editRead(body, { data, participant, lang, admin }) → { values, errors } (Fehler unter pe)
+//   editSave(conn, booking, participant, values) → true, wenn sich etwas geändert hat
+//   editJson(json, body, data) JSON einer Änderung (PATCH) in Formularfelder übersetzen
+//   onParticipantChange(conn, booking, before, after)  Person geändert; nameChanged: andere Person (Austausch)
+//   onReduce(conn, booking, { participant, oldTotal, newTotal, by, user })  Person storniert, Summe neu
 // API (JSON statt Formular):
 //   (lang: Sprache der Anfrage, für Texte über lib/i18n)
 //   apiOptions(data, lang)     → was GET …/bookings/options unter dem Namen der Erweiterung zeigt (data aus formData)
@@ -103,8 +112,56 @@ async function cancelSections(booking) {
   return out;
 }
 
-async function onCancel(conn, booking, body, user) {
-  for (const ext of active()) if (ext.onCancel) await ext.onCancel(conn, booking, body, user);
+async function onCancel(conn, booking, body, user, opts = { by: 'admin' }) {
+  for (const ext of active()) if (ext.onCancel) await ext.onCancel(conn, booking, body, user, opts);
+}
+
+/** [{ name, view, data, form }] zum Ändern einer Person (nur Erweiterungen mit participantView und editForm) */
+async function editSections(booking, participant) {
+  const out = [];
+  for (const ext of active()) {
+    if (!ext.editForm || !ext.participantView) continue;
+    const r = await ext.editForm(booking, participant);
+    if (r) out.push({ name: ext.name, view: ext.participantView, data: r.data, form: r.form || {} });
+  }
+  return out;
+}
+
+function editJson(json, body, sections) {
+  for (const ext of active()) {
+    const s = ext.editJson && sections.find((x) => x.name === ext.name);
+    if (s) ext.editJson(json, body, s.data);
+  }
+}
+
+async function editRead(body, ctx, sections) {
+  const values = {};
+  const errors = {};
+  for (const ext of active()) {
+    const s = ext.editRead && sections.find((x) => x.name === ext.name);
+    if (!s) continue;
+    const r = await ext.editRead(body, { ...ctx, data: s.data });
+    values[ext.name] = r.values;
+    mergeErrors(errors, r.errors);
+  }
+  return { values, errors };
+}
+
+/** → true, wenn eine Erweiterung etwas geändert hat */
+async function editSave(conn, booking, participant, values) {
+  let changed = false;
+  for (const ext of active()) {
+    if (ext.editSave && values[ext.name] !== undefined && await ext.editSave(conn, booking, participant, values[ext.name])) changed = true;
+  }
+  return changed;
+}
+
+async function onParticipantChange(conn, booking, before, after) {
+  for (const ext of active()) if (ext.onParticipantChange) await ext.onParticipantChange(conn, booking, before, after);
+}
+
+async function onReduce(conn, booking, ctx) {
+  for (const ext of active()) if (ext.onReduce) await ext.onReduce(conn, booking, ctx);
 }
 
 /** { name: apiOptions(data) } für die Abschnitte des Formulars */
@@ -136,4 +193,7 @@ async function apiData(booking, participants, lang) {
   return out;
 }
 
-module.exports = { extend, formSections, mergeErrors, read, save, adminSections, publicSections, cancelSections, onCancel, apiOptions, fromJson, apiData };
+module.exports = {
+  extend, formSections, mergeErrors, read, save, adminSections, publicSections, cancelSections, onCancel, apiOptions, fromJson, apiData,
+  editSections, editJson, editRead, editSave, onParticipantChange, onReduce,
+};

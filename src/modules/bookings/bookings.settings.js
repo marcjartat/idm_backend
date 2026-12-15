@@ -20,7 +20,8 @@ const PARTICIPANT_MODES = { names: 'Namen aller Teilnehmenden', quantity: 'Nur d
 // Wie bezahlt wird (Online nur mit dem Modul payments und einem eingerichteten Anbieter)
 const PAYMENT_OPTIONS = { invoice: 'Nur auf Rechnung', online: 'Nur online', both: 'Online oder auf Rechnung (zur Wahl)' };
 const NONE = { mode: 'none', external_system_id: null, event_requests: 0, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice',
-  salutation_required: 0, company_required: 0, participant_email_required: 0, max_per_booking: null };
+  salutation_required: 0, company_required: 0, participant_email_required: 0, max_per_booking: null,
+  manage_edit: 0, manage_cancel: 0, manage_cancel_persons: 0, manage_days: null };
 // Technische Obergrenze Personen je Buchung, wenn die Buchungsart keine eigene Höchstzahl hat
 const HARD_MAX = 500;
 /** Höchstzahl Personen je Buchung einer Einstellung */
@@ -92,6 +93,16 @@ async function readSettings(body) {
     if (max.error) errors.booking_max_per_booking = max.error;
     s.max_per_booking = max.value;
   }
+  // Selbst verwalten über den Link der Buchung
+  s.manage_edit = 0; s.manage_cancel = 0; s.manage_cancel_persons = 0; s.manage_days = null;
+  if (mode === 'direct' || mode === 'request') {
+    s.manage_edit = body.booking_manage_edit === '1' ? 1 : 0;
+    s.manage_cancel = body.booking_manage_cancel === '1' ? 1 : 0;
+    s.manage_cancel_persons = body.booking_manage_cancel_persons === '1' && s.participant_mode === 'names' ? 1 : 0;
+    const days = int(body.booking_manage_days, { min: 0, max: 365 });
+    if (days.error) errors.booking_manage_days = days.error;
+    s.manage_days = days.value;
+  }
   if (mode === 'external') {
     s.external_system_id = text(body.booking_external_system);
     if (!s.external_system_id) errors.booking_external_system = 'Bitte ein Buchungssystem wählen.';
@@ -114,6 +125,10 @@ function formValues(s, body) {
       company_required: body.booking_company_required === '1',
       participant_email_required: body.booking_participant_email_required === '1',
       max_per_booking: body.booking_max_per_booking || '',
+      manage_edit: body.booking_manage_edit === '1',
+      manage_cancel: body.booking_manage_cancel === '1',
+      manage_cancel_persons: body.booking_manage_cancel_persons === '1',
+      manage_days: body.booking_manage_days || '',
     };
   }
   return {
@@ -127,6 +142,10 @@ function formValues(s, body) {
     company_required: !!(s && s.company_required),
     participant_email_required: !!(s && s.participant_email_required),
     max_per_booking: s && s.max_per_booking ? String(s.max_per_booking) : '',
+    manage_edit: !!(s && s.manage_edit),
+    manage_cancel: !!(s && s.manage_cancel),
+    manage_cancel_persons: !!(s && s.manage_cancel_persons),
+    manage_days: s && s.manage_days != null ? String(s.manage_days) : '',
   };
 }
 
@@ -145,6 +164,8 @@ const describe = (s, system = null) => {
     const req = [s.salutation_required && 'Anrede', s.company_required && 'Firma', s.participant_email_required && 'E-Mail je Person'].filter(Boolean);
     if (req.length) t += `, Pflicht: ${req.join(', ')}`;
     if (s.max_per_booking) t += `, höchstens ${s.max_per_booking} Personen je Buchung`;
+    const manage = [s.manage_edit && 'Personen ändern', s.manage_cancel && 'stornieren', s.manage_cancel_persons && 'einzelne Personen stornieren'].filter(Boolean);
+    if (manage.length) t += `, selbst verwalten: ${manage.join(', ')} (${s.manage_days ? `bis ${s.manage_days} Tage vor Beginn` : 'bis zum Beginn'})`;
   }
   if (allowsEventRequests(s)) t += `, Anfragen ohne Termin möglich${s.event_request_min > 1 ? ` (ab ${s.event_request_min} Personen)` : ''}`;
   return t;

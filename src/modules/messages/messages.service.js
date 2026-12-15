@@ -286,7 +286,7 @@ const SAMPLE = {
 const SAMPLE_EXTRA = {
   nachweis: 'Kälteschein Kategorie A', person: 'Max Beispiel', grund: 'Die Datei ist nicht lesbar.',
   rechnungsnummer: 'R-2026-00042', rechnungsbetrag: '€ 480,00', faellig_am: '20.12.2026',
-  html: { zahlungsinfo: '<p>Bitte überweisen Sie <b>€ 480,00</b> bis <b>20.12.2026</b> auf das Konto IBAN AT00 0000 0000 0000 0000 (BIC XXXXATWW), Zahlungsreferenz <b>R-2026-00042</b>.</p>' },
+  html: { aenderung: '<p>Max Beispiel ist storniert. Den Betrag von € 240,00 erstatten wir auf Ihr Zahlungsmittel.</p>', zahlungsinfo: '<p>Bitte überweisen Sie <b>€ 480,00</b> bis <b>20.12.2026</b> auf das Konto IBAN AT00 0000 0000 0000 0000 (BIC XXXXATWW), Zahlungsreferenz <b>R-2026-00042</b>.</p>' },
 };
 
 /** Vorschau einer Vorlage (optional mit ungespeicherten Formularwerten) in einer Sprache → { subject, html, source } */
@@ -310,6 +310,24 @@ const manualKeys = (key) => {
 
 const CREATED = { confirmed: 'booking_confirmed', requested: 'request_received', waitlisted: 'waitlisted' };
 
+const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/**
+ * Was geändert wurde, als HTML ({{aenderung}}). change: aus booking.changed bzw. { type: 'booking_cancelled' };
+ * staff: Text fürs Team (deutsch, mit Hinweis auf Erstattung per Überweisung)
+ */
+function changeHtml(change, lang, { staff = false, bookingLang = lang } = {}) {
+  const T = (key, vars) => escHtml(i18n.t(lang, key, vars));
+  const money = (c) => require('../bookings/bookings.service').money(c, bookingLang);
+  const lines = [];
+  if (change.type === 'participant_updated') lines.push(change.nameChanged ? T('manage.change.replaced', { before: change.before, after: change.after }) : T('manage.change.updated', { name: change.after }));
+  if (change.type === 'participant_cancelled') lines.push(T('manage.change.person_cancelled', { name: change.name }));
+  if (change.type === 'booking_cancelled') lines.push(T(change.withdrawn ? 'manage.change.request_withdrawn' : 'manage.change.booking_cancelled'));
+  if (change.refundOnline) lines.push(T(staff ? 'manage.change.refund_online_staff' : 'manage.change.refund_online', { amount: money(change.refundOnline) }));
+  if (change.refundManual) lines.push(T(staff ? 'manage.change.refund_manual_staff' : 'manage.change.refund_manual', { amount: money(change.refundManual) }));
+  return lines.map((l) => `<p>${l}</p>`).join('');
+}
+
 const handlers = {
   async 'booking.created'({ id, status, source, notify, userId, eventRequest }) {
     // Wartet auf die Online-Zahlung: Mails erst, wenn bezahlt ist (booking.confirmed mit via: 'payment')
@@ -331,8 +349,21 @@ const handlers = {
   async 'booking.declined'({ id, notify, userId }) {
     if (notify !== false) await queueForBooking('request_declined', id, { userId });
   },
-  async 'booking.cancelled'({ id, notify, userId }) {
+  async 'booking.cancelled'({ id, notify, userId, by, from, refundOnline, refundManual }) {
     if (notify !== false) await queueForBooking('booking_cancelled', id, { userId });
+    // Selbst storniert bzw. Anfrage zurückgezogen: Hinweis ans Team
+    if (by === 'booker') {
+      await queueForBooking('staff_booking_changed', id, { extra: { html: { aenderung: changeHtml({ type: 'booking_cancelled', withdrawn: from !== 'confirmed', refundOnline, refundManual }, i18n.MAIN, { staff: true, bookingLang: i18n.MAIN }) } } });
+    }
+  },
+  async 'booking.changed'({ id, change, by, notify, userId }) {
+    const b = await require('../bookings/bookings.repository').findById(id);
+    if (!b) return;
+    const lang = i18n.pick(b.lang);
+    if (notify !== false) await queueForBooking('booking_changed', id, { userId, extra: { html: { aenderung: changeHtml(change, lang) } } });
+    if (by === 'booker') {
+      await queueForBooking('staff_booking_changed', id, { extra: { html: { aenderung: changeHtml(change, i18n.MAIN, { staff: true, bookingLang: i18n.MAIN }) } } });
+    }
   },
   async 'proof.rejected'({ id, bookingId, notify, userId }) {
     if (notify === false || !modules.isEnabled('requirements')) return;

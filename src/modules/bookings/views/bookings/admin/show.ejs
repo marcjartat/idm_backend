@@ -43,6 +43,25 @@
     </dl>
     <% if (b.message) { %><h2>Nachricht</h2><p class="small pre"><%= b.message %></p><% } %>
     <%- include('../_summary') %>
+    <% if (can('bookings', 'write') && participants.length && ['requested', 'waitlisted', 'confirmed', 'pending'].includes(b.status)) { const canCancelPerson = participants.length > 1 && b.status !== 'pending'; %>
+    <details class="bk-manage-admin">
+      <summary class="small">Personen ändern<%= canCancelPerson ? ' oder einzeln stornieren' : '' %></summary>
+      <ul class="bk-manage-persons small">
+        <% participants.forEach((p) => { %>
+        <li><span><%= p.first_name %> <%= p.last_name %></span>
+          <a class="btn ghost sm" href="/admin/bookings/<%= b.id %>/personen/<%= p.id %>">Ändern</a>
+          <% if (canCancelPerson) { %>
+          <form method="post" action="/admin/bookings/<%= b.id %>/personen/<%= p.id %>/cancel" onsubmit="return confirm(<%= JSON.stringify('Nur ' + p.first_name + ' ' + p.last_name + ' stornieren? Der Platz wird frei; eine Rechnung wird storniert und neu ausgestellt, eine Online-Zahlung anteilig erstattet.') %>)">
+            <button class="btn ghost sm danger">Stornieren</button>
+            <% if (isModuleEnabled('messages')) { %><input type="hidden" name="notify_present" value="1"><label class="check small"><input type="checkbox" name="notify" value="1" checked> benachrichtigen</label><% } %>
+          </form>
+          <% } %>
+        </li>
+        <% }) %>
+      </ul>
+      <% if (b.payment_status === 'paid' && b.payment_method !== 'online' && canCancelPerson) { %><p class="small muted">Per Überweisung bezahlt: Die Differenz nach einer Stornierung bitte selbst zurücküberweisen.</p><% } %>
+    </details>
+    <% } %>
     <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b }) %><% }) %>
   </div>
 

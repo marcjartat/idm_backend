@@ -148,7 +148,17 @@ async function createForBooking(bookingId, userId = null) {
   if (!b) throw new HttpError(404, 'Buchung nicht gefunden');
   const problem = await createProblem(b);
   if (problem) throw new ValidationError({ invoice: problem });
-  const items = await bookingRepo.itemsFor(b.id);
+  return withTransaction(async (conn) => {
+    await repo.lockBooking(conn, b.id);
+    if ((await repo.activeForBooking(b.id, conn)).some((i) => i.purpose === 'booking'))
+      throw new ValidationError({ invoice: 'Zu dieser Buchung gibt es schon eine gültige Rechnung.' });
+    return issueForBooking(conn, b, userId);
+  });
+}
+
+/** Rechnung über die (aktuellen) Positionen einer Buchung in der Transaktion ausstellen → Rechnung */
+async function issueForBooking(conn, b, userId) {
+  const items = await bookingRepo.itemsFor(b.id, conn);
   const { seller, layout, dueDays } = await sellerSnapshot();
   // Rechnung in der Sprache der Buchung (Titel der Veranstaltung übersetzt, wo vorhanden)
   const lang = i18n.pick(b.lang);
@@ -157,16 +167,11 @@ async function createForBooking(bookingId, userId = null) {
     const ev = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
     if (ev && ev.title) eventTitle = ev.title;
   }
-  return withTransaction(async (conn) => {
-    await repo.lockBooking(conn, b.id);
-    if ((await repo.activeForBooking(b.id, conn)).some((i) => i.purpose === 'booking'))
-      throw new ValidationError({ invoice: 'Zu dieser Buchung gibt es schon eine gültige Rechnung.' });
-    return issue(conn, {
-      kind: 'invoice', purpose: 'booking', booking_id: b.id, ...recipientOf(b), ...seller, dueDays,
-      service_from: b.first_date, service_to: b.last_date, booking_number: b.number, event_title: eventTitle, currency: b.currency,
-      payment_note: paidNote(b, lang), lang,
-    }, linesFromBooking(items, lang), layout, userId);
-  });
+  return issue(conn, {
+    kind: 'invoice', purpose: 'booking', booking_id: b.id, ...recipientOf(b), ...seller, dueDays,
+    service_from: b.first_date, service_to: b.last_date, booking_number: b.number, event_title: eventTitle, currency: b.currency,
+    payment_note: paidNote(b, lang), lang,
+  }, linesFromBooking(items, lang), layout, userId);
 }
 
 /** Vermerk für eine schon bezahlte Buchung (z. B. online beim Buchen), statt der Bitte um Überweisung */
@@ -238,9 +243,14 @@ async function cancelData(booking) {
 // Rechnungen, die eine Stornierung erzeugt hat; der Auslöser booking.cancelled verschickt sie
 const createdOnCancel = new Map();
 
-/** In der Transaktion der Stornierung: gültige Rechnungen stornieren, Gebühr verrechnen */
-async function onCancel(conn, booking, body, user) {
+/**
+ * In der Transaktion der Stornierung: gültige Rechnungen stornieren, Gebühr verrechnen.
+ * by booker (selbst storniert über den Link): ohne Gebühr, user null
+ */
+async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
   if (!isEnabled()) return;
+  if (by === 'booker') body = {};
+  const userId = user ? user.id : null;
   await repo.lockBooking(conn, booking.id);
   const actives = await repo.activeForBooking(booking.id, conn);
   createdOnCancel.delete(booking.id);
@@ -259,7 +269,7 @@ async function onCancel(conn, booking, body, user) {
     if (problem) throw new ValidationError({ cancel_fee: problem });
   }
   const created = [];
-  for (const inv of actives) created.push(await cancelInConn(conn, inv, user.id));
+  for (const inv of actives) created.push(await cancelInConn(conn, inv, userId));
   if (fee.value) {
     const first = actives[0];
     const { seller, layout, dueDays } = await sellerSnapshot();
@@ -270,11 +280,31 @@ async function onCancel(conn, booking, body, user) {
       payment_note: booking.payment_status === 'paid' ? i18n.t(booking.lang, 'inv.fee_note') : null, lang: i18n.pick(booking.lang),
     }, [{
       id: crypto.randomUUID(), label: i18n.t(booking.lang, 'inv.fee_label', { n: first.booking_number }), quantity: 1, unit_gross_cents: fee.value, gross_cents: fee.value, tax_rate: rate,
-    }], layout, user.id));
+    }], layout, userId));
     // Die Gebühr ist zu zahlen (außer es wurde schon bezahlt; dann ist die Differenz zu erstatten)
-    if (booking.payment_status !== 'paid') await bookingRepo.update(conn, booking.id, { payment_status: 'open' }, user.id);
+    if (booking.payment_status !== 'paid') await bookingRepo.update(conn, booking.id, { payment_status: 'open' }, userId);
   }
   createdOnCancel.set(booking.id, created.map((i) => i.id));
+}
+
+// Rechnungen, die eine Änderung der Summe erzeugt hat; der Auslöser booking.changed verschickt sie
+const createdOnChange = new Map();
+
+/**
+ * In der Transaktion: Person storniert, die Summe ist kleiner. Gültige Rechnung über die Buchung stornieren
+ * und eine neue über die übrigen Positionen ausstellen (nichts mehr zu zahlen: keine neue).
+ */
+async function onReduce(conn, booking, { newTotal, user }) {
+  if (!isEnabled()) return;
+  await repo.lockBooking(conn, booking.id);
+  const actives = (await repo.activeForBooking(booking.id, conn)).filter((i) => i.purpose === 'booking');
+  createdOnChange.delete(booking.id);
+  if (!actives.length) return;
+  const userId = user ? user.id : null;
+  const created = [];
+  for (const inv of actives) created.push(await cancelInConn(conn, inv, userId));
+  if (newTotal > 0) created.push(await issueForBooking(conn, { ...booking, total_cents: newTotal }, userId));
+  createdOnChange.set(booking.id, created.map((i) => i.id));
 }
 
 /* ---------- E-Mail ---------- */
@@ -354,6 +384,13 @@ const handlers = {
   },
   async 'booking.confirmed'({ id, notify, userId }) {
     await autoCreate(id, { notify, userId });
+  },
+  async 'booking.changed'({ id, notify, userId }) {
+    const ids = createdOnChange.get(id);
+    createdOnChange.delete(id);
+    if (!ids || !ids.length || notify === false) return;
+    const all = await repo.forBooking(id);
+    await queueMail(all.filter((i) => ids.includes(i.id)), userId);
   },
   async 'booking.cancelled'({ id, notify, userId }) {
     const ids = createdOnCancel.get(id);
@@ -449,6 +486,6 @@ async function publicData(booking) {
 }
 
 module.exports = {
-  isEnabled, getSettings, settingsToForm, saveSettings, missingSellerData, createForBooking, cancelInvoice, cancelData, onCancel,
+  isEnabled, getSettings, settingsToForm, saveSettings, missingSellerData, createForBooking, cancelInvoice, cancelData, onCancel, onReduce,
   sendInvoice, handlers, pdfFile, getInvoice, readRange, list, exportCsv, adminData, publicData, formatIban, TITLES: pdf.TITLES,
 };

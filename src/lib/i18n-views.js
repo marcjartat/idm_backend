@@ -18,7 +18,7 @@ function viewLocals(lang) {
     formatDateRange: (a, b) => time.formatDateRange(a, b, lang),
     formatSessionTime: (s) => time.formatSessionTime(s, lang),
     formatInZone: (d, tz) => time.formatInZone(d, tz, lang),
-    formatDateTime: (d) => (d ? new Date(d).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' }) : '–'),
+    formatDateTime: (d) => (d ? new Date(d).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone }) : '–'),
     formatMoneyBooking: (cents) => i18n.money(cents, config.currency, lang),
     countryName: (code) => countries.nameOf(code, lang),
     withLang: (url) => withLang(url, lang),

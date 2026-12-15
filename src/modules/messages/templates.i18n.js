@@ -3,6 +3,16 @@
 // Eigene Texte je Sprache speichert die Verwaltung in message_template_translations.
 
 const en = {
+  booking_changed: {
+    subject: 'Change to your booking {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Dear {{vorname}} {{nachname}},</p>
+<p>your booking {{buchungsnummer}} for <b>{{veranstaltung}}</b> on {{termin}} has been changed:</p>
+<p>{{aenderung}}</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>You will find the current booking confirmation attached. Your booking: {{link}}</p>
+<p>Kind regards<br>{{absender}}</p>`,
+  },
   booking_confirmed: {
     subject: 'Your booking {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Dear {{vorname}} {{nachname}},</p>
@@ -100,6 +110,16 @@ const en = {
 };
 
 const it = {
+  booking_changed: {
+    subject: 'Modifica della sua prenotazione {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Gentile {{vorname}} {{nachname}},</p>
+<p>la sua prenotazione {{buchungsnummer}} per <b>{{veranstaltung}}</b> del {{termin}} è stata modificata:</p>
+<p>{{aenderung}}</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>In allegato trova la conferma di prenotazione aggiornata. La sua prenotazione: {{link}}</p>
+<p>Cordiali saluti<br>{{absender}}</p>`,
+  },
   booking_confirmed: {
     subject: 'La tua prenotazione {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Gentile {{vorname}} {{nachname}},</p>
@@ -197,6 +217,16 @@ const it = {
 };
 
 const es = {
+  booking_changed: {
+    subject: 'Cambio en su reserva {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
+<p>su reserva {{buchungsnummer}} para <b>{{veranstaltung}}</b> el {{termin}} ha sido modificada:</p>
+<p>{{aenderung}}</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>Encontrará la confirmación de reserva actualizada en el archivo adjunto. Su reserva: {{link}}</p>
+<p>Un cordial saludo<br>{{absender}}</p>`,
+  },
   booking_confirmed: {
     subject: 'Su reserva {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
