@@ -305,5 +305,14 @@
   "widget.leave_button": "Weiter zur Zahlung",
   "widget.leave_hint": "Die Seite öffnet sich im ganzen Fenster.",
   "widget.leave_text": "Weiter zur Zahlung beim Anbieter.",
-  "widget.leave_title": "Weiter"
+  "widget.leave_title": "Weiter",
+  "bq.heading": "Weitere Angaben",
+  "bq.answers": "Ihre Angaben",
+  "bq.yes": "Ja",
+  "bq.no": "Nein",
+  "bq.err.required": "{label}: Bitte ausfüllen.",
+  "bq.err.check": "{label}: Bitte bestätigen.",
+  "bq.err.number": "{label}: Bitte eine Zahl angeben.",
+  "bq.err.option": "{label}: Bitte einen Wert aus der Liste wählen.",
+  "bq.err.too_long": "{label}: Höchstens {max} Zeichen."
 }

@@ -156,6 +156,7 @@ const PLACEHOLDERS = [
   { key: 'summe', label: 'Gesamtbetrag' },
   { key: 'link', label: 'Link zur Seite der Buchung', block: true },
   { key: 'nachweise', label: 'Fehlende Nachweise mit Frist als Liste', block: true },
+  { key: 'angaben', label: 'Antworten auf die Buchungsfragen als Liste (je Buchung und je Person)', block: true },
   { key: 'nachweis', label: 'Bezeichnung des Nachweises', only: ['proof_rejected'] },
   { key: 'person', label: 'Person, zu der der Nachweis gehört', only: ['proof_rejected'] },
   { key: 'grund', label: 'Begründung der Ablehnung', only: ['proof_rejected'] },

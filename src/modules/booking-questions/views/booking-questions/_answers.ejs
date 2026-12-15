@@ -1,0 +1,14 @@
+<%# Antworten auf die Buchungsfragen (Verwaltung und Seite der Buchenden). ext: { booking: [...], persons: [{ participant, answers }] } %>
+<% const isAdmin = !locals.token; %>
+<h2><%= isAdmin ? 'Angaben zur Buchung' : t('bq.answers') %></h2>
+<% if (ext.booking.length) { %>
+<dl class="meta bq-answers">
+  <% ext.booking.forEach((a) => { %><dt><%= a.label %></dt><dd><%= a.text %></dd><% }) %>
+</dl>
+<% } %>
+<% ext.persons.forEach((g) => { %>
+<p class="small"><b><%= g.participant.first_name %> <%= g.participant.last_name %></b></p>
+<dl class="meta bq-answers">
+  <% g.answers.forEach((a) => { %><dt><%= a.label %></dt><dd><%= a.text %></dd><% }) %>
+</dl>
+<% }) %>

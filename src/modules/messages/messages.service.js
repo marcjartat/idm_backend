@@ -280,6 +280,7 @@ const SAMPLE = {
   ],
   locations: ['Schulungszentrum Wien'],
   proofs: [{ label: 'Kälteschein Kategorie A', participant_id: 'p2', due_date: '2027-03-02', status: 'open' }],
+  answers: '<ul><li>Kundennummer: 12345</li></ul><p><b>Max Beispiel:</b></p><ul><li>Essenswünsche: Vegetarisch</li></ul>',
   url: '(Link zur Buchung)',
 };
 const SAMPLE_EXTRA = {

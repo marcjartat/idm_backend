@@ -305,5 +305,14 @@
   "widget.leave_button": "Vai al pagamento",
   "widget.leave_hint": "La pagina si apre a schermo intero.",
   "widget.leave_text": "Prosegui con il pagamento presso il fornitore.",
-  "widget.leave_title": "Continua"
+  "widget.leave_title": "Continua",
+  "bq.heading": "Ulteriori informazioni",
+  "bq.answers": "I suoi dati",
+  "bq.yes": "Sì",
+  "bq.no": "No",
+  "bq.err.required": "{label}: Compilare il campo.",
+  "bq.err.check": "{label}: Confermare.",
+  "bq.err.number": "{label}: Inserire un numero.",
+  "bq.err.option": "{label}: Scegliere un valore dall'elenco.",
+  "bq.err.too_long": "{label}: Al massimo {max} caratteri."
 }

@@ -1,0 +1,16 @@
+<%# Abschnitt Buchungsfragen im Formular einer Veranstaltung. ext: questions.service eventForm() %>
+<h2>Buchungsfragen</h2>
+<input type="hidden" name="bq_present" value="1">
+<% if (!ext.rows.length) { %>
+<p class="muted small">Noch keine Buchungsfragen angelegt. <a href="/admin/booking-questions/new">Frage anlegen</a></p>
+<% } else { %>
+<div class="bq-rows">
+  <% ext.rows.forEach((r) => { %>
+  <div class="bq-row">
+    <label class="check"><input type="checkbox" name="bq_<%= r.id %>" value="1"<%= r.on ? ' checked' : '' %>> <b><%= r.label %></b> <span class="small muted">(<%= r.type %>, <%= r.scope %>)</span></label>
+    <label class="check small bq-req"><input type="checkbox" name="bq_<%= r.id %>_req" value="1"<%= r.required ? ' checked' : '' %>> Pflicht</label>
+  </div>
+  <% }) %>
+</div>
+<p class="muted small">Beim Buchen fragt das Formular die angehakten Fragen ab (je Person bzw. einmal je Buchung). Termine übernehmen die Auswahl. „Pflicht“ gilt nur, wenn die Frage angehakt ist; bei Ja/Nein heißt Pflicht: muss angehakt werden. <a href="/admin/booking-questions">Fragen bearbeiten</a></p>
+<% } %>

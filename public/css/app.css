@@ -319,3 +319,9 @@ textarea.code{width:100%;font:.8rem ui-monospace,SFMono-Regular,Consolas,monospa
 .series-more{margin:1.5rem 0}
 .series-more ul{margin:.4rem 0;padding-left:1.2rem}
 .occ-past summary{cursor:pointer;margin:.8rem 0 .4rem}
+/* Buchungsfragen */
+.bq-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 1rem;padding:.25rem 0;border-bottom:1px solid var(--line)}
+.bq-row .check{margin:0}
+.bq-multi{border:0;padding:0;margin:.2rem 0;min-width:0}
+.bq-multi .check{margin-right:1rem}
+.bq-person{margin-top:.3rem}

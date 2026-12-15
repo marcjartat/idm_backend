@@ -1,0 +1,6 @@
+<%# Buchungsfragen einer teilnehmenden Person. ext: { participant }, i: Index (oder self, __i__), form %>
+<% if (ext.participant.length) { %>
+<div class="bq-person bk-person-main">
+  <% ext.participant.forEach((q) => { %><%- include('_input', { q, name: 'p' + i + '_bq' + q.k, form, error: null }) %><% }) %>
+</div>
+<% } %>

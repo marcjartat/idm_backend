@@ -123,8 +123,8 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
     pricing,
     payment: admin || availability.state === 'waitlist' ? null : paymentChoices(s, pricing),
     holdMinutes: (paymentHook && paymentHook.holdMinutes) || 30,
-    // Nur Anzahl: keine Personen, also auch keine Abfragen je Person
-    sections: quantity ? [] : await extensions.formSections(o),
+    // Nur Anzahl: keine Personen, also keine Abfragen je Person; Fragen je Buchung schon
+    sections: await extensions.formSections(o, { persons: !quantity }),
     countries: countries.options(config.booking.topCountries, lang),
     termsUrl: admin ? null : legal.terms,
     currency: config.currency,
@@ -382,8 +382,8 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
   }
   if (text(body.bk_hp)) throw new ValidationError({ booking: T('booking.err.rejected') }); // Falle für Bots
   const r = readBooking(body, ctx);
-  const ext = await extensions.read(body, { occurrence: ctx.occurrence, participants: r.participants, files, lang: ctx.lang }, ctx.sections);
-  const errors = { ...r.errors, ...ext.errors };
+  const ext = await extensions.read(body, { occurrence: ctx.occurrence, participants: r.participants, files, lang: ctx.lang, admin: !!ctx.admin }, ctx.sections);
+  const errors = extensions.mergeErrors({ ...r.errors }, ext.errors);
   if (Object.keys(errors).length) throw new ValidationError(errors);
 
   const o = ctx.occurrence;

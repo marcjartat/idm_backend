@@ -1,6 +1,6 @@
 # Veranstaltungs-Backend (Prototyp)
 
-Generisches Backend für Veranstaltungen mit Buchung, gedacht als eine Instanz je Kunde. Der Kern enthält **Veranstaltungen** mit Bildern und **Terminen**, **Orte** sowie **Anmeldung und Benutzer** mit Rechten je Bereich. Optionale Module, zur Laufzeit ein- und ausschaltbar: **Kategorien**, **Referent:innen**, **Inhaltsfelder**, **Preise**, **Buchungen und Anfragen**, **Voraussetzungen und Nachweise**, **Nachrichten** (E-Mail, PDF), **Rechnungen** und **Online-Zahlung** mit Stripe, PayPal, Mollie, Unzer und mPAY24, **Texte und Links** sowie **Widgets** für fremde Webseiten.
+Generisches Backend für Veranstaltungen mit Buchung, gedacht als eine Instanz je Kunde. Der Kern enthält **Veranstaltungen** mit Bildern und **Terminen**, **Orte** sowie **Anmeldung und Benutzer** mit Rechten je Bereich. Optionale Module, zur Laufzeit ein- und ausschaltbar: **Kategorien**, **Referent:innen**, **Inhaltsfelder**, **Preise**, **Buchungen und Anfragen**, **Voraussetzungen und Nachweise**, **Buchungsfragen**, **Nachrichten** (E-Mail, PDF), **Rechnungen** und **Online-Zahlung** mit Stripe, PayPal, Mollie, Unzer und mPAY24, **Texte und Links** sowie **Widgets** für fremde Webseiten.
 
 Technik: Node.js (ab 16.15), Express 4, EJS, MySQL 8 oder MariaDB ab 10.11 (alle Migrationen und die wichtigsten Seiten gegen MariaDB 10.11 getestet; in berechneten Spalten keine CHAR-Spalten in Funktionen ohne RTRIM, das lehnt MariaDB ab).
 
@@ -56,6 +56,7 @@ src/
     pricing/     Preisgruppen und Preislisten für Veranstaltungen und Termine (optional)
     bookings/    Buchungsart je Veranstaltung/Termin, Buchungen und Anfragen (optional)
     requirements/ Voraussetzungen je Veranstaltung und Nachweise je teilnehmender Person (optional)
+    booking-questions/ Buchungsfragen: zusätzliche Fragen je Buchung oder je Person, Auswahl je Veranstaltung (optional)
     messages/    E-Mails nach Vorlagen, PDF der Buchung, Versandprotokoll (optional, standardmäßig an)
     invoices/    Rechnungen und Storno-Rechnungen als PDF, Mail, CSV-Export (optional, standardmäßig an)
     payments/    Online-Zahlung beim Buchen, Testzahlung, Erstattung (optional, standardmäßig an)
@@ -183,6 +184,17 @@ Modul `requirements` (optional).
 - **An der Veranstaltung** ausgewählt, je mit Zeitpunkt *beim Buchen verpflichtend* oder *nachreichen bis n Tage vor Beginn*; Termine übernehmen sie. Dazu „Weitere Hinweise“ als freier Text. Das frühere Inhaltsfeld „Voraussetzungen“ wurde dabei übernommen und deaktiviert (Migration 023; die alten Werte bleiben im Feld erhalten).
 - **Beim Buchen** je teilnehmender Person abgefragt. Nachweise haben den Status offen, eingereicht, geprüft oder abgelehnt (mit Begründung, die die Person sieht). Nachreichen über den Link der Buchung; Prüfen in der Buchung oder gesammelt unter *Nachweise* (`/admin/requirements/proofs`, nach Frist sortiert).
 - **Dateien** sind privat (`files.is_private`): nicht über `/files/:id`, nur über die Verwaltung bzw. den Link der Buchung.
+
+## Buchungsfragen
+
+Modul `booking-questions` (optional, standardmäßig an, braucht *Buchungen*), Menü *Buchung und Abrechnung › Buchungsfragen*. Zusätzliche Angaben beim Buchen, z. B. eine Kundennummer oder Essenswünsche, ohne Code je Kunde.
+
+- **Katalog** für die ganze Instanz (`booking_questions`, Migration 044): Frage, Hinweis, Schlüssel (in der API), Art (kurzer/langer Text, Zahl, Ja/Nein, Auswahl, Mehrfachauswahl mit Werten `schlüssel | Text`), gefragt *je Person* oder *einmal je Buchung*, Reihenfolge, aktiv. Frage, Hinweis und Werte sind übersetzbar. Löschen nur ohne Verwendung, sonst deaktivieren.
+- **Je Veranstaltung** (Abschnitt *Buchungsfragen* im Formular, `event_booking_questions`): welche Fragen gestellt werden und ob Pflicht. Termine erben das; beim Kopieren einer Veranstaltung wird die Auswahl mitkopiert. Bei Buchung nach Anzahl (ohne Namen) entfallen Fragen je Person. Buchungen durch die Verwaltung prüfen keine Pflicht.
+- **Antworten** (`booking_answers`) speichern Frage, Art und Text der Antwort zum Zeitpunkt der Buchung; spätere Änderungen am Katalog verändern sie nicht. Ein nicht angehaktes Ja/Nein wird als *Nein* gespeichert.
+- **Anzeige:** Buchung in der Verwaltung, Seite der Buchung für die buchende Person, Mail-Platzhalter `{{angaben}}` (Liste je Buchung und je Person).
+- **API:** `…/bookings/options` → `fields: { booking: [...], participant: [...] }` mit `{ key, label, help, type, required, options: [{ key, label }] | null }` (`null` = keine Fragen bzw. Modul aus). Senden: `fields: { schlüssel: wert }` für die Buchung, `booker.fields` und `participants[].fields` je Person; Werte: Text, Zahl, `true`/`false`, Schlüssel bzw. Liste von Schlüsseln. Fehler: `errors["fields.<schlüssel>"]`, je Person `errors.pself` bzw. `errors.p<i>`. `GET /api/bookings/:token` → `fields: { booking: [{ key, label, type, value, text }], participants: [{ participant_id, answers }] }`.
+- Bewusst nicht enthalten: Preise auf Antworten, Fragen abhängig von anderen Antworten.
 
 ## Nachrichten (E-Mails und PDF)
 

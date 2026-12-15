@@ -1,0 +1,57 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !item; %>
+<p class="crumb"><a href="/admin/booking-questions">‹ Alle Buchungsfragen</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neue Buchungsfrage' : item.label %></h1>
+  <% if (!isNew && !item.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/booking-questions' : '/admin/booking-questions/' + item.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'label', label: 'Frage', value: f.label, error: errors.label, required: true, wide: true, placeholder: 'z. B. Essenswünsche' }) %>
+      <%- include('partials/field', { name: 'scope', label: 'Gefragt', type: 'select', value: f.scope, error: errors.scope, required: true,
+           options: Object.entries(scopes).map(([value, label]) => ({ value, label })), hint: 'Je Person: bei jeder teilnehmenden Person. Einmal je Buchung: z. B. Kundennummer.' }) %>
+      <%- include('partials/field', { name: 'field_type', label: 'Art der Antwort', type: 'select', value: f.field_type, error: errors.field_type, required: true,
+           options: Object.entries(types).map(([value, label]) => ({ value, label })) }) %>
+      <%- include('partials/field', { name: 'options', label: 'Werte (nur bei Auswahl)', type: 'textarea', rows: 5, value: f.options, error: errors.options, wide: true,
+           hint: 'Ein Wert je Zeile. Optional mit Schlüssel davor: „vegetarisch | Vegetarisch“. Ohne Schlüssel wird er aus dem Text gebildet. Den Schlüssel bekommen Frontends; später nicht mehr ändern.' }) %>
+      <%- include('partials/field', { name: 'help', label: 'Hinweis unter der Frage', value: f.help, error: errors.help, wide: true }) %>
+      <%- include('partials/field', { name: 'question_key', label: 'Schlüssel', value: f.question_key, error: errors.question_key,
+           hint: isNew ? 'Leer lassen: wird aus der Frage gebildet. In der API: fields.<schlüssel>.' : 'In der API: fields.<schlüssel>. Ändern nur in Absprache mit dem Frontend.' }) %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst, so auch im Formular.' }) %>
+    </div>
+    <% const others = i18nOthers(); if (others.length) { %>
+    <input type="hidden" name="tr_present" value="1">
+    <h3 class="tr-head">Übersetzungen</h3>
+    <p class="muted small">Leere Felder: Es erscheint der deutsche Text. Werte: je Zeile „schlüssel | Übersetzung“.</p>
+    <% others.forEach((l) => { const v = trForm[l] || {}; %>
+    <div class="grid tr-lang">
+      <%- include('partials/field', { name: `tr_${l}_label`, label: `Frage (${langLabel(l)})`, value: v.label, error: errors[`tr_${l}_label`], placeholder: f.label || '' }) %>
+      <%- include('partials/field', { name: `tr_${l}_help`, label: `Hinweis (${langLabel(l)})`, value: v.help, error: errors[`tr_${l}_help`], placeholder: f.help || '' }) %>
+      <% if (withOptions.includes(f.field_type)) { %>
+      <%- include('partials/field', { name: `tr_${l}_options`, label: `Werte (${langLabel(l)})`, type: 'textarea', rows: 4, value: v.options, error: errors[`tr_${l}_options`], wide: true }) %>
+      <% } %>
+    </div>
+    <% }) %>
+    <% } %>
+    <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: wird bei den ausgewählten Veranstaltungen gefragt</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Verwendung</h2>
+    <p class="small"><%= usage.events %> Veranstaltung(en), <%= usage.answers %> Antwort(en)</p>
+    <% if (!usage.events && !usage.answers) { %>
+    <form method="post" action="/admin/booking-questions/<%= item.id %>/delete" onsubmit="return confirm('Diese Frage löschen?')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } else { %><p class="small muted">Löschen geht nur ohne Verwendung. Deaktivieren nimmt die Frage aus allen Formularen; gespeicherte Antworten bleiben.</p><% } %>
+    <p class="small muted">Gespeicherte Antworten behalten Frage und Wortlaut vom Zeitpunkt der Buchung.</p>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(item.created_at) %></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(item.updated_at) %></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

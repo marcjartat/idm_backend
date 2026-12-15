@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Buchungsfragen</h1>
+  <a class="btn" href="/admin/booking-questions/new">+ Neue Frage</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Zusätzliche Fragen beim Buchen, z. B. eine Kundennummer je Buchung oder Essenswünsche je Person. Welche Fragen eine Veranstaltung stellt und ob sie Pflicht sind, legen Sie in der Veranstaltung fest (Abschnitt „Buchungsfragen“). Für eigene Frontends: <code>fields</code> in <code>…/bookings/options</code>.</p>
+<% if (!rows.length) { %>
+<p class="panel muted">Noch keine Fragen.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Frage</th><th>Art</th><th>Gefragt</th><th>Schlüssel</th><th>Verwendet</th></tr></thead>
+  <tbody>
+  <% rows.forEach((q) => { %>
+  <tr<%= q.is_active ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/booking-questions/<%= q.id %>"><b><%= q.label %></b></a><%- include('partials/langchips', { langs: q.langs }) %><% if (!q.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %>
+      <% if (q.options.length) { %><div class="small muted"><%= q.options.map((o) => o.label).join(', ') %></div><% } %></td>
+    <td class="small"><%= types[q.field_type] %></td>
+    <td class="small"><%= scopes[q.scope] %></td>
+    <td class="small"><code><%= q.question_key %></code></td>
+    <td class="small"><%= q.usage.events %> Veranstaltung(en), <%= q.usage.answers %> Antwort(en)</td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

@@ -305,5 +305,14 @@
   "widget.leave_button": "Continue to payment",
   "widget.leave_hint": "The page opens in the full window.",
   "widget.leave_text": "Continue to payment with the provider.",
-  "widget.leave_title": "Continue"
+  "widget.leave_title": "Continue",
+  "bq.heading": "Further details",
+  "bq.answers": "Your details",
+  "bq.yes": "Yes",
+  "bq.no": "No",
+  "bq.err.required": "{label}: Please fill in.",
+  "bq.err.check": "{label}: Please confirm.",
+  "bq.err.number": "{label}: Please enter a number.",
+  "bq.err.option": "{label}: Please choose a value from the list.",
+  "bq.err.too_long": "{label}: At most {max} characters."
 }

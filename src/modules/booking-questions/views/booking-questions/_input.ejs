@@ -1,0 +1,42 @@
+<%# Eine Buchungsfrage im Formular. q: Frage (mit translations), name: Feldname, form: Eingaben, error: Meldung oder null %>
+<%
+  const tq = (q.translations && q.translations[lang]) || {};
+  let trOpts = {};
+  try { trOpts = tq.options ? (typeof tq.options === 'string' ? JSON.parse(tq.options) : tq.options) : {}; } catch (e) { trOpts = {}; }
+  const label = tq.label || q.label;
+  const help = tq.help || q.help;
+  const raw = form ? form[name] : null;
+  const vals = Array.isArray(raw) ? raw.map(String) : raw == null || raw === '' ? [] : [String(raw)];
+  const v = vals.length ? vals[vals.length - 1] : '';
+  const star = q.required ? ' *' : '';
+%>
+<% if (q.type === 'boolean') { %>
+<div class="field bq-field<%= locals.error ? ' err' : '' %>">
+  <label class="check"><input type="checkbox" name="<%= name %>" value="1"<%= v === '1' ? ' checked' : '' %>> <%= label %><%= star %></label>
+  <% if (help) { %><small class="hint"><%= help %></small><% } %>
+  <% if (locals.error) { %><small class="errmsg"><%= error %></small><% } %>
+</div>
+<% } else if (q.type === 'multiselect') { %>
+<fieldset class="field bq-field bq-multi<%= locals.error ? ' err' : '' %>">
+  <legend class="lbl"><%= label %><%= star %></legend>
+  <% q.options.forEach((o) => { %><label class="check small"><input type="checkbox" name="<%= name %>" value="<%= o.key %>"<%= vals.includes(o.key) ? ' checked' : '' %>> <%= trOpts[o.key] || o.label %></label><% }) %>
+  <% if (help) { %><small class="hint"><%= help %></small><% } %>
+  <% if (locals.error) { %><small class="errmsg"><%= error %></small><% } %>
+</fieldset>
+<% } else { %>
+<label class="field bq-field<%= locals.error ? ' err' : '' %><%= q.type === 'textarea' ? ' wide' : '' %>">
+  <span class="lbl"><%= label %><%= star %></span>
+  <% if (q.type === 'select') { %>
+  <select name="<%= name %>">
+    <option value=""><%= t('form.please_choose') %></option>
+    <% q.options.forEach((o) => { %><option value="<%= o.key %>"<%= v === o.key ? ' selected' : '' %>><%= trOpts[o.key] || o.label %></option><% }) %>
+  </select>
+  <% } else if (q.type === 'textarea') { %>
+  <textarea name="<%= name %>" rows="3"><%= v %></textarea>
+  <% } else { %>
+  <input name="<%= name %>" value="<%= v %>"<%= q.type === 'number' ? ' inputmode="decimal"' : '' %> autocomplete="off">
+  <% } %>
+  <% if (help) { %><small class="hint"><%= help %></small><% } %>
+  <% if (locals.error) { %><small class="errmsg"><%= error %></small><% } %>
+</label>
+<% } %>

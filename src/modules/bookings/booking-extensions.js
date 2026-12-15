@@ -2,10 +2,12 @@
 // dass das Buchungsmodul sie kennt. Eine Erweiterung ist ein Objekt mit beliebigen dieser Teile:
 //   name                       eindeutiger Name
 //   isEnabled()                → false blendet die Erweiterung aus
-//   formData(occurrence)       → Daten für das öffentliche Buchungsformular oder null (nichts abzufragen)
-//   participantView            EJS-Partial je teilnehmender Person: { ext, i, errors }
+//   formData(occurrence, { persons }) → Daten für das Buchungsformular oder null (nichts abzufragen);
+//                              persons false: nur Anzahl, keine Personen (dann zählt nur bookingView)
+//   participantView            EJS-Partial je teilnehmender Person: { ext, i, form, errors }
+//   bookingView                EJS-Partial einmal je Buchung (unter den Angaben der buchenden Person): { ext, form, errors }
 //                              Felder heißen p<i>_<name>; Dateien ebenso (Formular ist multipart)
-//   read(body, ctx)            → { values, errors }  ctx: { occurrence, data, participants, files }
+//   read(body, ctx)            → { values, errors }  ctx: { occurrence, data, participants, files, lang, admin }
 //                              participants: [{ index, first_name, last_name }]; Fehler unter p<i> oder eigenem Schlüssel
 //   save(conn, booking, participantIds, values)  in der Transaktion der Buchung; participantIds in Reihenfolge
 //   adminData(booking, participants) → Daten für adminView (Detailseite in der Verwaltung)
@@ -30,15 +32,25 @@ function extend(ext) {
   list.push(ext);
 }
 
-/** [{ name, view, data }] für das Buchungsformular (nur Erweiterungen mit Daten) */
-async function formSections(occurrence) {
+/**
+ * [{ name, view, bookingView, data }] für das Buchungsformular (nur Erweiterungen mit Daten).
+ * view: Teil je Person (null ohne Personen), bookingView: Teil je Buchung oder null
+ */
+async function formSections(occurrence, { persons = true } = {}) {
   const out = [];
   for (const ext of active()) {
-    if (!ext.formData || !ext.participantView) continue;
-    const data = await ext.formData(occurrence);
-    if (data) out.push({ name: ext.name, view: ext.participantView, data });
+    if (!ext.formData || !(ext.participantView || ext.bookingView)) continue;
+    if (!persons && !ext.bookingView) continue;
+    const data = await ext.formData(occurrence, { persons });
+    if (data) out.push({ name: ext.name, view: persons ? ext.participantView || null : null, bookingView: ext.bookingView || null, data });
   }
   return out;
+}
+
+/** Fehler zusammenführen; mehrere Meldungen zum selben Schlüssel (z. B. p0) hintereinander */
+function mergeErrors(target, more) {
+  for (const [k, v] of Object.entries(more || {})) target[k] = target[k] ? `${target[k]} ${v}` : v;
+  return target;
 }
 
 async function read(body, ctx, sections) {
@@ -50,7 +62,7 @@ async function read(body, ctx, sections) {
     if (!s) continue;
     const r = await ext.read(body, { ...ctx, data: s.data });
     values[ext.name] = r.values;
-    Object.assign(errors, r.errors);
+    mergeErrors(errors, r.errors);
   }
   return { values, errors };
 }
@@ -124,4 +136,4 @@ async function apiData(booking, participants, lang) {
   return out;
 }
 
-module.exports = { extend, formSections, read, save, adminSections, publicSections, cancelSections, onCancel, apiOptions, fromJson, apiData };
+module.exports = { extend, formSections, mergeErrors, read, save, adminSections, publicSections, cancelSections, onCancel, apiOptions, fromJson, apiData };

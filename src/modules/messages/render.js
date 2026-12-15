@@ -48,7 +48,10 @@ async function bookingData(bookingId, lang = null) {
   // Anrede der buchenden Person in der Sprache der Mail
   let salutation = null;
   if (b.salutation && modules.isEnabled('salutations')) salutation = (await require('../salutations/salutations.service').byKey(lang)).get(b.salutation) || null;
-  return { ...d, sessions, locations, proofs, salutation, url: bookingService.pageUrl(b.access_token), lang };
+  // Antworten auf die Buchungsfragen in der Sprache der Mail
+  const answers = modules.isEnabled('booking-questions')
+    ? await require('../booking-questions/questions.service').mailHtml(b.id, d.participants, lang, escapeHtml) : '';
+  return { ...d, sessions, locations, proofs, salutation, answers, url: bookingService.pageUrl(b.access_token), lang };
 }
 
 const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };
@@ -101,6 +104,7 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
       nachweise: openProofs.length
         ? `<ul>${openProofs.map((p) => `<li>${escapeHtml(p.label)} – ${escapeHtml(participantName(p.participant_id))}${p.due_date ? ', ' + escapeHtml(T('msg.until', { date: time.formatDate(p.due_date, { lang }) })) : ''}${p.status === 'rejected' ? ' (' + escapeHtml(T('requirements.proof_status.rejected')) + ')' : ''}</li>`).join('')}</ul>`
         : '',
+      angaben: data.answers || '',
       ...Object.fromEntries(EXTRA_HTML.map((k) => [k, (extra.html && extra.html[k]) || ''])),
     },
   };

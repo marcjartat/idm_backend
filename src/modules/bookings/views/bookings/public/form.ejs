@@ -43,6 +43,7 @@
       <%- include('partials/field', { name: 'phone', label: t('field.phone'), value: f.phone, error: errors.phone }) %>
       <%- include('partials/field', { name: 'company', label: t('field.company'), value: f.company, error: errors.company, wide: true, required: ctx.required.company }) %>
     </div>
+    <% ctx.sections.filter((s) => s.bookingView).forEach((s) => { %><%- include(s.bookingView, { ext: s.data, form: f, errors }) %><% }) %>
     <% if (hasPrices) { %>
     <h3><%= t('form.billing_address') %></h3>
     <div class="grid">
@@ -87,7 +88,7 @@
           </select>
           <% if (errors.self_price) { %><small class="errmsg"><%= errors.self_price %></small><% } %></label>
         <% } %>
-        <% ctx.sections.forEach((s) => { %><%- include(s.view, { ext: s.data, i: 'self', form: f, errors }) %><% }) %>
+        <% ctx.sections.filter((s) => s.view).forEach((s) => { %><%- include(s.view, { ext: s.data, i: 'self', form: f, errors }) %><% }) %>
         <% if (errors.pself) { %><small class="errmsg"><%= errors.pself %></small><% } %>
       </div>
     </div>

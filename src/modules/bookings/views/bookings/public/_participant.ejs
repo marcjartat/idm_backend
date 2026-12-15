@@ -20,6 +20,6 @@
     <% } %>
   </div>
   <button type="button" class="btn ghost sm danger bk-remove" data-bk-remove title="<%= t('form.remove_person') %>" aria-label="<%= t('form.remove_person') %>">✕</button>
-  <% ctx.sections.forEach((s) => { %><%- include(s.view, { ext: s.data, i, form, errors }) %><% }) %>
+  <% ctx.sections.filter((s) => s.view).forEach((s) => { %><%- include(s.view, { ext: s.data, i, form, errors }) %><% }) %>
   <% if (err) { %><small class="errmsg"><%= err %></small><% } %>
 </div>

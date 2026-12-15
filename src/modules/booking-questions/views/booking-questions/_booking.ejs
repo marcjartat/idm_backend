@@ -1,0 +1,7 @@
+<%# Buchungsfragen je Buchung im Buchungsformular. ext: { booking, participant }, form, errors %>
+<% if (ext.booking.length) { %>
+<h3><%= t('bq.heading') %></h3>
+<div class="grid bq-fields">
+  <% ext.booking.forEach((q) => { %><%- include('_input', { q, name: 'bq_' + q.k, form, error: errors['fields.' + q.key] || null }) %><% }) %>
+</div>
+<% } %>
