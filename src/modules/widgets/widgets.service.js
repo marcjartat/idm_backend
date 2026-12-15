@@ -4,13 +4,6 @@ const config = require('../../config');
 const color = require('../../lib/color');
 const { ValidationError, HttpError } = require('../../lib/errors');
 const { text } = require('../../lib/input');
-const i18n = require('../../lib/i18n');
-const { richText } = require('../../lib/richtext');
-
-// Einleitung der Liste: Deutsch in widget_settings (Zeile 1), andere Sprachen in widget_settings_translations
-const introTr = require('../../lib/translations').create({
-  table: 'widget_settings_translations', idColumn: 'settings_id', fields: { list_intro: { richtext: true } },
-});
 
 /* ---------- Erscheinungsbilder ---------- */
 
@@ -174,34 +167,6 @@ async function saveOrigins(raw, user) {
   await loadCache();
 }
 
-/* ---------- Einleitung der Liste ---------- */
-
-/** Gespeicherte Einleitung: { de: HTML|null, tr: { [lang]: { list_intro } } } */
-async function introStored() {
-  const [[r]] = await db.query('SELECT list_intro FROM widget_settings WHERE id = 1');
-  return { de: (r && r.list_intro) || null, tr: await introTr.of(1) };
-}
-
-/** Einleitung in einer Sprache (sonst Deutsch); null, wenn keine gepflegt ist */
-async function listIntro(lang = i18n.MAIN) {
-  const [[r]] = await db.query('SELECT list_intro FROM widget_settings WHERE id = 1');
-  const de = (r && r.list_intro) || null;
-  const t = (await introTr.forLang([1], i18n.pick(lang)))[1];
-  return (t && t.list_intro) || de;
-}
-
-/** Formular der Verwaltung → speichern (leer = keine Einleitung) */
-async function saveIntro(body, user) {
-  const de = richText(body.list_intro || '') || null;
-  const errors = {};
-  if (de && Buffer.byteLength(de) > 65535) errors.list_intro = 'Der Text ist zu lang.';
-  const t = introTr.read(body);
-  Object.assign(errors, t.errors);
-  if (Object.keys(errors).length) throw new ValidationError(errors);
-  await db.query('UPDATE widget_settings SET list_intro = ?, updated_by_user_id = ? WHERE id = 1', [de, user.id]);
-  await introTr.save(db, 1, t.values, user.id);
-}
-
 /* ---------- Einbau ---------- */
 
 const ownOrigin = () => new URL(config.publicUrl).origin;
@@ -283,5 +248,4 @@ module.exports = {
   DEFAULTS, FONTS, SIZES, RADII, DENSITY, SCHEMES, LISTS, KEY_RE, SCOPES,
   normalize, css, classes, loadCache, listThemes, themeByKey, themeById, allowedOrigins,
   createTheme, updateTheme, removeTheme, saveOrigins, ownOrigin, hostScript,
-  introTr, introStored, listIntro, saveIntro,
 };

@@ -4,6 +4,7 @@
 <p class="crumb"><a href="<%= withLang('/veranstaltungen/' + ev.slug) %>">‹ <%= ev.title %></a></p>
 <article class="public booking-form">
   <h1><%= t('erq.title') %>: <%= ev.title %></h1>
+  <% if (ctx.intro) { %><div class="prose form-intro"><%- ctx.intro %></div><% } %>
   <p class="notice ok"><%= t('erq.note') %></p>
   <% if (Object.keys(errors).length) { %><p class="notice bad"><%= t('form.check_errors') %><% ['booking', 'terms', 'privacy'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
 

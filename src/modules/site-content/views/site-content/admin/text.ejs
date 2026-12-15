@@ -1,0 +1,54 @@
+<%- include('partials/head', { editor: format !== 'plain' }) %>
+<% const f = form || {}; const isNew = !item; const system = item && item.is_system; const fieldType = format === 'plain' ? 'textarea' : 'richtext'; %>
+<p class="crumb"><a href="/admin/site-content">‹ Texte und Links</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neuer Text' : item.label %></h1>
+  <% if (system) { %><span class="pill">vorgegeben</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/site-content/texts' : '/admin/site-content/texts/' + item.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'label', label: 'Bezeichnung', value: f.label, error: errors.label, required: true, hint: 'Nur in der Verwaltung.' }) %>
+      <% if (system) { %>
+      <div class="field"><span class="lbl">Schlüssel</span><code><%= item.text_key %></code><small class="hint">Vom Backend vorgegeben. In der API: texts.<%= item.text_key %></small></div>
+      <% } else { %>
+      <%- include('partials/field', { name: 'text_key', label: 'Schlüssel', value: f.text_key, error: errors.text_key,
+           hint: 'In der API: texts.<schlüssel>. Leer lassen: wird aus der Bezeichnung gebildet. Ändern nur in Absprache mit dem Frontend.' }) %>
+      <%- include('partials/field', { name: 'text_format', label: 'Format', type: 'select', value: f.text_format || 'html', options: Object.entries(formats).map(([value, label]) => ({ value, label })),
+           hint: 'Formatiert = HTML (Absätze, Fett, Links). Reiner Text z. B. für Beschriftungen. Nach dem Umstellen erst speichern, dann weiter bearbeiten.' }) %>
+      <% } %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Nur für die Liste hier.' }) %>
+      <% if (system) { %>
+      <% if (item.note) { %><div class="field wide"><span class="lbl">Hinweis</span><span class="small"><%= item.note %></span></div><% } %>
+      <% } else { %>
+      <%- include('partials/field', { name: 'note', label: 'Hinweis für die Redaktion', value: f.note, error: errors.note, wide: true, hint: 'Wo der Text erscheint, welche Platzhalter er kennt.' }) %>
+      <% } %>
+    </div>
+    <% if (errors.body) { %><p class="notice bad"><%= errors.body %></p><% } %>
+    <%- include('partials/langtabs', { status: trStatus, start: true }) %>
+    <%- include('partials/field', { name: 'body', label: 'Text', type: fieldType, rows: 6, value: f.body, error: errors.body, wide: true, hint: 'Leer = der Text wird als null ausgegeben (erscheint nicht).' }) %>
+    <% i18nOthers().forEach((l) => { const v = trForm[l] || {}; %>
+    <%- include('partials/langtabs', { panel: l }) %>
+    <p class="muted small">Übersetzung: <%= langLabel(l) %>. Leer: Es erscheint der deutsche Text.</p>
+    <%- include('partials/field', { name: `tr_${l}_body`, label: `Text (${langLabel(l)})`, type: fieldType, rows: 6, value: v.body, error: errors[`tr_${l}_body`], wide: true }) %>
+    <% }) %>
+    <%- include('partials/langtabs', { end: true }) %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Platzhalter</h2>
+    <p class="small">Platzhalter in geschweiften Klammern, z. B. <code>{deadline}</code>, setzt die Seite ein, die den Text zeigt. Hat ein Platzhalter keinen Wert, entfällt der ganze Absatz (bei reinem Text: die Zeile).</p>
+    <% if (!system) { %>
+    <form method="post" action="/admin/site-content/texts/<%= item.id %>/delete" onsubmit="return confirm('Diesen Text löschen? Frontends, die den Schlüssel verwenden, zeigen ihn dann nicht mehr.')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(item.created_at) %></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(item.updated_at) %></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

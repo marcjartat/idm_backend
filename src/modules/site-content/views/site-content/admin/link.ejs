@@ -1,0 +1,37 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !item; const system = item && item.is_system; %>
+<p class="crumb"><a href="/admin/site-content">‹ Texte und Links</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neuer Link' : item.label %></h1>
+  <% if (system) { %><span class="pill">vorgegeben</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/site-content/links' : '/admin/site-content/links/' + item.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'label', label: 'Bezeichnung', value: f.label, error: errors.label, required: true }) %>
+      <%- include('partials/field', { name: 'url', label: 'Adresse', value: f.url, error: errors.url, placeholder: 'https://…', hint: 'Leer = der Link wird nicht ausgegeben.' }) %>
+      <% if (system) { %>
+      <div class="field"><span class="lbl">Schlüssel</span><code><%= item.link_key %></code><small class="hint">Vom Backend vorgegeben.<%= ['privacy', 'terms'].includes(item.link_key) ? ' Mit Adresse muss man beim Buchen zustimmen.' : '' %></small></div>
+      <% } else { %>
+      <%- include('partials/field', { name: 'link_key', label: 'Schlüssel', value: f.link_key, error: errors.link_key, hint: 'In der API: links[].key. Leer lassen: wird aus der Bezeichnung gebildet.' }) %>
+      <% } %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', type: 'number', value: f.sort_order, error: errors.sort_order, hint: isNew ? 'Leer = ans Ende.' : 'Kleinere Zahlen zuerst, so auch in der API.' }) %>
+    </div>
+    <%- include('partials/trfields', { fields: trFields, tr: trForm, de: f, errors }) %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <% if (!system) { %>
+    <form method="post" action="/admin/site-content/links/<%= item.id %>/delete" onsubmit="return confirm('Diesen Link löschen?')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } else { %><p class="small muted">Vorgegebene Links lassen sich nicht löschen; ohne Adresse erscheinen sie nicht.</p><% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(item.created_at) %></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(item.updated_at) %></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

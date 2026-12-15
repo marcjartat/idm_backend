@@ -18,6 +18,7 @@ const modules = [
   require('./modules/pricing'), // optional, ebenso
   require('./modules/bookings'), // optional, erweitert Veranstaltungen und Termine, nutzt pricing
   require('./modules/salutations'), // optional, Anreden beim Buchen (braucht bookings)
+  require('./modules/site-content'), // optional, Texte und Links (Einleitungen, Impressum, Datenschutz …)
   require('./modules/requirements'), // optional, erweitert Veranstaltungen und Buchungen
   require('./modules/messages'), // optional, Nachrichten und PDF zu Buchungen
   require('./modules/invoices'), // optional, Rechnungen zu Buchungen (braucht messages)

@@ -113,10 +113,12 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
     : isRequest ? !['cancelled', 'past', 'unpublished', 'closed', 'not_yet_open'].includes(availability.state) : availability.can_book;
   const pricing = await pricingFor(o.id, { publicOnly: !admin, lang });
   const salutations = await salutationOptions(lang);
+  const legal = await legalUrls(lang);
   return {
     occurrence: o, setting: s, lang, isRequest, quantity, availability, open, admin,
     salutations, required: requiredFor(s, salutations, admin), maxPerBooking: settings.maxPerBooking(s),
-    privacyUrl: admin ? null : config.booking.privacyUrl,
+    privacyUrl: admin ? null : legal.privacy,
+    intro: admin ? null : await introText('booking_intro', lang, { deadline: availability.closes_at ? require('../../lib/time').formatInZone(availability.closes_at, o.timezone, lang) : null }),
     counts,
     pricing,
     payment: admin || availability.state === 'waitlist' ? null : paymentChoices(s, pricing),
@@ -124,10 +126,26 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
     // Nur Anzahl: keine Personen, also auch keine Abfragen je Person
     sections: quantity ? [] : await extensions.formSections(o),
     countries: countries.options(config.booking.topCountries, lang),
-    termsUrl: admin ? null : config.booking.termsUrl,
+    termsUrl: admin ? null : legal.terms,
     currency: config.currency,
     defaultCountry: config.booking.defaultCountry,
   };
+}
+
+/** Adressen von Teilnahmebedingungen und Datenschutzerklärung: Links terms/privacy (Modul site-content), sonst .env */
+async function legalUrls(lang) {
+  const site = require('../site-content/site-content.service');
+  return {
+    terms: (await site.linkUrl('terms', lang)) || config.booking.termsUrl,
+    privacy: (await site.linkUrl('privacy', lang)) || config.booking.privacyUrl,
+  };
+}
+
+/** Einleitungstext (Modul site-content) mit Platzhaltern, für die eigenen Formulare; null ohne Text */
+async function introText(key, lang, values = {}) {
+  const site = require('../site-content/site-content.service');
+  if (!site.isEnabled()) return null;
+  return site.fill((await site.texts(lang))[key], values);
 }
 
 /* ---------- Eingaben ---------- */
@@ -439,12 +457,14 @@ async function eventRequestContext(slugOrId, { lang = null } = {}) {
     if (t && t.title) event.title = t.title;
   }
   const salutations = await salutationOptions(lang);
+  const legal = await legalUrls(lang);
   return {
+    intro: await introText('request_intro', lang),
     event, lang, setting: s, eventRequest: true, isRequest: true, quantity: true, open: true, minQuantity: s.event_request_min || 1,
-    salutations, required: requiredFor(s, salutations), maxPerBooking: settings.maxPerBooking(s), privacyUrl: config.booking.privacyUrl,
+    salutations, required: requiredFor(s, salutations), maxPerBooking: settings.maxPerBooking(s), privacyUrl: legal.privacy,
     pricing: { mode: null, options: [] }, payment: null, sections: [],
     countries: countries.options(config.booking.topCountries, lang),
-    termsUrl: config.booking.termsUrl, currency: config.currency, defaultCountry: config.booking.defaultCountry,
+    termsUrl: legal.terms, currency: config.currency, defaultCountry: config.booking.defaultCountry,
   };
 }
 

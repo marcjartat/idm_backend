@@ -9,6 +9,7 @@
   <ul class="plain small">
     <% o.sessions.forEach((s) => { %><li><%= formatDate(s.session_date, { weekday: true }) %>, <%= formatSessionTime(s) %></li><% }) %>
   </ul>
+  <% if (ctx.intro) { %><div class="prose form-intro"><%- ctx.intro %></div><% } %>
 
   <% if (!ctx.open) { %>
   <p class="notice warn"><% if (a.state === 'full') { %><%= t('form.closed.full') %><% } else if (a.state === 'not_yet_open') { %><%= t('form.closed.not_yet_open') %><% } else if (a.state === 'cancelled') { %><%= t('form.closed.cancelled') %><% } else { %><%= t(ctx.isRequest ? 'form.closed.request' : 'form.closed.booking') %><% } %></p>

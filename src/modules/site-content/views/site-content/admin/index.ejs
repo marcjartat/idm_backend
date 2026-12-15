@@ -1,0 +1,58 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Texte und Links</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<p class="muted small">Inhalte für die öffentlichen Seiten und für eigene Frontends (<code>GET /api/config</code>: <code>site_name</code>, <code>contact</code>, <code>links</code>, <code>texts</code>). Das Backend gibt nur die Inhalte unter ihren Schlüsseln aus; wo sie erscheinen, entscheidet das Frontend.</p>
+
+<section class="panel">
+  <div class="pagehead"><h2>Textbausteine</h2><a class="btn sm" href="/admin/site-content/texts/new">+ Neuer Text</a></div>
+  <div class="scroll">
+  <table class="table">
+    <thead><tr><th>Bezeichnung</th><th>Schlüssel</th><th>Inhalt</th></tr></thead>
+    <tbody>
+    <% texts.forEach((t) => { %>
+    <tr>
+      <td><a href="/admin/site-content/texts/<%= t.id %>"><b><%= t.label %></b></a><%- include('partials/langchips', { langs: t.langs }) %>
+        <% if (t.is_system) { %> <span class="pill">vorgegeben</span><% } %>
+        <% if (t.note) { %><div class="small muted"><%= t.note %></div><% } %></td>
+      <td class="small"><code><%= t.text_key %></code></td>
+      <td class="small"><%= t.body ? (t.text_format === 'plain' ? 'reiner Text' : 'formatiert') : '' %><%= t.body ? '' : '– leer –' %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="pagehead"><h2>Links</h2><a class="btn sm" href="/admin/site-content/links/new">+ Neuer Link</a></div>
+  <p class="small muted">Links ohne Adresse werden nicht ausgegeben. Sind <code>privacy</code> bzw. <code>terms</code> gepflegt, muss man beim Buchen der Datenschutzerklärung bzw. den Teilnahmebedingungen zustimmen.</p>
+  <div class="scroll">
+  <table class="table">
+    <thead><tr><th>Bezeichnung</th><th>Schlüssel</th><th>Adresse</th></tr></thead>
+    <tbody>
+    <% links.forEach((l) => { %>
+    <tr>
+      <td><a href="/admin/site-content/links/<%= l.id %>"><b><%= l.label %></b></a><%- include('partials/langchips', { langs: l.langs }) %><% if (l.is_system) { %> <span class="pill">vorgegeben</span><% } %></td>
+      <td class="small"><code><%= l.link_key %></code></td>
+      <td class="small"><% if (l.url) { %><a href="<%= l.url %>" target="_blank" rel="noopener"><%= l.url %></a><% } else { %><span class="muted">– keine –</span><% } %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<form class="panel" method="post" action="/admin/site-content/settings">
+  <h2>Seitenname und allgemeiner Kontakt</h2>
+  <p class="small muted">Der Seitenname ist z. B. der Titel im Browser-Reiter eines Frontends (der Absendername der Mails steht unter Nachrichten). Der Kontakt gilt, wenn eine Veranstaltung keinen eigenen hat.</p>
+  <div class="grid">
+    <%- include('partials/field', { name: 'site_name', label: 'Seitenname', value: form.site_name, error: errors.site_name }) %>
+    <%- include('partials/field', { name: 'contact_name', label: 'Kontakt: Name', value: form.contact_name, error: errors.contact_name, placeholder: 'z. B. Team Veranstaltungen' }) %>
+    <%- include('partials/field', { name: 'contact_email', label: 'Kontakt: E-Mail', type: 'email', value: form.contact_email, error: errors.contact_email }) %>
+    <%- include('partials/field', { name: 'contact_phone', label: 'Kontakt: Telefon', value: form.contact_phone, error: errors.contact_phone }) %>
+  </div>
+  <%- include('partials/trfields', { fields: trFields, tr: trForm, de: form, errors }) %>
+  <div class="actions"><button class="btn sm" type="submit">Speichern</button></div>
+</form>
+<%- include('partials/foot') %>
