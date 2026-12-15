@@ -12,9 +12,12 @@ jobs:
 
     steps:
       - name: Checkout backend
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          # Sonst meldet git sich bei github.com immer mit dem GITHUB_TOKEN
+          # dieses Repos an (github-actions[bot]) statt mit dem Token unten
+          persist-credentials: false
 
       - name: Push to customer repository
         env:
