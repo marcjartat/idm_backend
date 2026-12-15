@@ -94,7 +94,7 @@ async function lockOccurrence(conn, id) {
 const BOOKING_FIELDS = [
   'number', 'access_token', 'occurrence_id', 'event_id', 'kind', 'status', 'quantity', 'price_fixed_at',
   'salutation', 'first_name', 'last_name', 'email', 'phone', 'company', 'street', 'postal_code', 'city', 'country', 'vat_id',
-  'message', 'user_id', 'currency', 'total_cents', 'payment_method', 'payment_provider', 'payment_status', 'hold_until', 'terms_accepted_at', 'privacy_accepted_at', 'source', 'lang', 'confirmed_at',
+  'message', 'user_id', 'currency', 'total_cents', 'voucher_id', 'voucher_code', 'voucher_cents', 'paid_at', 'payment_method', 'payment_provider', 'payment_status', 'hold_until', 'terms_accepted_at', 'privacy_accepted_at', 'source', 'lang', 'confirmed_at',
 ];
 
 async function insert(conn, id, v) {

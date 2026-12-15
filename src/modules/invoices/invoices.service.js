@@ -171,6 +171,8 @@ async function issueForBooking(conn, b, userId) {
     kind: 'invoice', purpose: 'booking', booking_id: b.id, ...recipientOf(b), ...seller, dueDays,
     service_from: b.first_date, service_to: b.last_date, booking_number: b.number, event_title: eventTitle, currency: b.currency,
     payment_note: paidNote(b, lang), lang,
+    // Mit Wertgutschein bezahlter Teil (Rabattcodes stehen als Position in den Positionen)
+    voucher_code: b.voucher_cents > 0 ? b.voucher_code : null, voucher_cents: b.voucher_cents > 0 ? b.voucher_cents : 0,
   }, linesFromBooking(items, lang), layout, userId);
 }
 
@@ -178,7 +180,8 @@ async function issueForBooking(conn, b, userId) {
 function paidNote(b, lang = i18n.MAIN) {
   if (b.payment_status !== 'paid') return null;
   const when = b.paid_at ? i18n.t(lang, 'inv.paid_on', { date: new Date(b.paid_at).toLocaleDateString(i18n.locale(lang), { timeZone: config.timezone, day: '2-digit', month: '2-digit', year: 'numeric' }) }) : '';
-  const how = b.payment_method === 'online' ? i18n.t(lang, 'inv.paid_online', { provider: bookingService.paymentLabel(b) }) : '';
+  const how = b.payment_method === 'online' ? i18n.t(lang, 'inv.paid_online', { provider: bookingService.paymentLabel(b) })
+    : b.payment_method === 'voucher' && b.voucher_code ? i18n.t(lang, 'inv.paid_voucher', { code: b.voucher_code }) : '';
   return i18n.t(lang, 'inv.paid_note', { details: when + how }).slice(0, 255);
 }
 
@@ -272,17 +275,21 @@ async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
   for (const inv of actives) created.push(await cancelInConn(conn, inv, userId));
   if (fee.value) {
     const first = actives[0];
+    // Soweit der Wertgutschein die Gebühr deckt, wird sie von ihm einbehalten (siehe bookings.cancel)
+    const fromVoucher = bookingService.voucherFeeShare(booking, fee.value);
+    const covered = booking.payment_status === 'paid' || fromVoucher >= fee.value;
     const { seller, layout, dueDays } = await sellerSnapshot();
     created.push(await issue(conn, {
       kind: 'invoice', purpose: 'fee', booking_id: booking.id, ...Object.fromEntries(RECIPIENT_FIELDS.map((f) => [f, first[f]])), ...seller, dueDays,
       service_from: first.service_from, service_to: first.service_to, booking_number: first.booking_number, event_title: first.event_title, currency: first.currency,
       // Schon bezahlt: Gebühr wird vom bezahlten Betrag einbehalten, keine Überweisung nötig
-      payment_note: booking.payment_status === 'paid' ? i18n.t(booking.lang, 'inv.fee_note') : null, lang: i18n.pick(booking.lang),
+      payment_note: covered ? i18n.t(booking.lang, 'inv.fee_note') : null, lang: i18n.pick(booking.lang),
+      voucher_code: fromVoucher && !covered ? booking.voucher_code : null, voucher_cents: covered ? 0 : fromVoucher,
     }, [{
       id: crypto.randomUUID(), label: i18n.t(booking.lang, 'inv.fee_label', { n: first.booking_number }), quantity: 1, unit_gross_cents: fee.value, gross_cents: fee.value, tax_rate: rate,
     }], layout, userId));
     // Die Gebühr ist zu zahlen (außer es wurde schon bezahlt; dann ist die Differenz zu erstatten)
-    if (booking.payment_status !== 'paid') await bookingRepo.update(conn, booking.id, { payment_status: 'open' }, userId);
+    if (!covered) await bookingRepo.update(conn, booking.id, { payment_status: 'open' }, userId);
   }
   createdOnCancel.set(booking.id, created.map((i) => i.id));
 }
@@ -311,7 +318,9 @@ async function onReduce(conn, booking, { newTotal, user }) {
 
 /** Bitte um Zahlung (HTML) für Rechnungen mit offenem Betrag; lang: Sprache der Buchung */
 function paymentInfo(invoices, settings, paid, lang = i18n.MAIN) {
-  const due = invoices.filter((i) => i.kind === 'invoice' && i.gross_cents > 0);
+  // Zu zahlen: Betrag der Rechnung minus mit Wertgutschein bezahlt
+  const open = (i) => i.gross_cents - (i.voucher_cents || 0);
+  const due = invoices.filter((i) => i.kind === 'invoice' && open(i) > 0);
   if (!due.length) return '';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Text maskieren, dann die Werte (schon HTML) einsetzen
@@ -321,7 +330,7 @@ function paymentInfo(invoices, settings, paid, lang = i18n.MAIN) {
   return due.map((i) => {
     const when = i.due_date && i.due_date !== i.invoice_date ? html('inv.pdf.due_until', { date: `<b>${esc(time.formatDate(i.due_date, { lang }))}</b>` }) : html('inv.pdf.due_now', {});
     const account = settings.iban ? html('inv.mail.account', { iban: esc(formatIban(settings.iban)) }) + (settings.bic ? html('inv.mail.bic', { bic: esc(settings.bic) }) : '') : '';
-    return `<p>${html(i.purpose === 'fee' ? 'inv.mail.transfer_fee' : 'inv.mail.transfer', { amount: `<b>${esc(bookingService.money(i.gross_cents, lang))}</b>`, when, account, ref: `<b>${esc(i.number)}</b>` })}</p>`;
+    return `<p>${html(i.purpose === 'fee' ? 'inv.mail.transfer_fee' : 'inv.mail.transfer', { amount: `<b>${esc(bookingService.money(open(i), lang))}</b>`, when, account, ref: `<b>${esc(i.number)}</b>` })}</p>`;
   }).join('');
 }
 
@@ -452,16 +461,19 @@ async function exportCsv({ from, to }) {
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const head = ['Rechnungsnummer', 'Rechnungsdatum', 'Art', 'Storno zu', 'Buchung', 'Veranstaltung', 'Leistung von', 'Leistung bis',
-    'Firma', 'Name', 'Land', 'UID Empfänger', 'Steuersatz', 'Netto', 'USt.', 'Brutto', 'Währung', 'Fällig', 'Zahlung (Buchung)'];
+    'Firma', 'Name', 'Land', 'UID Empfänger', 'Steuersatz', 'Netto', 'USt.', 'Brutto', 'Währung', 'Fällig', 'Zahlung (Buchung)', 'Gutschein', 'Mit Gutschein bezahlt'];
   const kind = (i) => (i.kind === 'cancellation' ? 'Storno-Rechnung' : i.purpose === 'fee' ? 'Stornogebühr' : 'Rechnung');
   const rows = [];
   for (const i of invoices) {
-    for (const t of pdf.taxesOf(byInvoice.get(i.id) || [])) {
+    const taxes = pdf.taxesOf(byInvoice.get(i.id) || []);
+    for (const t of taxes) {
       rows.push([
         cell(i.number), time.formatDate(i.invoice_date), kind(i), cell(i.cancels_number || ''), cell(i.booking_number), cell(i.event_title),
         time.formatDate(i.service_from), time.formatDate(i.service_to), cell(i.recipient_company || ''), cell(i.recipient_name),
         i.recipient_country || '', cell(i.recipient_vat_id || ''), String(t.rate).replace('.', ','), amount(t.net), amount(t.tax), amount(t.gross),
         i.currency, time.formatDate(i.due_date), bookingService.PAYMENT_STATUSES[i.payment_status] || i.payment_status,
+        // Je Rechnung einmal (erste Zeile), nicht je Steuersatz
+        cell(i.voucher_code || ''), i.voucher_cents && t === taxes[0] ? amount(i.voucher_cents) : '',
       ].join(';'));
     }
   }

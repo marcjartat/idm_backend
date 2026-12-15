@@ -113,6 +113,13 @@
     </div>
     <% } %>
 
+    <% if (ctx.acceptsVoucher) { %>
+    <h2><%= adm ? 'Gutschein' : t('form.voucher') %></h2>
+    <div class="bk-voucher">
+      <%- include('partials/field', { name: 'voucher_code', label: adm ? 'Gutschein- oder Rabattcode (optional)' : t('form.voucher_label'), value: f.voucher_code, error: errors.voucher_code, hint: adm ? 'Ein Code je Buchung. Ein Wertgutschein wird wie eine Zahlung angerechnet.' : t('form.voucher_hint') }) %>
+    </div>
+    <% } %>
+
     <h2><%= adm ? 'Anmerkungen' : t('form.message') %></h2>
     <%- include('partials/field', { name: 'message', label: adm ? 'Anmerkung der Person (optional)' : t('form.message_label'), type: 'textarea', rows: 3, value: f.message, error: errors.message }) %>
     <% if (adm) { %>

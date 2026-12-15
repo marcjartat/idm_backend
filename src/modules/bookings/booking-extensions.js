@@ -24,7 +24,8 @@
 //   editSave(conn, booking, participant, values) → true, wenn sich etwas geändert hat
 //   editJson(json, body, data) JSON einer Änderung (PATCH) in Formularfelder übersetzen
 //   onParticipantChange(conn, booking, before, after)  Person geändert; nameChanged: andere Person (Austausch)
-//   onReduce(conn, booking, { participant, oldTotal, newTotal, by, user })  Person storniert, Summe neu
+//   onReduce(conn, booking, { participant, oldTotal, newTotal, refund, by, user })  Person storniert, Summe neu;
+//                              refund: bar bzw. online Bezahltes, das zu erstatten ist (Gutschein-Anteil geht zurück auf den Gutschein)
 // API (JSON statt Formular):
 //   (lang: Sprache der Anfrage, für Texte über lib/i18n)
 //   apiOptions(data, lang)     → was GET …/bookings/options unter dem Namen der Erweiterung zeigt (data aus formData)

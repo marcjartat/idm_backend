@@ -392,3 +392,9 @@ a.dnb:hover{background:var(--paper);outline:1px solid var(--line)}
 .cal-events{list-style:none;margin:0;padding:0;columns:2 18rem}
 .cal-events li{padding:.3rem 0;break-inside:avoid}
 @media(max-width:700px){.calbar h2{min-width:0;flex:1}.cal-sum{margin-left:0;flex-basis:100%}.cal{display:none}.agenda{display:block}}
+/* Gutscheine */
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.03em;white-space:nowrap}
+.stack-row{display:flex;gap:.5rem;flex-wrap:wrap}
+.vc-active{background:var(--okbg);color:var(--ok)}.vc-not_yet{background:var(--infobg);color:var(--info)}
+.vc-expired,.vc-used_up{background:var(--soft);color:var(--muted);border:1px solid var(--line)}.vc-blocked{background:var(--badbg);color:var(--bad)}
+.bk-voucher{display:grid;gap:.2rem;max-width:28rem}

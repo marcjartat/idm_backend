@@ -43,12 +43,12 @@ const FIELDS = [
   'id', 'number', 'kind', 'purpose', 'booking_id', 'cancels_invoice_id', 'invoice_date', 'service_from', 'service_to', 'due_date',
   'currency', 'net_cents', 'tax_cents', 'gross_cents',
   'recipient_company', 'recipient_name', 'recipient_street', 'recipient_postal_code', 'recipient_city', 'recipient_country',
-  'recipient_vat_id', 'recipient_email', 'seller_name', 'seller_address', 'seller_vat_id', 'bank_name', 'iban', 'bic', 'payment_note',
+  'recipient_vat_id', 'recipient_email', 'seller_name', 'seller_address', 'seller_vat_id', 'bank_name', 'iban', 'bic', 'payment_note', 'voucher_code', 'voucher_cents',
   'booking_number', 'event_title', 'pdf_file_id', 'created_by_user_id',
 ];
 
 async function insert(conn, inv, items) {
-  await conn.query(`INSERT INTO invoices (${FIELDS.join(', ')}) VALUES (?)`, [FIELDS.map((f) => (inv[f] === undefined ? null : inv[f]))]);
+  await conn.query(`INSERT INTO invoices (${FIELDS.join(', ')}) VALUES (?)`, [FIELDS.map((f) => (inv[f] == null ? (f === 'voucher_cents' ? 0 : null) : inv[f]))]);
   if (items.length) {
     await conn.query(
       'INSERT INTO invoice_items (id, invoice_id, position, label, quantity, unit_gross_cents, gross_cents, tax_rate) VALUES ?',

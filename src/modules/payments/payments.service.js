@@ -156,10 +156,15 @@ async function start(booking, providerKey, { returnUrl = null } = {}) {
   }
   await bookingService.holdForPayment(booking.id, providerKey);
   const b = await bookingRepo.findById(booking.id);
+  // Verfallene Buchung: der Wertgutschein deckt jetzt alles (wieder angerechnet) → bezahlt, keine Zahlung nötig
+  if (!(bookingService.dueOf(b) > 0)) {
+    await bookingService.markPaid(b.id, {});
+    return `${config.publicUrl}/buchung/${b.access_token}?notice=paid`;
+  }
   const adapter = adapterFor(providerKey);
   const payment = {
     id: crypto.randomUUID(), booking_id: b.id, provider: providerKey, mode: modeOf(providerKey),
-    amount_cents: b.total_cents, currency: b.currency || config.currency, return_url: returnUrl,
+    amount_cents: bookingService.dueOf(b), currency: b.currency || config.currency, return_url: returnUrl,
   };
   await repo.insert(payment);
   const base = `${config.publicUrl}/buchung/${b.access_token}/zahlung/${payment.id}`;
@@ -387,11 +392,11 @@ async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
   await queueRefund(conn, booking.id, amount, user.id);
 }
 
-/** In der Transaktion: Person storniert, Summe kleiner → Differenz der Online-Zahlung erstatten */
-async function onReduce(conn, booking, { oldTotal, newTotal, user }) {
+/** In der Transaktion: Person storniert, Summe kleiner → Differenz der Online-Zahlung erstatten (refund: ohne Gutschein-Anteil) */
+async function onReduce(conn, booking, { oldTotal, newTotal, refund, user }) {
   if (!isEnabled()) return;
   const r = await refundable(booking.id, conn);
-  const amount = Math.min((oldTotal || 0) - (newTotal || 0), r.total);
+  const amount = Math.min(refund != null ? refund : (oldTotal || 0) - (newTotal || 0), r.total);
   if (amount > 0) await queueRefund(conn, booking.id, amount, user ? user.id : null);
 }
 
@@ -421,7 +426,7 @@ async function publicData(booking) {
   const offered = await bookingService.onlinePayable(booking);
   if (!offered || !offered.length) return null;
   return {
-    providers: offered, amount: booking.total_cents, preselect: booking.payment_provider,
+    providers: offered, amount: await bookingService.payableAmount(booking), preselect: booking.payment_provider,
     holdUntil: booking.status === 'pending' && booking.hold_until ? booking.hold_until : null,
   };
 }

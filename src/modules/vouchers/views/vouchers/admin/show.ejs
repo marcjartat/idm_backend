@@ -1,0 +1,128 @@
+<%- include('partials/head') %>
+<% const v = voucher; const isValue = v.kind === 'value'; const canEdit = can('vouchers', 'write'); %>
+<p class="crumb"><a href="/admin/vouchers">‹ Alle Gutscheine</a><% if (v.batch) { %> · <a href="/admin/vouchers?serie=<%= encodeURIComponent(v.batch) %>">Serie <%= v.batch %></a><% } %></p>
+<div class="pagehead">
+  <h1><%= kinds[v.kind] %> <span class="mono"><%= v.code %></span></h1>
+  <span class="pill vc-<%= v.state %>"><%= states[v.state] %></span>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% const errs = Object.entries(errors).filter(([k]) => !['to', 'subject', 'message'].includes(k)); %>
+<% if (errs.length) { %><p class="notice bad"><%= errs.map(([, m]) => m).join(' ') %></p><% } %>
+
+<div class="layout">
+  <div class="panel">
+    <dl class="meta two">
+      <% if (isValue) { %>
+      <dt>Wert</dt><dd><%= formatMoneyBooking(v.initial_cents) %></dd>
+      <dt>Restguthaben</dt><dd><b><%= formatMoneyBooking(v.balance_cents) %></b></dd>
+      <% } else { %>
+      <dt>Rabatt</dt><dd><b><%= valueText(v) %></b></dd>
+      <dt>Eingelöst</dt><dd><%= v.uses %><%= v.max_uses ? ' von ' + v.max_uses : '' %> Buchung(en)</dd>
+      <% if (v.max_uses_per_email) { %><dt>Je E-Mail</dt><dd>höchstens <%= v.max_uses_per_email %></dd><% } %>
+      <% if (v.min_total_cents) { %><dt>Mindestbetrag</dt><dd><%= formatMoneyBooking(v.min_total_cents) %></dd><% } %>
+      <dt>Gilt für</dt><dd><%= scopeLabels.events.length || scopeLabels.categories.length ? [...scopeLabels.events, ...scopeLabels.categories.map((c) => 'Kategorie ' + c)].join(', ') : 'alle Veranstaltungen' %></dd>
+      <% } %>
+      <dt>Gültig</dt><dd><%= v.valid_from ? 'ab ' + formatDate(v.valid_from) + ' ' : '' %><%= v.valid_until ? 'bis ' + formatDate(v.valid_until) : (v.valid_from ? '' : 'unbegrenzt') %></dd>
+      <% if (v.recipient_name || v.recipient_email) { %><dt>Für</dt><dd><%= v.recipient_name || '' %><%= v.recipient_name && v.recipient_email ? ', ' : '' %><%= v.recipient_email || '' %></dd><% } %>
+      <% if (v.dedication) { %><dt>Widmung</dt><dd class="pre"><%= v.dedication %></dd><% } %>
+      <% if (language && language.code !== 'de') { %><dt>Sprache</dt><dd><%= language.label %></dd><% } %>
+      <% if (v.note) { %><dt>Notiz</dt><dd class="pre small"><%= v.note %></dd><% } %>
+    </dl>
+    <% if (canEdit) { %><p><a class="btn ghost sm" href="/admin/vouchers/<%= v.id %>/edit">Ändern</a></p><% } %>
+
+    <h2>Buchungen mit diesem Code</h2>
+    <% if (!bookings.length) { %><p class="small muted">Noch nicht eingelöst.</p><% } else { %>
+    <div class="scroll">
+    <table class="table small">
+      <thead><tr><th>Buchung</th><th>Gebucht von</th><th>Status</th><th class="num">Summe</th><th class="num"><%= isValue ? 'mit Gutschein' : 'Rabatt' %></th></tr></thead>
+      <tbody>
+      <% bookings.forEach((b) => { %>
+      <tr>
+        <td><a href="/admin/bookings/<%= b.id %>"><b><%= b.number %></b></a><div class="muted"><%= b.event_title %></div></td>
+        <td><%= b.first_name %> <%= b.last_name %><div class="muted"><%= b.email %></div></td>
+        <td><span class="pill bk-<%= b.status %>"><%= bookingStatuses[b.status] %></span></td>
+        <td class="num"><%= b.total_cents == null ? 'offen' : formatMoneyBooking(b.total_cents) %></td>
+        <td class="num"><%= formatMoneyBooking(isValue ? b.voucher_cents : b.discount_cents) %></td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% if (isValue) { %><p class="small muted">Bei stornierten Buchungen ist der Betrag wieder auf dem Gutschein (siehe Kontobuch).</p><% } %>
+    <% } %>
+
+    <% if (isValue) { %>
+    <h2>Kontobuch</h2>
+    <div class="scroll">
+    <table class="table small">
+      <thead><tr><th>Wann</th><th>Was</th><th class="num">Betrag</th><th class="num">Guthaben danach</th></tr></thead>
+      <tbody>
+      <% transactions.forEach((t) => { %>
+      <tr>
+        <td><%= formatDateTime(t.created_at) %><div class="muted"><%= t.user_name || (t.booking_id ? 'Buchung' : '') %></div></td>
+        <td><%= txTypes[t.type] || t.type %><% if (t.booking_number) { %> · <a href="/admin/bookings/<%= t.booking_id %>"><%= t.booking_number %></a><% } %><% if (t.note) { %><div class="muted"><%= t.note %></div><% } %></td>
+        <td class="num"><%= t.amount_cents > 0 ? '+' : '' %><%= formatMoneyBooking(t.amount_cents) %></td>
+        <td class="num"><%= formatMoneyBooking(t.balance_after) %></td>
+      </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } %>
+
+    <% if (canSend) { %>
+    <h2>Per E-Mail senden</h2>
+    <% if (canEdit) { %>
+    <form method="post" action="/admin/vouchers/<%= v.id %>/send">
+      <p class="small muted">Mit dem Gutschein als PDF im Anhang<%= language && language.code !== 'de' ? ', Text auf ' + language.label : '' %>. Absender und Fußzeile wie bei den Nachrichten.</p>
+      <div class="grid">
+        <%- include('partials/field', { name: 'to', label: 'An', value: sendForm.to, error: errors.to, required: true }) %>
+        <%- include('partials/field', { name: 'subject', label: 'Betreff', value: sendForm.subject, error: errors.subject, required: true }) %>
+        <%- include('partials/field', { name: 'message', label: 'Text', type: 'textarea', rows: 8, value: sendForm.message, error: errors.message, wide: true }) %>
+      </div>
+      <div class="actions"><button class="btn">Senden</button></div>
+    </form>
+    <% } %>
+    <% if (sent.length) { %>
+    <ul class="small">
+      <% sent.forEach((e) => { %><li><%= formatDateTime(e.created_at) %> an <%= e.payload.to %> · <a href="/admin/messages/outbox/<%= e.id %>"><span class="pill ob-<%= e.status %>"><%= { pending: 'wartet', sending: 'wird gesendet', sent: 'gesendet', failed: 'fehlgeschlagen' }[e.status] || e.status %></span></a></li><% }) %>
+    </ul>
+    <% } %>
+    <% } %>
+  </div>
+
+  <aside class="panel side">
+    <h2>Gutschein</h2>
+    <div class="stack">
+      <a class="btn ghost sm" href="/admin/vouchers/<%= v.id %>/pdf" target="_blank" rel="noopener">PDF ansehen ↗</a>
+      <a class="btn ghost sm" href="/admin/vouchers/<%= v.id %>/pdf?download=1">PDF herunterladen</a>
+    </div>
+    <% if (canEdit && isValue) { %>
+    <h2>Guthaben korrigieren</h2>
+    <form method="post" action="/admin/vouchers/<%= v.id %>/adjust" class="stack">
+      <label class="field<%= errors.adjust ? ' err' : '' %>"><span class="lbl">Betrag</span><input name="adjust_amount" placeholder="z. B. 10 oder -10" size="10"></label>
+      <label class="field"><span class="lbl">Grund</span><input name="adjust_note" placeholder="z. B. an der Kasse eingelöst"></label>
+      <button class="btn ghost sm">Buchen</button>
+      <small class="hint">Plus erhöht, Minus senkt das Guthaben. Steht mit Grund im Kontobuch.</small>
+    </form>
+    <% } %>
+    <% if (canEdit) { %>
+    <h2>Sperren</h2>
+    <% if (v.blocked_at) { %>
+    <p class="small">Gesperrt am <%= formatDateTime(v.blocked_at) %>.</p>
+    <form method="post" action="/admin/vouchers/<%= v.id %>/unblock"><button class="btn ghost sm">Wieder freigeben</button></form>
+    <% } else { %>
+    <form method="post" action="/admin/vouchers/<%= v.id %>/block" onsubmit="return confirm('Diesen Code sperren? Er lässt sich dann nicht mehr einlösen; bestehende Buchungen bleiben.')"><button class="btn ghost sm danger">Sperren</button></form>
+    <% } %>
+    <% if (!bookings.length && !transactions.some((t) => t.type !== 'issue')) { %>
+    <form method="post" action="/admin/vouchers/<%= v.id %>/delete" onsubmit="return confirm('Diesen Gutschein löschen?')" class="stack"><button class="btn ghost sm danger">Löschen</button></form>
+    <% } %>
+    <% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(v.created_at) %><br><span class="muted"><%= v.created_by_name || '–' %></span></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(v.updated_at) %><br><span class="muted"><%= v.updated_by_name || '–' %></span></dd>
+      <% if (v.sent_at) { %><dt>Zuletzt gesendet</dt><dd><%= formatDateTime(v.sent_at) %></dd><% } %>
+    </dl>
+  </aside>
+</div>
+<%- include('partials/foot') %>

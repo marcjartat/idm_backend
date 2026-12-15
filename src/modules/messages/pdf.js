@@ -60,7 +60,13 @@ async function bookingPdf(data, settings) {
       p.row(`${qty}${it.label}${extra ? ` (${extra})` : ''}`, col(it.total_cents == null ? T('summary.open') : money(it.total_cents)));
     }
     p.row(T('form.total'), col(b.total_cents == null ? T('summary.price_open') : money(b.total_cents)), { bold: true });
+    if (b.voucher_cents > 0 && b.total_cents != null) {
+      p.row(T('summary.voucher', { code: b.voucher_code || '' }), col(money(-b.voucher_cents)));
+      p.row(T(b.payment_status === 'paid' ? 'summary.rest' : 'summary.due'), col(money(b.total_cents - b.voucher_cents)), { bold: true });
+    }
     for (const t of data.taxes) p.row(T('summary.tax_included', { rate: decimal(t.rate) }), col(money(t.tax)), { grey: true, line: false });
+    const v = data.voucher;
+    if (v && v.kind === 'value' && b.voucher_cents > 0) p.row(T('summary.voucher_balance', { code: v.code, amount: money(v.balance_cents) }), [], { grey: true, line: false });
   }
 
   // Zahlung

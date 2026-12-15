@@ -226,6 +226,10 @@ async function bookingPdf(bookingId) {
   return { filename: pdf.pdfFilename(data.booking), content: await pdf.bookingPdf(data, await repo.settings()) };
 }
 
+// Weitere Arten von Anhängen anderer Module: type → async (anhang) → { filename, content, contentType }
+const attachmentMakers = {};
+const registerAttachment = (type, fn) => { attachmentMakers[type] = fn; };
+
 /** Zusteller für den Kanal email. Anhänge werden beim Versand erzeugt. */
 async function deliverEmail(p) {
   const attachments = [];
@@ -238,6 +242,8 @@ async function deliverEmail(p) {
       const f = await require('../invoices/invoices.service').pdfFile(a.invoice_id).catch(() => null);
       if (!f) throw Object.assign(new Error('Rechnung für den Anhang nicht gefunden.'), { permanent: true });
       attachments.push({ filename: f.filename, content: f.content, contentType: 'application/pdf' });
+    } else if (attachmentMakers[a.type]) {
+      attachments.push(await attachmentMakers[a.type](a));
     }
   }
   await mailer.send({ ...p, attachments });
@@ -391,6 +397,7 @@ async function remindProofs() {
 }
 
 module.exports = {
+  registerAttachment,
   isEnabled, listTemplates, getTemplate, toForm, readTemplate, saveTemplate, resetTemplate,
   getTemplateIn, translationStates, saveTemplateTranslation, resetTemplateTranslation, translatable,
   getSettings, settingsToForm, saveSettings, queueForBooking, bookingPdf, deliverEmail, sendTest, preview,

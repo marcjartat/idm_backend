@@ -18,7 +18,7 @@
     <td class="small"><%= formatDateTime(e.created_at) %></td>
     <td class="small"><%= e.payload.to %></td>
     <td><a href="/admin/messages/outbox/<%= e.id %>"><%= e.payload.subject %></a><% if (e.payload.attachments && e.payload.attachments.length) { %> <span class="small muted">+ PDF</span><% } %>
-      <% if (e.ref_type === 'booking') { %><div class="small muted"><a href="/admin/bookings/<%= e.ref_id %>">zur Buchung</a></div><% } %></td>
+      <% if (e.ref_type === 'booking') { %><div class="small muted"><a href="/admin/bookings/<%= e.ref_id %>">zur Buchung</a></div><% } %><% if (e.ref_type === 'voucher') { %><div class="small muted"><a href="/admin/vouchers/<%= e.ref_id %>">zum Gutschein</a></div><% } %></td>
     <td class="small"><%= labels[e.label] || e.label || '' %></td>
     <td><span class="pill ob-<%= e.status %>"><%= statuses[e.status] %></span><% if (e.status === 'sent') { %><div class="small muted"><%= formatDateTime(e.sent_at) %></div><% } else if (e.last_error) { %><div class="small bad"><%= e.last_error.slice(0, 120) %></div><% } %></td>
   </tr>

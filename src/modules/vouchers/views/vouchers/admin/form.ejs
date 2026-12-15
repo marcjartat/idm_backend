@@ -1,0 +1,71 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !voucher; const kind = isNew ? f.kind : voucher.kind; const isValue = kind === 'value'; %>
+<p class="crumb"><a href="/admin/vouchers">‹ Alle Gutscheine</a><% if (!isNew) { %> · <a href="/admin/vouchers/<%= voucher.id %>">zum Gutschein</a><% } %></p>
+<div class="pagehead"><h1><%= isNew ? (isValue ? 'Neuer Wertgutschein' : 'Neuer Rabattcode') : kinds[kind] + ' ' + voucher.code + ' ändern' %></h1></div>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<%= errors.kind ? ' ' + errors.kind : '' %></p><% } %>
+<form class="panel" method="post" action="<%= isNew ? '/admin/vouchers' : '/admin/vouchers/' + voucher.id %>">
+  <input type="hidden" name="kind" value="<%= kind %>">
+  <p class="small muted"><%= isValue
+    ? 'Ein Wertgutschein ist Guthaben, z. B. als Geschenk. Beim Buchen wird er wie eine Zahlung angerechnet, höchstens so viel wie zu zahlen ist; das Restguthaben bleibt auf dem Code. Steuerlich ist er ein Mehrzweckgutschein: Umsatzsteuer fällt erst beim Einlösen an.'
+    : 'Ein Rabattcode senkt den Preis einer Buchung, z. B. für eine Aktion oder Partner. Er steht als Rabattzeile in Buchung und Rechnung (je Steuersatz anteilig).' %></p>
+
+  <h2><%= isValue ? 'Wert und Code' : 'Rabatt und Code' %></h2>
+  <div class="grid">
+    <% if (isValue) { %>
+      <% if (isNew) { %>
+      <%- include('partials/field', { name: 'amount', label: `Wert (${currency})`, value: f.amount, error: errors.amount, required: true, placeholder: 'z. B. 50' }) %>
+      <% } else { %>
+      <div class="field"><span class="lbl">Wert</span><p><b><%= formatMoneyBooking(voucher.initial_cents) %></b>, Restguthaben <b><%= formatMoneyBooking(voucher.balance_cents) %></b><br><small class="hint">Ändern über „Guthaben korrigieren“ auf der Seite des Gutscheins.</small></p></div>
+      <% } %>
+    <% } else { %>
+    <div class="field<%= errors.discount_value ? ' err' : '' %>"><span class="lbl">Rabatt *</span>
+      <span class="inline-form" style="margin:0">
+        <input name="discount_value" value="<%= f.discount_value || '' %>" size="8" placeholder="z. B. 10">
+        <label class="check"><input type="radio" name="discount_type" value="percent"<%= f.discount_type !== 'amount' ? ' checked' : '' %>> %</label>
+        <label class="check"><input type="radio" name="discount_type" value="amount"<%= f.discount_type === 'amount' ? ' checked' : '' %>> <%= currency %></label>
+      </span>
+      <% if (errors.discount_value) { %><small class="errmsg"><%= errors.discount_value %></small><% } %></div>
+    <% } %>
+    <% if (isNew) { %>
+    <%- include('partials/field', { name: 'count', label: 'Anzahl', type: 'number', value: f.count, error: errors.count, hint: 'Mehrere auf einmal: jeder bekommt einen eigenen Code (z. B. für ein Mailing). Höchstens 500.' }) %>
+    <%- include('partials/field', { name: 'code', label: 'Eigener Code (optional)', value: f.code, error: errors.code, placeholder: isValue ? 'leer = wird erzeugt' : 'z. B. SOMMER10', hint: 'Leer lassen: ein Code wie ABCD-2345 wird erzeugt. Groß- und Kleinschreibung, Leerzeichen und Bindestriche zählen beim Einlösen nicht.' }) %>
+    <% } else { %>
+    <div class="field"><span class="lbl">Code</span><p><b class="mono"><%= voucher.code %></b><br><small class="hint">Der Code lässt sich nicht ändern.</small></p></div>
+    <% } %>
+    <%- include('partials/field', { name: 'batch', label: 'Serie (optional)', value: f.batch, error: errors.batch, placeholder: 'z. B. Weihnachten 2026', hint: 'Zum Wiederfinden in der Liste; bei mehreren auf einmal Pflicht.' }) %>
+  </div>
+
+  <h2>Gültigkeit</h2>
+  <div class="grid">
+    <%- include('partials/field', { name: 'valid_from', label: 'Gültig ab (optional)', value: f.valid_from, error: errors.valid_from, placeholder: 'TT.MM.JJJJ' }) %>
+    <%- include('partials/field', { name: 'valid_until', label: 'Gültig bis (optional)', value: f.valid_until, error: errors.valid_until, placeholder: 'TT.MM.JJJJ', hint: isValue ? 'Leer = unbegrenzt. Bei verkauften Gutscheinen sind kurze Fristen rechtlich heikel (in Österreich gelten ohne Frist 30 Jahre).' : 'Leer = unbegrenzt.' }) %>
+  </div>
+
+  <% if (!isValue) { %>
+  <h2>Bedingungen</h2>
+  <div class="grid">
+    <%- include('partials/field', { name: 'max_uses', label: 'Einlösungen insgesamt (optional)', type: 'number', value: f.max_uses, error: errors.max_uses, hint: 'Leer = beliebig oft. Stornierte Buchungen zählen nicht.' }) %>
+    <%- include('partials/field', { name: 'max_uses_per_email', label: 'Je E-Mail-Adresse (optional)', type: 'number', value: f.max_uses_per_email, error: errors.max_uses_per_email, hint: 'z. B. 1 = jede Person nur einmal.' }) %>
+    <%- include('partials/field', { name: 'min_total', label: `Mindestbetrag der Buchung (${currency}, optional)`, value: f.min_total, error: errors.min_total }) %>
+    <div></div>
+    <%- include('partials/field', { name: 'scope_events', label: 'Nur für diese Veranstaltungen (optional)', type: 'select', multiple: true, size: 8, options: scopeOptions.events, value: f.scope_events || [], error: errors.scope_events, hint: 'Mehrere mit Strg bzw. Cmd. Keine Auswahl = alle.' }) %>
+    <% if (scopeOptions.categories.length) { %>
+    <%- include('partials/field', { name: 'scope_categories', label: 'oder diese Kategorien (optional)', type: 'select', multiple: true, size: 8, options: scopeOptions.categories, value: f.scope_categories || [], error: errors.scope_categories, hint: 'Gilt für Veranstaltungen mit mindestens einer dieser Kategorien.' }) %>
+    <% } %>
+  </div>
+  <% } %>
+
+  <h2>Für wen (optional)</h2>
+  <p class="small muted">Steht auf dem PDF; die E-Mail-Adresse ist der Vorschlag beim Versenden.</p>
+  <div class="grid">
+    <%- include('partials/field', { name: 'recipient_name', label: 'Name', value: f.recipient_name, error: errors.recipient_name }) %>
+    <%- include('partials/field', { name: 'recipient_email', label: 'E-Mail', value: f.recipient_email, error: errors.recipient_email }) %>
+    <%- include('partials/field', { name: 'dedication', label: 'Widmung', type: 'textarea', rows: 2, value: f.dedication, error: errors.dedication, wide: true, placeholder: 'z. B. Alles Gute zum Geburtstag!' }) %>
+    <% if (languages.length > 1) { %>
+    <%- include('partials/field', { name: 'lang', label: 'Sprache von PDF und Mail', type: 'select', options: languages.map((l) => ({ value: l.code, label: l.label })), value: f.lang, placeholder: '' }) %>
+    <% } %>
+  </div>
+  <%- include('partials/field', { name: 'note', label: 'Interne Notiz (optional)', type: 'textarea', rows: 2, value: f.note, error: errors.note, hint: 'Sieht nur das Team, z. B. wer den Gutschein bezahlt hat.' }) %>
+  <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+</form>
+<%- include('partials/foot') %>

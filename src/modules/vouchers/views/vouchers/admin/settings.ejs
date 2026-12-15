@@ -1,0 +1,20 @@
+<%- include('partials/head') %>
+<% const f = form || {}; %>
+<p class="crumb"><a href="/admin/vouchers">‹ Alle Gutscheine</a></p>
+<div class="pagehead"><h1>Gutscheine: Einstellungen</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<form class="panel" method="post" action="/admin/vouchers/settings">
+  <h2>Gültigkeit</h2>
+  <div class="grid">
+    <%- include('partials/field', { name: 'valid_years', label: 'Wertgutscheine gelten (Jahre)', type: 'number', value: f.valid_years, error: errors.valid_years,
+         hint: 'Vorgabe für „Gültig bis“ bei neuen Wertgutscheinen; leer = unbegrenzt. Bei verkauften Gutscheinen sind kurze Fristen rechtlich heikel (in Österreich gelten ohne Frist 30 Jahre), bitte rechtlich prüfen lassen.' }) %>
+    <%- include('partials/field', { name: 'extend_days', label: 'Nach Storno wieder gültig (Tage)', type: 'number', value: f.extend_days, error: errors.extend_days,
+         hint: 'Kommt Guthaben zurück (z. B. Storno) und ist der Gutschein inzwischen abgelaufen, gilt er wieder so viele Tage ab heute. Leer = nicht verlängern.' }) %>
+  </div>
+  <h2>Gutschein-PDF</h2>
+  <%- include('partials/field', { name: 'redeem_url', label: 'Wo einlösen (Adresse, optional)', value: f.redeem_url, error: errors.redeem_url, placeholder: 'https://www.example.com/veranstaltungen', hint: 'Steht auf dem PDF unter „Einlösen“.' }) %>
+  <%- include('partials/field', { name: 'pdf_note', label: 'Kleingedrucktes (optional)', type: 'textarea', rows: 3, value: f.pdf_note, error: errors.pdf_note, placeholder: 'z. B. Keine Barablöse. Einlösbar für alle Veranstaltungen.' }) %>
+  <div class="actions"><button class="btn" type="submit">Speichern</button></div>
+</form>
+<%- include('partials/foot') %>

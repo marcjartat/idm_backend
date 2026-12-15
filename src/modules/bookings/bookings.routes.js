@@ -39,7 +39,7 @@ pub.get('/buchen/:id', asyncHandler(async (req, res) => {
 pub.post('/buchen/:id', parseForm, asyncHandler(async (req, res) => {
   try {
     if (req.uploadError) throw new ValidationError({ booking: req.uploadError });
-    const r = await service.create(req.params.id, req.body, { source: 'public', files: req.files || [], lang: req.lang });
+    const r = await service.create(req.params.id, req.body, { source: 'public', files: req.files || [], lang: req.lang, ip: req.ip });
     // Online bezahlen: gleich weiter zum Anbieter (Modul payments)
     res.redirect(303, r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : `/buchung/${r.token}?neu=1`);
   } catch (err) {
@@ -182,12 +182,13 @@ function bookingJson(req) {
 /**
  * POST /api/occurrences/:id/bookings
  * { booker: { salutation, first_name, last_name, email, phone, company, street, postal_code, city, country, vat_id, participates, price, requirements },
- *   participants: [{ salutation, first_name, last_name, email, price, requirements }], message, terms_accepted, privacy_accepted, payment, website }
+ *   participants: [{ salutation, first_name, last_name, email, price, requirements }], message, terms_accepted, privacy_accepted, payment, voucher_code, website }
  * Bei participant_mode quantity statt participants: quantity (ein Preis) oder tickets: [{ price, quantity }]
  * price: Schlüssel aus GET …/bookings/options (nur nötig, wenn es mehrere Preise gibt)
  * requirements (je Person, siehe options.requirements): { <key>: { confirmed: true, value: '…' } }
  * Dateien: multipart/form-data mit Feld booking (das JSON) und je Datei Feld file.<person>.<key>
  *   (person: self für die buchende Person, sonst Index in participants ab 0)
+ * voucher_code: Gutschein- oder Rabattcode (nur wenn options.voucher true ist), ein Code je Buchung; Fehler unter errors.voucher_code
  * website: Falle für Bots (Feld im Formular unsichtbar lassen; gefüllt = abgelehnt)
  * lang: Sprache der Buchung (Mails, PDF); sonst ?lang, sonst Deutsch
  * Antwort: die Buchung, token (für GET /api/bookings/:token), url (Seite im Backend) und payment_url
@@ -198,7 +199,7 @@ api.post('/:id/bookings', jsonOrMultipart, asyncHandler(async (req, res) => {
     const json = bookingJson(req);
     // Sprache der Buchung: Feld lang im JSON oder ?lang
     const lang = json.lang != null ? String(json.lang) : req.lang;
-    const r = await service.create(req.params.id, service.bodyFromJson(json), { source: 'api', json, files: req.files || [], lang });
+    const r = await service.create(req.params.id, service.bodyFromJson(json), { source: 'api', json, files: req.files || [], lang, ip: req.ip });
     const b = await repo.findById(r.id);
     res.status(201).json({ data: { ...(await service.toApiFull(b, b.lang)), token: r.token, url: `/buchung/${r.token}`, page_url: service.pageUrl(r.token), payment_url: r.status === 'pending' ? `/buchung/${r.token}/bezahlen` : null } });
   } catch (err) {
@@ -226,6 +227,8 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
       participant_mode: ctx.quantity ? 'quantity' : 'names', // quantity: statt participants nur quantity bzw. tickets senden
       // payment: Wert für das Feld payment (Anbieter oder invoice); null = keine Wahl, auf Rechnung
       payment: ctx.payment ? { invoice: ctx.payment.invoice, online: ctx.payment.online.map((p) => ({ key: p.key, label: p.label })) } : null,
+      // true: Feld voucher_code (Gutschein- oder Rabattcode) möglich; vorab prüfen mit POST /api/vouchers/check
+      voucher: !!ctx.acceptsVoucher,
       // Erweiterungen, z. B. requirements: was je Person abgefragt wird
       ...service.apiOptions(ctx, req.lang),
     },

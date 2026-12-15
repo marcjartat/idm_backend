@@ -123,7 +123,17 @@ function itemsTable(data, lang = i18n.MAIN) {
   }).join('');
   const total = data.booking.total_cents == null ? T('summary.price_open') : money(data.booking.total_cents);
   const taxes = data.taxes.map((t) => `<tr><td ${TD}><small>${escapeHtml(T('summary.tax_included', { rate: decimal(t.rate, lang) }))}</small></td><td ${TDR}><small>${escapeHtml(money(t.tax))}</small></td></tr>`).join('');
-  return `<table style="border-collapse:collapse;margin:8px 0;min-width:320px">${rows}<tr><td ${TD}><b>${escapeHtml(T('form.total'))}</b></td><td ${TDR}><b>${escapeHtml(total)}</b></td></tr>${taxes}</table>`;
+  // Gutschein (Modul vouchers): damit bezahlt, noch zu zahlen, Restguthaben
+  const b = data.booking;
+  const v = data.voucher;
+  let voucher = '';
+  if (b.voucher_cents > 0 && b.total_cents != null) {
+    voucher = `<tr><td ${TD}>${escapeHtml(T('summary.voucher', { code: b.voucher_code || '' }))}</td><td ${TDR}>${escapeHtml(money(-b.voucher_cents))}</td></tr>`
+      + `<tr><td ${TD}><b>${escapeHtml(T(b.payment_status === 'paid' ? 'summary.rest' : 'summary.due'))}</b></td><td ${TDR}><b>${escapeHtml(money(b.total_cents - b.voucher_cents))}</b></td></tr>`;
+  }
+  const balance = v && v.kind === 'value' && b.voucher_cents > 0
+    ? `<tr><td ${TD} colspan="2"><small>${escapeHtml(T('summary.voucher_balance', { code: v.code, amount: money(v.balance_cents) }))}${v.balance_cents > 0 && v.valid_until ? ' ' + escapeHtml(T('summary.voucher_valid_until', { date: time.formatDate(v.valid_until, { lang }) })) : ''}</small></td></tr>` : '';
+  return `<table style="border-collapse:collapse;margin:8px 0;min-width:320px">${rows}<tr><td ${TD}><b>${escapeHtml(T('form.total'))}</b></td><td ${TDR}><b>${escapeHtml(total)}</b></td></tr>${voucher}${taxes}${balance}</table>`;
 }
 
 /* ---------- Füllen ---------- */

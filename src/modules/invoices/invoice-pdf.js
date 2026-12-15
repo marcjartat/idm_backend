@@ -77,15 +77,22 @@ async function invoicePdf(inv, items, { logo_file_id = null, footer = null, note
   sum(T('inv.pdf.net'), money(inv.net_cents), { line: false });
   for (const t of taxes) sum(T('inv.pdf.tax_line', { rate: rateText(t.rate, lang), net: money(t.net) }), money(t.tax), { line: false, grey: true });
   sum(T(inv.kind === 'cancellation' ? 'inv.pdf.credit_total' : 'inv.pdf.total'), money(inv.gross_cents), { bold: true });
+  // Mit Wertgutschein bezahlt (wie eine Zahlung, ändert die Steuer nicht)
+  const voucher = inv.kind === 'invoice' && inv.voucher_cents > 0 ? inv.voucher_cents : 0;
+  const open = inv.gross_cents - voucher;
+  if (voucher) {
+    sum(T('inv.pdf.voucher', { code: inv.voucher_code || '' }), money(-voucher), { line: false });
+    sum(T('inv.pdf.due_amount'), money(open), { bold: true });
+  }
   doc.font('Helvetica').fontSize(9).fillColor(GREY).text(T('inv.pdf.currency_note', { currency: inv.currency === 'EUR' ? T('inv.pdf.euro') : inv.currency }), MARGIN, doc.y, { width }).fillColor('black');
 
   // Zahlung
   doc.moveDown(1).font('Helvetica').fontSize(10);
   if (inv.kind === 'invoice' && inv.payment_note) {
     doc.text(inv.payment_note, MARGIN, doc.y, { width });
-  } else if (inv.kind === 'invoice' && inv.gross_cents > 0) {
+  } else if (inv.kind === 'invoice' && open > 0) {
     const due = inv.due_date && inv.due_date !== inv.invoice_date ? T('inv.pdf.due_until', { date: date(inv.due_date) }) : T('inv.pdf.due_now');
-    doc.text(T('inv.pdf.transfer', { amount: money(inv.gross_cents), due }), MARGIN, doc.y, { width });
+    doc.text(T('inv.pdf.transfer', { amount: money(open), due }), MARGIN, doc.y, { width });
     if (inv.iban) {
       doc.moveDown(0.3);
       const bank = [T('inv.pdf.holder', { name: inv.seller_name }), inv.bank_name ? T('inv.pdf.bank', { name: inv.bank_name }) : null, `IBAN: ${inv.iban.replace(/(.{4})/g, '$1 ').trim()}`, inv.bic ? `BIC: ${inv.bic}` : null, T('inv.pdf.reference', { n: inv.number })];

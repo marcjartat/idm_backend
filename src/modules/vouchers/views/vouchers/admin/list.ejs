@@ -1,0 +1,60 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Gutscheine</h1>
+  <% if (can('vouchers', 'write')) { %>
+  <span class="stack-row">
+    <a class="btn" href="/admin/vouchers/new?art=value">+ Wertgutschein</a>
+    <a class="btn ghost" href="/admin/vouchers/new?art=discount">+ Rabattcode</a>
+  </span>
+  <% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% const qs = (over) => '?' + new URLSearchParams(Object.fromEntries(Object.entries({ ...query, notice: '', ...over }).filter(([, v]) => v))).toString(); %>
+<nav class="chips" aria-label="Art">
+  <a class="chip" href="<%= qs({ art: '' }) %>" aria-current="<%= !filter.kind %>">Alle</a>
+  <% Object.entries(kinds).forEach(([k, label]) => { %><a class="chip" href="<%= qs({ art: k }) %>" aria-current="<%= filter.kind === k %>"><%= label %></a><% }) %>
+</nav>
+<form class="filters" method="get">
+  <% if (filter.kind) { %><input type="hidden" name="art" value="<%= filter.kind %>"><% } %>
+  <label>Zustand
+    <select name="zustand" onchange="this.form.submit()">
+      <option value="">alle</option>
+      <% ['active', 'expired', 'used_up', 'blocked'].forEach((k) => { %><option value="<%= k %>"<%= filter.state === k ? ' selected' : '' %>><%= states[k] %></option><% }) %>
+    </select></label>
+  <% if (batches.length) { %>
+  <label>Serie
+    <select name="serie" onchange="this.form.submit()">
+      <option value="">alle</option>
+      <% batches.forEach((b) => { %><option value="<%= b.batch %>"<%= filter.batch === b.batch ? ' selected' : '' %>><%= b.batch %> (<%= b.n %>)</option><% }) %>
+    </select></label>
+  <% } %>
+  <label>Suche <input name="q" value="<%= filter.q || '' %>" placeholder="Code, Name, E-Mail, Notiz" size="26"></label>
+  <button class="btn ghost sm">Suchen</button>
+  <% if (rows.length) { %><a class="small" href="/admin/vouchers/export.csv<%= qs({}) %>">Liste als CSV</a><% } %>
+</form>
+
+<% if (!rows.length) { %>
+<p class="panel muted"><%= filter.kind || filter.state || filter.q || filter.batch ? 'Keine Gutscheine gefunden.' : 'Noch keine Gutscheine. Legen Sie einen Wertgutschein (Guthaben, z. B. als Geschenk) oder einen Rabattcode (z. B. für eine Aktion) an.' %></p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Code</th><th>Art</th><th class="num">Wert</th><th>Gültig bis</th><th>Zustand</th><th class="num">Eingelöst</th><th>Für</th></tr></thead>
+  <tbody>
+  <% rows.forEach((v) => { %>
+  <tr<%= v.state === 'active' ? '' : ' class="inactive"' %>>
+    <td><a href="/admin/vouchers/<%= v.id %>"><b class="mono"><%= v.code %></b></a><% if (v.batch) { %><div class="small muted"><%= v.batch %></div><% } %></td>
+    <td class="small"><%= kinds[v.kind] %></td>
+    <td class="num"><%= valueText(v) %></td>
+    <td class="small"><%= v.valid_until ? formatDate(v.valid_until) : 'unbegrenzt' %></td>
+    <td><span class="pill vc-<%= v.state %>"><%= states[v.state] %></span></td>
+    <td class="num small"><%= v.uses %><%= v.kind === 'discount' && v.max_uses ? ' / ' + v.max_uses : '' %></td>
+    <td class="small"><%= v.recipient_name || '' %><% if (v.recipient_email) { %><div class="muted"><%= v.recipient_email %></div><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% if (rows.length >= 500) { %><p class="small muted">Es werden die neuesten 500 angezeigt. Grenzen Sie die Liste mit den Filtern ein; die CSV enthält alle.</p><% } %>
+<% } %>
+<p class="small"><a href="/admin/vouchers/settings">Einstellungen</a> (Gültigkeit, Hinweise auf dem PDF)</p>
+<%- include('partials/foot') %>

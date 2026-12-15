@@ -93,6 +93,7 @@
     <h2>Zahlung</h2>
     <p class="small"><%= paymentMethods[b.payment_method] || b.payment_method %><br>
       <b><%= paymentStatuses[b.payment_status] %></b><%= b.paid_at ? ' am ' + formatDateTime(b.paid_at) : '' %></p>
+    <% if (b.voucher_code) { %><p class="small">Code <% if (voucher && can('vouchers', 'read')) { %><a class="mono" href="/admin/vouchers/<%= voucher.id %>"><%= b.voucher_code %></a><% } else { %><span class="mono"><%= b.voucher_code %></span><% } %><%= b.voucher_cents > 0 ? ': ' + formatMoneyBooking(b.voucher_cents) + ' mit Wertgutschein bezahlt' : '' %><%= b.voucher_cents > 0 && b.payment_status !== 'paid' && b.total_cents > b.voucher_cents ? ', offen ' + formatMoneyBooking(b.total_cents - b.voucher_cents) : '' %></p><% } %>
     <% if (canEdit && b.total_cents > 0 && !['declined'].includes(b.status)) { %>
     <div class="stack">
       <% if (b.payment_status !== 'paid') { %><form method="post" action="/admin/bookings/<%= b.id %>/payment"><input type="hidden" name="payment_status" value="paid"><button class="btn ghost sm">Als bezahlt markieren</button></form><% } %>

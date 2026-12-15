@@ -63,6 +63,7 @@ src/
     widgets/     Veranstaltungen und Buchung auf fremden Webseiten (optional, standardmäßig an)
     site-content/ Texte und Links: Textbausteine, Impressum/Datenschutz/…, Kontakt, Seitenname (optional, standardmäßig an)
     payments-stripe/, payments-paypal/, payments-mollie/, payments-unzer/, payments-mpay24/   je ein Zahlungsanbieter (optional, standardmäßig aus)
+    vouchers/    Wertgutscheine und Rabattcodes: Verwaltung, PDF, Mail, Einlösen beim Buchen (optional, standardmäßig an)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -165,7 +166,7 @@ Modul `pricing` (optional), generisch über `priceTarget` wie Kategorien und Inh
 - Die wirksamen Preise werden erst bei der Ausgabe ermittelt. Die API liefert an Terminen `pricing: { mode, inherited, currency, prices, from }` (nur öffentliche Zeilen), an Veranstaltungen `pricing: { mode, from }` mit dem günstigsten Preis der kommenden Termine. Beträge in Cent, dazu `net_amount`, `total` (für eine Person) und `valid_until` (letzter Buchungstag zu diesem Preis).
 - **„ab“-Preise:** Eine Zeile kann als „ab“-Preis markiert werden (Betrag erscheint als „ab 40 €“). Zusätzlich kann eine Preisliste öffentlich je Preisgruppe nur den günstigsten Preis als „ab …“ zeigen, z. B. bei vielen Tisch- oder Bereichspreisen; die Verwaltung zeigt weiter alle. Die API liefert dafür `display` (`all`/`from`) und je Preis `is_from`.
 - Konfiguration: `CURRENCY` (Vorgabe EUR) und `DEFAULT_TAX_RATE` (Vorgabe 20) für neue Zeilen.
-- Buchungen frieren den Preis ein (siehe unten). Rabatte, Gutscheine, Zahlungsanbieter und Rechnung werden eigene Module.
+- Buchungen frieren den Preis ein (siehe unten). Gutscheine und Rabattcodes, Zahlungsanbieter und Rechnung sind eigene Module.
 
 ## Buchungen
 
@@ -259,6 +260,18 @@ Modul `payments` (optional, standardmäßig an, braucht `bookings`), dazu je Anb
 - **Testzahlung:** eingebauter Anbieter ohne Geldfluss (Seite mit Bezahlen, Fehlschlagen, Abbrechen), nur solange `PUBLIC_URL` auf localhost zeigt oder `PAYMENT_TEST_PROVIDER=true`.
 - **Anbieter:** Stripe (Checkout Sessions, Signatur des Webhooks mit `STRIPE_WEBHOOK_SECRET`), PayPal (Orders v2, Einzug bei der Rückkehr), Mollie (Payments API, Webhook automatisch außer bei localhost), Unzer (Payment Page v2), mPAY24 (Bezahlseite über die SOAP-Schnittstelle ETP 1.5, Händler-ID und SOAP-Passwort; Test- und Produktivsystem sind getrennte Konten). Alle fünf sind ohne echte Testkonten gebaut und vor dem Einsatz im Testmodus durchzuspielen; Unzer besonders (Erstattung über *cancel* auf die Belastung) und mPAY24: Erstattung abgerechneter Zahlungen per Gutschrift (*ManualCredit*, laut mPAY24 meist nur einmal je Zahlung), nur reservierte Zahlungen (manuelle Abrechnung) werden ganz storniert (*ManualReverse*); die Benachrichtigung kommt per GET auf `/zahlung/webhook/mpay24`, ohne Signatur, der Status wird immer nachgefragt.
 - Ein neuer Anbieter ist ein Modul mit einem Adapter (`createCheckout`, `fetchStatus`, `refund`, optional `complete`, `webhookRef`), siehe `src/modules/payments/payments.service.js` und `provider-module.js`.
+
+## Gutscheine
+
+Modul `vouchers` (optional, standardmäßig an, braucht `bookings`). Menü *Gutscheine*. Zwei Arten; verkauft wird in der Verwaltung, eingelöst beim Buchen (ein Code je Buchung, nur bei Preisen).
+
+- **Wertgutschein:** fester Betrag, wirkt wie eine Zahlung. Der Preis und die USt. bleiben gleich; Rechnung, Bestätigung und Seite der Buchung zeigen „Bezahlt mit Gutschein …“ und den offenen Betrag (`bookings.voucher_cents`, `invoices.voucher_cents`). Deckt er alles, ist die Buchung bezahlt (Zahlungsart „Gutschein“), sonst wird der Rest auf Rechnung oder online bezahlt. **Restguthaben bleibt auf dem Code** und wird Buchenden angezeigt.
+- **Rabattcode:** Prozent oder fester Betrag, wird als eigene Position je USt.-Satz abgezogen (senkt also die USt.). Bedingungen: Zeitraum, Anzahl Einlösungen insgesamt und je E-Mail, Mindestbetrag, nur bestimmte Veranstaltungen oder Kategorien.
+- **Wann angerechnet:** direkte Buchung sofort (online: mit der Reservierung); Anfrage und Warteliste erst beim Bestätigen. Verfällt eine Online-Reservierung, geht der Betrag auf den Gutschein zurück und wird beim neuen Zahlungsversuch wieder angerechnet.
+- **Storno:** Der Gutschein-Anteil geht auf den Gutschein zurück (nicht ausgezahlt), eine Stornogebühr wird zuerst damit verrechnet. Ist der Gutschein inzwischen abgelaufen, verlängert er sich um die Tage aus *Gutscheine → Einstellungen* (Vorgabe 90). Bei Storno einzelner Personen wird der Rabatt neu berechnet; vom Gutschein bleibt höchstens der neue Preis angerechnet, Bezahltes wird zuerst bar erstattet.
+- **Verwaltung:** einzeln oder als Serie (bis 500 Codes, mit Namen der Serie) anlegen, Code selbst wählen oder erzeugen lassen (`XXXX-XXXX`, ohne verwechselbare Zeichen; Groß-/Kleinschreibung und Bindestriche egal), PDF ansehen und per Mail schicken (Warteschlange des Moduls `messages`), Guthaben korrigieren (mit Grund), sperren, löschen solange unbenutzt, CSV-Export. Jede Bewegung steht im Kontobuch (`voucher_transactions`: Ausgabe, Einlösung, Rückbuchung, Korrektur), Einlösungen sperren die Zeile (`FOR UPDATE`).
+- **API:** `POST /api/vouchers/check` (`{ code, occurrence_id, email, amount }`) prüft einen Code vorab; beim Buchen Feld `voucher_code`. Fehlversuche je IP begrenzt (30 in 15 Minuten). `…/bookings/options` meldet mit `voucher: true`, ob ein Code-Feld angeboten wird.
+- **Später:** Leistungsgutschein (für eine bestimmte Leistung statt eines Betrags), wenn weiteres Buchbares dazukommt.
 
 ## Texte und Links
 

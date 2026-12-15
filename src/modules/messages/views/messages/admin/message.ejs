@@ -9,7 +9,7 @@
       <dt>An</dt><dd><%= p.to %></dd>
       <% if (p.replyTo) { %><dt>Antworten an</dt><dd><%= p.replyTo %></dd><% } %>
       <dt>Anlass</dt><dd><%= label || '–' %></dd>
-      <% if (p.attachments && p.attachments.length) { %><dt>Anhang</dt><dd>PDF der Buchung<% if (entry.ref_type === 'booking') { %> (<a href="/admin/messages/bookings/<%= entry.ref_id %>/pdf" target="_blank" rel="noopener">aktuellen Stand ansehen</a>)<% } %></dd><% } %>
+      <% if (p.attachments && p.attachments.length) { %><dt>Anhang</dt><dd><%= entry.ref_type === 'voucher' ? 'Gutschein als PDF' : 'PDF der Buchung' %><% if (entry.ref_type === 'booking') { %> (<a href="/admin/messages/bookings/<%= entry.ref_id %>/pdf" target="_blank" rel="noopener">aktuellen Stand ansehen</a>)<% } %></dd><% } %>
     </dl>
     <iframe class="mail-preview" sandbox srcdoc="<%= p.html %>" title="Inhalt der Nachricht"></iframe>
   </div>
@@ -21,7 +21,7 @@
       <% if (entry.status === 'pending' && entry.attempts) { %><dt>Nächster Versuch</dt><dd><%= formatDateTime(entry.next_attempt_at) %></dd><% } %>
       <% if (entry.last_error) { %><dt>Letzter Fehler</dt><dd class="bad small"><%= entry.last_error %></dd><% } %>
     </dl>
-    <% if (entry.ref_type === 'booking') { %><p class="small"><a href="/admin/bookings/<%= entry.ref_id %>">zur Buchung</a></p><% } %>
+    <% if (entry.ref_type === 'booking') { %><p class="small"><a href="/admin/bookings/<%= entry.ref_id %>">zur Buchung</a></p><% } %><% if (entry.ref_type === 'voucher') { %><p class="small"><a href="/admin/vouchers/<%= entry.ref_id %>">zum Gutschein</a></p><% } %>
     <div class="stack">
       <% if (entry.status === 'failed') { %><form method="post" action="/admin/messages/outbox/<%= entry.id %>/retry"><button class="btn sm">Erneut versuchen</button></form><% } %>
       <% if (entry.status === 'sent') { %><form method="post" action="/admin/messages/outbox/<%= entry.id %>/resend" onsubmit="return confirm('Diese Nachricht nochmals senden?')"><button class="btn ghost sm">Nochmals senden</button></form><% } %>
