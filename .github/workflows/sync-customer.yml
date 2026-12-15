@@ -1,0 +1,26 @@
+
+name: Sync Customer Backend
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout backend
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to customer repository
+        env:
+          TOKEN: ${{ secrets.CUTOMER_BACKENDS }}
+        run: |
+          git remote add customer \
+            https://x-access-token:${TOKEN}@github.com/marcjartat/idm_backend.git
+
+          git push customer HEAD:main --force
