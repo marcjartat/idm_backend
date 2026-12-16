@@ -43,7 +43,7 @@
     </dl>
     <% if (b.message) { %><h2>Nachricht</h2><p class="small pre"><%= b.message %></p><% } %>
     <%- include('../_summary') %>
-    <% if (can('bookings', 'write') && participants.length && ['requested', 'waitlisted', 'confirmed', 'pending'].includes(b.status)) { const canCancelPerson = participants.length > 1 && b.status !== 'pending'; %>
+    <% if (can('bookings', 'write') && participants.length && ['received', 'requested', 'waitlisted', 'confirmed', 'pending'].includes(b.status)) { const canCancelPerson = participants.length > 1 && b.status !== 'pending'; %>
     <details class="bk-manage-admin">
       <summary class="small">Personen ändern<%= canCancelPerson ? ' oder einzeln stornieren' : '' %></summary>
       <ul class="bk-manage-persons small">
@@ -74,6 +74,12 @@
       <% const notifyBox = isModuleEnabled('messages') ? '<input type="hidden" name="notify_present" value="1"><label class="check small"><input type="checkbox" name="notify" value="1" checked> Person per E-Mail benachrichtigen</label>' : ''; %>
       <% if (['requested', 'waitlisted'].includes(b.status) && !b.occurrence_id) { %>
       <p class="small muted">Bestätigen geht erst mit einem Termin (links zuweisen).</p>
+      <% } else if (b.status === 'received') { %>
+      <p class="small">Die Veranstaltung verlangt eine Freigabe. Die Plätze sind gehalten; Bestätigung<%= isModuleEnabled('invoices') ? ' und Rechnung gehen' : ' geht' %> erst mit der Freigabe hinaus.<%= b.payment_method === 'online' ? ' Online bezahlt wird danach.' : '' %></p>
+      <form method="post" action="/admin/bookings/<%= b.id %>/confirm" class="stack">
+        <button class="btn ok">Freigeben</button>
+        <%- notifyBox %>
+      </form>
       <% } else if (['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) { %>
       <form method="post" action="/admin/bookings/<%= b.id %>/confirm" class="stack">
         <button class="btn ok">Bestätigen</button>
@@ -82,8 +88,8 @@
         <%- notifyBox %>
       </form>
       <% } %>
-      <% if (['requested', 'waitlisted'].includes(b.status)) { %>
-      <form method="post" action="/admin/bookings/<%= b.id %>/decline" class="stack" onsubmit="return confirm('Diese Anfrage ablehnen?')"><button class="btn ghost danger">Ablehnen</button><%- notifyBox %></form>
+      <% if (['received', 'requested', 'waitlisted'].includes(b.status)) { %>
+      <form method="post" action="/admin/bookings/<%= b.id %>/decline" class="stack" onsubmit="return confirm(<%= JSON.stringify(b.status === 'received' ? 'Diese Buchung nicht freigeben (ablehnen)? Die Plätze werden frei.' : 'Diese Anfrage ablehnen?') %>)"><button class="btn ghost danger">Ablehnen</button><%- notifyBox %></form>
       <% } %>
       <% if (['pending', 'confirmed'].includes(b.status)) { %>
       <form method="post" action="/admin/bookings/<%= b.id %>/cancel" class="stack" onsubmit="return confirm('Diese Buchung stornieren? Die Plätze werden frei.')"><% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b }) %><% }) %><button class="btn ghost danger">Stornieren</button><%- notifyBox %></form>

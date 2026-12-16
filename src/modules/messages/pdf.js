@@ -6,7 +6,7 @@ const { MARGIN, GREY, startDoc, addressLines } = require('./pdf-layout');
 // PDF zu einer Buchung (Bestätigung, Anfrage, Warteliste, Storno) im gemeinsamen Layout (pdf-layout.js),
 // in der Sprache von data.lang (render.bookingData: Sprache der Buchung). Texte: pdf.* in src/i18n.
 
-const TITLE_KEYS = { confirmed: 'pdf.title.confirmed', pending: 'pdf.title.pending', requested: 'pdf.title.requested', waitlisted: 'pdf.title.waitlisted', declined: 'pdf.title.declined', cancelled: 'pdf.title.cancelled' };
+const TITLE_KEYS = { received: 'pdf.title.received', confirmed: 'pdf.title.confirmed', pending: 'pdf.title.pending', requested: 'pdf.title.requested', waitlisted: 'pdf.title.waitlisted', declined: 'pdf.title.declined', cancelled: 'pdf.title.cancelled' };
 const titleOf = (b, lang) => i18n.t(lang, TITLE_KEYS[b.status] || 'pdf.title.pending');
 
 /** data: render.bookingData(); settings: Einstellungen → Buffer */
@@ -35,6 +35,7 @@ async function bookingPdf(data, settings) {
   doc.fillColor('black');
   if (data.locations.length) doc.text(T('pdf.location', { list: data.locations.join(', ') }), { width });
   if (b.status === 'requested') doc.moveDown(0.5).fillColor(GREY).text(T('pdf.request_note'), { width }).fillColor('black');
+  if (b.status === 'received') doc.moveDown(0.5).fillColor(GREY).text(T('pdf.received_note'), { width }).fillColor('black');
   if (b.status === 'waitlisted') doc.moveDown(0.5).fillColor(GREY).text(T('pdf.waitlist_note'), { width }).fillColor('black');
 
   // Teilnehmende

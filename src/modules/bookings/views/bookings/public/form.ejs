@@ -18,6 +18,7 @@
   <% } else if (ctx.isRequest) { %><p class="notice ok"><%= t('form.request_note') %></p>
   <% } else if (a.state === 'waitlist') { %><p class="notice warn"><%= t('form.waitlist_note') %></p>
   <% } else if (a.seats_left != null) { %><p class="small muted"><%= a.seats_left === 1 ? t('form.seats_left_one') : t('form.seats_left', { n: a.seats_left }) %></p><% } %>
+  <% if (ctx.needsApproval && a.state !== 'waitlist') { %><p class="notice ok"><%= t('form.approval_note') %></p><% } %>
 
   <% if (Object.keys(errors).length) { %><p class="notice bad"><%= t('form.check_errors') %><% ['booking', 'participants', 'terms', 'privacy'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
 
@@ -109,7 +110,7 @@
       <% }) %>
       <% if (p.invoice) { %><label class="check"><input type="radio" name="payment" value="invoice"<%= sel === 'invoice' ? ' checked' : '' %>> <b><%= t('form.pay_invoice') %></b> <span class="small muted">(<%= t('form.pay_invoice_hint') %>)</span></label><% } %>
       <% if (errors.payment) { %><small class="errmsg"><%= errors.payment %></small><% } %>
-      <p class="small muted"><%= t('form.hold_note', { minutes: ctx.holdMinutes }) %></p>
+      <p class="small muted"><%= ctx.needsApproval ? t('form.approval_pay_note') : t('form.hold_note', { minutes: ctx.holdMinutes }) %></p>
     </div>
     <% } %>
 

@@ -14,6 +14,7 @@ const events = require('../../lib/events');
 const i18n = require('../../lib/i18n');
 
 const STATUSES = {
+  received: 'Eingegangen',
   requested: 'Angefragt',
   waitlisted: 'Warteliste',
   pending: 'Wartet auf Zahlung',
@@ -125,6 +126,8 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
   const counts = (await repo.seatCounts([o.id]))[o.id];
   const availability = settings.availability(o, counts);
   const isRequest = !admin && s.mode === 'request';
+  // Direkt buchen mit Freigabe: neue Buchungen stehen auf „eingegangen“, bis das Team sie freigibt (die Verwaltung bucht immer bestätigt)
+  const needsApproval = !admin && s.mode === 'direct' && !!s.approval_required;
   const quantity = s.participant_mode === 'quantity';
   const open = admin ? o.status !== 'cancelled'
     : isRequest ? !['cancelled', 'past', 'unpublished', 'closed', 'not_yet_open'].includes(availability.state) : availability.can_book;
@@ -132,7 +135,7 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
   const salutations = await salutationOptions(lang);
   const legal = await legalUrls(lang);
   return {
-    occurrence: o, setting: s, lang, isRequest, quantity, availability, open, admin,
+    occurrence: o, setting: s, lang, isRequest, needsApproval, quantity, availability, open, admin,
     salutations, required: requiredFor(s, salutations, admin), maxPerBooking: settings.maxPerBooking(s),
     privacyUrl: admin ? null : legal.privacy,
     intro: admin ? null : await introText('booking_intro', lang, { deadline: availability.closes_at ? require('../../lib/time').formatInZone(availability.closes_at, o.timezone, lang) : null }),
@@ -440,7 +443,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
     if (ctx.isRequest) status = 'requested';
     else {
       const left = o.capacity ? o.capacity - counts.taken : Infinity;
-      if (need <= left || (admin && allowOverbooking)) status = 'confirmed';
+      if (need <= left || (admin && allowOverbooking)) status = ctx.needsApproval ? 'received' : 'confirmed';
       else if (admin) throw new ValidationError({ booking: `Nicht genug Plätze frei (${Math.max(0, left)} frei, ${need} benötigt). Zum Überbuchen „Überbuchung zulassen“ anhaken.` });
       else if (o.waitlist_enabled && left <= 0) status = 'waitlisted';
       else if (left > 0) throw new ValidationError({ participants: left === 1 ? T('booking.err.seats_left_one') : T('booking.err.seats_left', { n: left }) });
@@ -452,6 +455,8 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
     // Online bezahlen: Plätze halten, bestätigt wird mit der Zahlung
     const online = status === 'confirmed' && r.payWith && due > 0;
     if (online) status = 'pending';
+    // Eingegangen (Freigabe notwendig): gewählte Online-Zahlung merken, bezahlt wird nach der Freigabe
+    const payLater = status === 'received' && r.payWith && total > 0;
     const year = new Date().getFullYear();
     const n = await repo.nextNumber(conn, 'booking', String(year));
     const byVoucher = cover > 0 && !(due > 0);
@@ -461,9 +466,9 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
       price_fixed_at: ctx.isRequest ? ctx.setting.price_fixed_at : 'booking',
       currency: config.currency, total_cents: total,
       voucher_id: voucher ? voucher.id : null, voucher_code: voucher ? voucher.code : null, voucher_cents: cover,
-      payment_method: online ? 'online' : byVoucher ? 'voucher' : 'invoice', payment_provider: online ? r.payWith : null,
+      payment_method: online || payLater ? 'online' : byVoucher ? 'voucher' : 'invoice', payment_provider: online || payLater ? r.payWith : null,
       hold_until: online ? holdUntil() : null,
-      payment_status: (status === 'confirmed' || online) && total > 0 ? (byVoucher ? 'paid' : 'open') : 'none',
+      payment_status: (status === 'confirmed' || status === 'received' || online) && total > 0 ? (byVoucher ? 'paid' : 'open') : 'none',
       paid_at: byVoucher ? new Date() : null,
       terms_accepted_at: ctx.termsUrl ? new Date() : null, privacy_accepted_at: ctx.privacyUrl ? new Date() : null, source, lang: ctx.lang,
       confirmed_at: status === 'confirmed' ? new Date() : null,
@@ -614,7 +619,7 @@ async function assignableOccurrences(b) {
 /** opts: { allowOverbooking, notify: Person benachrichtigen (Vorgabe ja) } */
 async function confirm(id, { allowOverbooking = false, notify = true } = {}, user) {
   const b = await getOr404(id);
-  if (!['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) throw new ValidationError({ action: 'Nur Anfragen, Wartelisten- und offene Buchungen lassen sich bestätigen.' });
+  if (!['received', 'requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) throw new ValidationError({ action: 'Nur eingegangene Buchungen, Anfragen, Wartelisten- und offene Buchungen lassen sich bestätigen.' });
   if (!b.occurrence_id) throw new ValidationError({ action: 'Bitte zuerst einen Termin zuweisen.' });
   const participants = await repo.participantsFor(id);
   let items = await repo.itemsFor(id);
@@ -629,7 +634,7 @@ async function confirm(id, { allowOverbooking = false, notify = true } = {}, use
   await withTransaction(async (conn) => {
     await repo.lockOccurrence(conn, b.occurrence_id);
     const counts = (await repo.seatCounts([b.occurrence_id], conn))[b.occurrence_id];
-    const held = b.status === 'pending' ? b.quantity : 0; // zählt schon
+    const held = ['pending', 'received'].includes(b.status) ? b.quantity : 0; // zählt schon
     const left = b.capacity ? b.capacity - (counts.taken - held) : Infinity;
     if (b.quantity > left && !allowOverbooking)
       throw new ValidationError({ action: `Nicht genug Plätze frei (${Math.max(0, left)} frei, ${b.quantity} benötigt). Zum Überbuchen „Überbuchung zulassen“ anhaken.` });
@@ -649,9 +654,9 @@ async function confirm(id, { allowOverbooking = false, notify = true } = {}, use
 
 async function decline(id, user, { notify = true } = {}) {
   const b = await getOr404(id);
-  if (!['requested', 'waitlisted'].includes(b.status)) throw new ValidationError({ action: 'Nur Anfragen und Wartelisten-Einträge lassen sich ablehnen.' });
-  await withTransaction((conn) => repo.update(conn, id, { status: 'declined', cancelled_at: new Date() }, user.id));
-  await events.emit('booking.declined', { id, notify, userId: user.id });
+  if (!['received', 'requested', 'waitlisted'].includes(b.status)) throw new ValidationError({ action: 'Nur eingegangene Buchungen, Anfragen und Wartelisten-Einträge lassen sich ablehnen.' });
+  await withTransaction((conn) => repo.update(conn, id, { status: 'declined', cancelled_at: new Date(), ...(b.payment_status === 'open' ? { payment_status: 'none' } : {}) }, user.id));
+  await events.emit('booking.declined', { id, from: b.status, notify, userId: user.id });
 }
 
 /**

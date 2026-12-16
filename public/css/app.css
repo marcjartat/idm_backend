@@ -190,7 +190,7 @@ ul.plain li{padding:.15rem 0}
 /* Buchungen */
 .booking-settings [hidden],.booking-form [hidden]{display:none}
 .occ-booking{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 .2rem}
-.bk-requested{background:var(--infobg);color:var(--info)}.bk-waitlisted,.bk-pending{background:var(--warnbg);color:var(--warn)}
+.bk-requested{background:var(--infobg);color:var(--info)}.bk-received,.bk-waitlisted,.bk-pending{background:var(--warnbg);color:var(--warn)}
 .bk-confirmed{background:var(--okbg);color:var(--ok)}.bk-declined,.bk-cancelled,.bk-expired{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
 .bk-people{display:grid;gap:.6rem;margin:.4rem 0}
 .bk-person{position:relative;border:1px solid var(--line);border-radius:var(--r2,8px);padding:.4rem 2.8rem .4rem .8rem;background:var(--soft)}

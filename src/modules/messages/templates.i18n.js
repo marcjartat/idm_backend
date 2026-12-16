@@ -21,6 +21,7 @@ const en = {
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>You will also find the booking confirmation attached. You can view your booking at any time here: {{link}}</p>
 <p>We look forward to seeing you!</p>
 <p>Kind regards<br>{{absender}}</p>`,
@@ -30,6 +31,21 @@ const en = {
     body: `<p>Dear {{vorname}} {{nachname}},</p>
 <p>thank you for your request for <b>{{veranstaltung}}</b> for {{anzahl}} person(s). We will get back to you with a suggested date. Your place is only fixed once we confirm.</p>
 <p>You can view your request here: {{link}}</p>
+<p>Kind regards<br>{{absender}}</p>`,
+  },
+  booking_received: {
+    subject: 'Your booking {{buchungsnummer}} has been received: {{veranstaltung}}',
+    body: `<p>Dear {{vorname}} {{nachname}},</p>
+<p>thank you for your booking for <b>{{veranstaltung}}</b> on {{termin}}. We have received your booking and reserved the places for you. We will review it and confirm it as soon as possible; your booking is only fixed once we confirm.</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>You can view your booking here: {{link}}</p>
+<p>Kind regards<br>{{absender}}</p>`,
+  },
+  booking_declined: {
+    subject: 'Your booking {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Dear {{vorname}} {{nachname}},</p>
+<p>unfortunately we cannot confirm your booking for <b>{{veranstaltung}}</b> on {{termin}}. We would be happy to advise you on other dates.</p>
 <p>Kind regards<br>{{absender}}</p>`,
   },
   request_received: {
@@ -55,6 +71,7 @@ const en = {
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>You will also find the confirmation attached. Your booking: {{link}}</p>
 <p>Kind regards<br>{{absender}}</p>`,
   },
@@ -128,6 +145,7 @@ const it = {
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>In allegato trovi anche la conferma di prenotazione. Puoi visualizzare la prenotazione in qualsiasi momento qui: {{link}}</p>
 <p>Ti aspettiamo!</p>
 <p>Cordiali saluti<br>{{absender}}</p>`,
@@ -137,6 +155,21 @@ const it = {
     body: `<p>Gentile {{vorname}} {{nachname}},</p>
 <p>grazie per la richiesta per <b>{{veranstaltung}}</b> per {{anzahl}} persona/e. Ti contatteremo con una proposta di data. Il posto è garantito solo con la nostra conferma.</p>
 <p>Puoi visualizzare la richiesta qui: {{link}}</p>
+<p>Cordiali saluti<br>{{absender}}</p>`,
+  },
+  booking_received: {
+    subject: 'La tua prenotazione {{buchungsnummer}} è stata ricevuta: {{veranstaltung}}',
+    body: `<p>Gentile {{vorname}} {{nachname}},</p>
+<p>grazie per la tua prenotazione per <b>{{veranstaltung}}</b> del {{termin}}. Abbiamo ricevuto la tua prenotazione e riservato i posti per te. La verificheremo e la confermeremo al più presto; la prenotazione è definitiva solo con la nostra conferma.</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>Puoi vedere la tua prenotazione qui: {{link}}</p>
+<p>Cordiali saluti<br>{{absender}}</p>`,
+  },
+  booking_declined: {
+    subject: 'La tua prenotazione {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Gentile {{vorname}} {{nachname}},</p>
+<p>purtroppo non possiamo confermare la tua prenotazione per <b>{{veranstaltung}}</b> del {{termin}}. Saremo lieti di consigliarti altre date.</p>
 <p>Cordiali saluti<br>{{absender}}</p>`,
   },
   request_received: {
@@ -162,6 +195,7 @@ const it = {
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>In allegato trovi anche la conferma. La tua prenotazione: {{link}}</p>
 <p>Cordiali saluti<br>{{absender}}</p>`,
   },
@@ -235,6 +269,7 @@ const es = {
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>También encontrará la confirmación de reserva en el archivo adjunto. Puede consultar su reserva en cualquier momento aquí: {{link}}</p>
 <p>¡Le esperamos!</p>
 <p>Un cordial saludo<br>{{absender}}</p>`,
@@ -244,6 +279,21 @@ const es = {
     body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
 <p>muchas gracias por su solicitud para <b>{{veranstaltung}}</b> para {{anzahl}} persona(s). Nos pondremos en contacto con una propuesta de fecha. La plaza solo queda fijada con nuestra confirmación.</p>
 <p>Puede consultar su solicitud aquí: {{link}}</p>
+<p>Un cordial saludo<br>{{absender}}</p>`,
+  },
+  booking_received: {
+    subject: 'Hemos recibido su reserva {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
+<p>gracias por su reserva para <b>{{veranstaltung}}</b> el {{termin}}. Hemos recibido su reserva y le hemos reservado las plazas. La revisaremos y la confirmaremos lo antes posible; la reserva solo es definitiva con nuestra confirmación.</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>Puede ver su reserva aquí: {{link}}</p>
+<p>Un cordial saludo<br>{{absender}}</p>`,
+  },
+  booking_declined: {
+    subject: 'Su reserva {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
+<p>lamentablemente no podemos confirmar su reserva para <b>{{veranstaltung}}</b> el {{termin}}. Con gusto le asesoraremos sobre otras fechas.</p>
 <p>Un cordial saludo<br>{{absender}}</p>`,
   },
   request_received: {
@@ -269,6 +319,7 @@ const es = {
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>También encontrará la confirmación en el archivo adjunto. Su reserva: {{link}}</p>
 <p>Un cordial saludo<br>{{absender}}</p>`,
   },

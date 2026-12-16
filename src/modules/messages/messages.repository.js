@@ -98,7 +98,7 @@ async function proofsToRemind(days) {
        JOIN event_occurrences o ON o.id = b.occurrence_id
       WHERE x.status IN ('open', 'rejected') AND x.due_date IS NOT NULL AND x.reminded_at IS NULL
         AND x.due_date <= CURRENT_DATE() + INTERVAL ? DAY AND x.due_date >= CURRENT_DATE()
-        AND b.status IN ('requested', 'waitlisted', 'pending', 'confirmed')
+        AND b.status IN ('received', 'requested', 'waitlisted', 'pending', 'confirmed')
         AND (o.starts_at IS NULL OR o.starts_at >= UTC_TIMESTAMP())`, [days]);
   const by = new Map();
   for (const r of rows) {

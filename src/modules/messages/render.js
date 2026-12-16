@@ -100,6 +100,9 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
         : `<p><b>${escapeHtml(T('form.quantity'))}:</b> ${escapeHtml(String(b.quantity))}</p>`,
       positionen: itemsTable(data, lang),
       link: link(data.url),
+      // Bestätigt, online zu bezahlen und noch offen (z. B. nach Freigabe oder Anfrage): Bitte mit Link zur Bezahlung
+      zahlung: b.status === 'confirmed' && b.payment_method === 'online' && b.payment_status === 'open' && b.total_cents - (b.voucher_cents || 0) > 0
+        ? `<p>${escapeHtml(T('msg.pay_online', { amount: money(b.total_cents - (b.voucher_cents || 0)) }))} ${link(data.url + '#bezahlen')}</p>` : '',
       link_verwaltung: link(`${config.publicUrl}/admin/bookings/${b.id}`),
       nachweise: openProofs.length
         ? `<ul>${openProofs.map((p) => `<li>${escapeHtml(p.label)} – ${escapeHtml(participantName(p.participant_id))}${p.due_date ? ', ' + escapeHtml(T('msg.until', { date: time.formatDate(p.due_date, { lang }) })) : ''}${p.status === 'rejected' ? ' (' + escapeHtml(T('requirements.proof_status.rejected')) + ')' : ''}</li>`).join('')}</ul>`
@@ -177,13 +180,26 @@ function wrapMail(bodyHtml, settings, lang = i18n.MAIN) {
 ${head}${bodyHtml}${foot}</div></body></html>`;
 }
 
+// Vorlagen, in denen die Bitte um Online-Zahlung nicht fehlen darf (auch in eigenen Texten ohne {{zahlung}})
+const PAY_KEYS = ['booking_confirmed', 'request_confirmed'];
+
+/** Eigener Text ohne {{zahlung}}: Bitte um Zahlung nach den Positionen einfügen, sonst vor dem Link bzw. am Ende */
+function withPayment(html, key) {
+  if (!PAY_KEYS.includes(key) || /\{\{\s*zahlung\s*\}\}/.test(html)) return html;
+  const block = '<p>{{zahlung}}</p>';
+  const after = html.match(/<p>\s*\{\{\s*positionen\s*\}\}\s*<\/p>/);
+  if (after) return html.replace(after[0], after[0] + block);
+  const i = html.search(/<p>(?:(?!<\/p>)[\s\S])*\{\{\s*link\s*\}\}/);
+  return i >= 0 ? html.slice(0, i) + block + html.slice(i) : html + block;
+}
+
 /**
- * Vorlage für eine Buchung füllen. tpl: { subject, body }; lang: Sprache der Werte (Standard: data.lang)
+ * Vorlage für eine Buchung füllen. tpl: { subject, body, key }; lang: Sprache der Werte (Standard: data.lang)
  * → { subject, html (ganze Mail), text, body (nur der gefüllte Text) }
  */
 function renderTemplate(tpl, data, settings, extra, lang = data.lang || i18n.MAIN) {
   const v = values(data, settings, extra, lang);
-  const body = fillHtml(tpl.body, v);
+  const body = fillHtml(withPayment(tpl.body, tpl.key), v);
   return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings, lang), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
 }
 

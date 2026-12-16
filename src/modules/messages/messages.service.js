@@ -196,7 +196,7 @@ async function queueForBooking(key, bookingId, { extra = {}, userId = null, forc
   if (!data) return null;
   const to = def.recipient === 'staff' ? settings.staff_email : data.booking.email;
   if (!to) return null;
-  const m = render.renderTemplate(textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations()), data, settings, extra, lang);
+  const m = render.renderTemplate({ ...textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations()), key }, data, settings, extra, lang);
   let attachments = [];
   if (tpl.attach_pdf && def.recipient === 'booker') {
     if (def.pdf === 'invoice') attachments = invoiceIds.map((id) => ({ type: 'invoice_pdf', invoice_id: id }));
@@ -314,7 +314,7 @@ const manualKeys = (key) => {
 
 /* ---------- Auslöser ---------- */
 
-const CREATED = { confirmed: 'booking_confirmed', requested: 'request_received', waitlisted: 'waitlisted' };
+const CREATED = { confirmed: 'booking_confirmed', received: 'booking_received', requested: 'request_received', waitlisted: 'waitlisted' };
 
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -352,8 +352,8 @@ const handlers = {
   async 'booking.expired'({ id }) {
     await queueForBooking('payment_expired', id);
   },
-  async 'booking.declined'({ id, notify, userId }) {
-    if (notify !== false) await queueForBooking('request_declined', id, { userId });
+  async 'booking.declined'({ id, from, notify, userId }) {
+    if (notify !== false) await queueForBooking(from === 'received' ? 'booking_declined' : 'request_declined', id, { userId });
   },
   async 'booking.cancelled'({ id, notify, userId, by, from, refundOnline, refundManual }) {
     if (notify !== false) await queueForBooking('booking_cancelled', id, { userId });

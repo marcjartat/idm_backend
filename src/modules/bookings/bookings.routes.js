@@ -229,6 +229,8 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
       payment: ctx.payment ? { invoice: ctx.payment.invoice, online: ctx.payment.online.map((p) => ({ key: p.key, label: p.label })) } : null,
       // true: Feld voucher_code (Gutschein- oder Rabattcode) möglich; vorab prüfen mit POST /api/vouchers/check
       voucher: !!ctx.acceptsVoucher,
+      // true: Freigabe notwendig, die Buchung steht zuerst auf „received“ (eingegangen) und wird vom Team bestätigt
+      approval: !!ctx.needsApproval,
       // Erweiterungen, z. B. requirements: was je Person abgefragt wird
       ...service.apiOptions(ctx, req.lang),
     },

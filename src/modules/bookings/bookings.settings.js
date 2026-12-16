@@ -19,7 +19,7 @@ const PRICE_FIXED = { request: 'bei der Anfrage', confirmation: 'bei der Bestät
 const PARTICIPANT_MODES = { names: 'Namen aller Teilnehmenden', quantity: 'Nur die Anzahl (z. B. Tickets)' };
 // Wie bezahlt wird (Online nur mit dem Modul payments und einem eingerichteten Anbieter)
 const PAYMENT_OPTIONS = { invoice: 'Nur auf Rechnung', online: 'Nur online', both: 'Online oder auf Rechnung (zur Wahl)' };
-const NONE = { mode: 'none', external_system_id: null, event_requests: 0, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice',
+const NONE = { mode: 'none', external_system_id: null, event_requests: 0, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice', approval_required: 0,
   salutation_required: 0, company_required: 0, participant_email_required: 0, max_per_booking: null,
   manage_edit: 0, manage_cancel: 0, manage_cancel_persons: 0, manage_days: null };
 // Technische Obergrenze Personen je Buchung, wenn die Buchungsart keine eigene Höchstzahl hat
@@ -73,6 +73,8 @@ async function readSettings(body) {
   const s = { mode, external_system_id: null, price_fixed_at: PRICE_FIXED[body.booking_price_fixed_at] ? body.booking_price_fixed_at : config.booking.priceFixedAt,
     participant_mode: body.booking_participant_mode === 'quantity' && mode !== 'external' ? 'quantity' : 'names',
     payment_options: PAYMENT_OPTIONS[body.booking_payment_options] ? body.booking_payment_options : 'invoice',
+    // Nur bei direkter Buchung: neue Buchungen erst nach Freigabe bestätigt
+    approval_required: body.booking_approval_required === '1' && mode === 'direct' ? 1 : 0,
     // Nur an der Veranstaltung gespeichert
     event_requests: body.booking_event_requests === '1' && (mode === 'direct' || mode === 'request') ? 1 : 0,
     event_request_min: null,
@@ -119,6 +121,7 @@ function formValues(s, body) {
       price_fixed_at: body.booking_price_fixed_at || config.booking.priceFixedAt,
       participant_mode: body.booking_participant_mode || 'names',
       payment_options: body.booking_payment_options || 'invoice',
+      approval_required: body.booking_approval_required === '1',
       event_requests: body.booking_event_requests === '1',
       event_request_min: body.booking_event_request_min || '',
       salutation_required: body.booking_salutation_required === '1',
@@ -136,6 +139,7 @@ function formValues(s, body) {
     price_fixed_at: (s && s.price_fixed_at) || config.booking.priceFixedAt,
     participant_mode: (s && s.participant_mode) || 'names',
     payment_options: (s && s.payment_options) || 'invoice',
+    approval_required: !!(s && s.approval_required),
     event_requests: !!(s && s.event_requests),
     event_request_min: s && s.event_request_min ? String(s.event_request_min) : '',
     salutation_required: !!(s && s.salutation_required),
@@ -156,6 +160,7 @@ const allowsEventRequests = (s) => !!s && !!s.event_requests && (s.mode === 'dir
 const describe = (s, system = null) => {
   if (!s) return MODES.none;
   let t = MODES[s.mode] || s.mode;
+  if (s.mode === 'direct' && s.approval_required) t += ', Freigabe notwendig';
   if (s.mode === 'request') t += `, Preis gilt ${PRICE_FIXED[s.price_fixed_at]}`;
   if ((s.mode === 'direct' || s.mode === 'request') && s.participant_mode === 'quantity') t += ', nur Anzahl';
   if ((s.mode === 'direct' || s.mode === 'request') && s.payment_options && s.payment_options !== 'invoice') t += `, ${PAYMENT_OPTIONS[s.payment_options]}`;

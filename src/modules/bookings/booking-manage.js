@@ -19,7 +19,7 @@ const { HttpError, ValidationError } = require('../../lib/errors');
 
 const DAY = 86400000;
 // Laufende Buchungen, an denen sich Personen ändern lassen
-const LIVE = ['requested', 'waitlisted', 'confirmed'];
+const LIVE = ['received', 'requested', 'waitlisted', 'confirmed'];
 
 /** Wirksame Buchungsart einer Buchung (des Termins, ohne Termin der Veranstaltung) oder null */
 async function settingFor(b) {
@@ -149,7 +149,7 @@ async function cancelParticipant(b, participantId, { by = 'admin', user = null, 
   const p = participants.find((x) => x.id === participantId);
   if (!p) throw new HttpError(404, 'Person nicht gefunden');
   if (by === 'booker' && !(await state(b, participants)).can_cancel_persons) throw new ValidationError({ manage: T('manage.err.not_allowed') });
-  if (!LIVE.includes(b.status)) throw new ValidationError({ manage: by === 'admin' ? 'Personen lassen sich nur bei bestätigten Buchungen, Anfragen und Wartelisten-Einträgen stornieren.' : T('manage.err.not_allowed') });
+  if (!LIVE.includes(b.status)) throw new ValidationError({ manage: by === 'admin' ? 'Personen lassen sich nur bei bestätigten und eingegangenen Buchungen, Anfragen und Wartelisten-Einträgen stornieren.' : T('manage.err.not_allowed') });
   if (participants.length < 2) throw new ValidationError({ manage: T('manage.err.last_person') });
 
   const result = { refundOnline: 0, refundManual: 0 };

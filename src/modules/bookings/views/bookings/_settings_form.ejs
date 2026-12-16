@@ -21,6 +21,10 @@
           <% Object.entries(ext.modes).filter(([k]) => ext.child || k !== 'none').forEach(([k, l]) => { %><option value="<%= k %>"<%= v.mode === k ? ' selected' : '' %>><%= l %></option><% }) %>
         </select>
         <% if (errors.booking_mode) { %><small class="errmsg"><%= errors.booking_mode %></small><% } %></label>
+      <div class="field wide" data-bk-show="direct">
+        <label class="check"><input type="checkbox" name="booking_approval_required" value="1"<%= v.approval_required ? ' checked' : '' %>> Freigabe notwendig</label>
+        <small class="hint">Neue Buchungen stehen auf „Eingegangen“ und halten ihre Plätze. Bestätigt sind sie erst, wenn Sie sie unter Buchungen freigeben (oder ablehnen); erst dann gehen Bestätigung und Rechnung hinaus. Online bezahlt wird nach der Freigabe.</small>
+      </div>
       <label class="field" data-bk-show="direct request"><span class="lbl">Abgefragt wird</span>
         <select name="booking_participant_mode">
           <% Object.entries(ext.participantModes).forEach(([k, l]) => { %><option value="<%= k %>"<%= v.participant_mode === k ? ' selected' : '' %>><%= l %></option><% }) %>
@@ -76,7 +80,7 @@
         <small class="hint">Adresse, Beschriftung und Hinweis stehen im Katalog<% if (!locals.can || can('bookings', 'write')) { %>: <a href="/admin/booking-systems" target="_blank">Externe Buchungssysteme</a><% } %>.<% if (!(ext.systems || []).length) { %> Noch kein Eintrag vorhanden.<% } %></small>
         <% if (errors.booking_external_system) { %><small class="errmsg"><%= errors.booking_external_system %></small><% } %></label>
     </div>
-    <p class="muted small">Direkt: Buchung in dieser App, bezahlt wird auf Rechnung. Anfrage: Sie bestätigen oder lehnen jede Anfrage ab.<% if (!ext.child) { %> Termine übernehmen die Buchungsart, solange sie keine eigene haben.<% } %></p>
+    <p class="muted small">Direkt: Buchung in dieser App, sofort bestätigt (mit „Freigabe notwendig“ erst nach Ihrer Freigabe). Anfrage: Sie bestätigen oder lehnen jede Anfrage ab.<% if (!ext.child) { %> Termine übernehmen die Buchungsart, solange sie keine eigene haben.<% } %></p>
   </div>
 </div>
 <script src="/static/js/booking-settings.js" defer></script>

@@ -8,7 +8,7 @@
 const TEMPLATES = [
   {
     key: 'booking_confirmed', label: 'Buchung bestätigt', recipient: 'booker', attachPdf: true,
-    when: 'Direkt gebucht, oder eine offene Buchung wird in der Verwaltung bestätigt.',
+    when: 'Direkt gebucht, oder eine eingegangene bzw. offene Buchung wird in der Verwaltung bestätigt bzw. freigegeben.',
     subject: 'Ihre Buchung {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
 <p>vielen Dank für Ihre Buchung. Hiermit bestätigen wir Ihre Teilnahme:</p>
@@ -16,8 +16,20 @@ const TEMPLATES = [
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>Die Buchungsbestätigung finden Sie auch im Anhang. Ihre Buchung können Sie jederzeit hier ansehen: {{link}}</p>
 <p>Wir freuen uns auf Sie!</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'booking_received', label: 'Buchung eingegangen (Freigabe notwendig)', recipient: 'booker', attachPdf: false,
+    when: 'Direkt gebucht, die Veranstaltung verlangt aber eine Freigabe. Nach der Freigabe folgt „Buchung bestätigt“.',
+    subject: 'Ihre Buchung {{buchungsnummer}} ist eingegangen: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>vielen Dank für Ihre Buchung zu <b>{{veranstaltung}}</b> am {{termin}}. Ihre Buchung ist bei uns eingegangen, die Plätze sind für Sie reserviert. Wir prüfen sie und bestätigen sie so bald wie möglich; erst mit unserer Bestätigung ist die Buchung fix.</p>
+<p>{{teilnehmende}}</p>
+<p>{{positionen}}</p>
+<p>Ihre Buchung können Sie hier ansehen: {{link}}</p>
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
@@ -58,15 +70,24 @@ const TEMPLATES = [
 <p>{{zeiten}}</p>
 <p>{{teilnehmende}}</p>
 <p>{{positionen}}</p>
+<p>{{zahlung}}</p>
 <p>Die Bestätigung finden Sie auch im Anhang. Ihre Buchung: {{link}}</p>
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
     key: 'request_declined', label: 'Anfrage abgelehnt', recipient: 'booker', attachPdf: false,
-    when: 'Eine Anfrage oder ein Platz auf der Warteliste wird abgelehnt.',
+    when: 'Eine Anfrage oder ein Platz auf der Warteliste wird abgelehnt (eingegangene Buchungen: „Buchung nicht freigegeben“).',
     subject: 'Ihre Anfrage {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
 <p>leider können wir Ihre Anfrage zu <b>{{veranstaltung}}</b> am {{termin}} nicht bestätigen. Gerne beraten wir Sie zu anderen Terminen.</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
+    key: 'booking_declined', label: 'Buchung nicht freigegeben', recipient: 'booker', attachPdf: false,
+    when: 'Eine eingegangene Buchung (Freigabe notwendig) wird abgelehnt.',
+    subject: 'Ihre Buchung {{buchungsnummer}}: {{veranstaltung}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>leider können wir Ihre Buchung zu <b>{{veranstaltung}}</b> am {{termin}} nicht bestätigen. Gerne beraten wir Sie zu anderen Terminen.</p>
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
@@ -176,6 +197,7 @@ const PLACEHOLDERS = [
   { key: 'positionen', label: 'Positionen mit Preisen und Summe als Tabelle', block: true },
   { key: 'summe', label: 'Gesamtbetrag' },
   { key: 'link', label: 'Link zur Seite der Buchung', block: true },
+  { key: 'zahlung', label: 'Bitte um Online-Zahlung mit Link (nur wenn online bezahlt werden soll und noch offen ist, sonst leer)', block: true, only: ['booking_confirmed', 'request_confirmed'] },
   { key: 'nachweise', label: 'Fehlende Nachweise mit Frist als Liste', block: true },
   { key: 'angaben', label: 'Antworten auf die Buchungsfragen als Liste (je Buchung und je Person)', block: true },
   { key: 'nachweis', label: 'Bezeichnung des Nachweises', only: ['proof_rejected'] },

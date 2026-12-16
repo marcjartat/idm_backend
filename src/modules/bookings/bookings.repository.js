@@ -2,7 +2,7 @@ const db = require('../../db/pool');
 
 /* ---------- Buchungsart ---------- */
 
-const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options, salutation_required, company_required, participant_email_required, max_per_booking, '
+const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options, approval_required, salutation_required, company_required, participant_email_required, max_per_booking, '
   + 'manage_edit, manage_cancel, manage_cancel_persons, manage_days';
 
 /** { eventId: Einstellung } */
@@ -26,16 +26,16 @@ async function saveSettings(conn, table, fk, id, s) {
     return;
   }
   await conn.query(
-    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options,
+    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options, approval_required,
        salutation_required, company_required, participant_email_required, max_per_booking,
-       manage_edit, manage_cancel, manage_cancel_persons, manage_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       manage_edit, manage_cancel, manage_cancel_persons, manage_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_system_id = VALUES(external_system_id), price_fixed_at = VALUES(price_fixed_at),
-       participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options),
+       participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options), approval_required = VALUES(approval_required),
        salutation_required = VALUES(salutation_required), company_required = VALUES(company_required),
        participant_email_required = VALUES(participant_email_required), max_per_booking = VALUES(max_per_booking),
        manage_edit = VALUES(manage_edit), manage_cancel = VALUES(manage_cancel), manage_cancel_persons = VALUES(manage_cancel_persons),
        manage_days = VALUES(manage_days)`,
-    [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice',
+    [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice', s.approval_required ? 1 : 0,
       s.salutation_required ? 1 : 0, s.company_required ? 1 : 0, s.participant_email_required ? 1 : 0, s.max_per_booking || null,
       s.manage_edit ? 1 : 0, s.manage_cancel ? 1 : 0, s.manage_cancel_persons ? 1 : 0, s.manage_days == null ? null : s.manage_days]);
   // Nur an der Veranstaltung: Anfragen ohne Termin
@@ -66,7 +66,8 @@ async function nextNumber(conn, name, period) {
 /* ---------- Buchungen ---------- */
 
 // Zählen als belegte Plätze
-const HOLDING = ['pending', 'confirmed'];
+// Halten Plätze: eingegangen (wartet auf Freigabe), wartet auf Zahlung, bestätigt
+const HOLDING = ['received', 'pending', 'confirmed'];
 
 /** Belegte Plätze und offene Anfragen/Warteliste je Termin: { id: { taken, requested, waitlisted } } */
 async function seatCounts(occurrenceIds, conn = db) {
@@ -74,7 +75,7 @@ async function seatCounts(occurrenceIds, conn = db) {
   const [rows] = await conn.query(
     `SELECT b.occurrence_id, b.status, SUM(b.quantity) AS n
        FROM bookings b
-      WHERE b.occurrence_id IN (?) AND b.status IN ('pending', 'confirmed', 'requested', 'waitlisted')
+      WHERE b.occurrence_id IN (?) AND b.status IN ('received', 'pending', 'confirmed', 'requested', 'waitlisted')
         AND NOT (b.status = 'pending' AND b.hold_until IS NOT NULL AND b.hold_until < ?)
       GROUP BY b.occurrence_id, b.status`, [occurrenceIds, new Date()]);
   const out = Object.fromEntries(occurrenceIds.map((id) => [id, { taken: 0, requested: 0, waitlisted: 0 }]));

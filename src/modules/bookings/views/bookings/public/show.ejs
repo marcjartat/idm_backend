@@ -4,10 +4,11 @@
 <article class="public booking-doc">
   <% if (isNew) { %>
   <span hidden data-widget-booked="<%= b.number %>" data-status="<%= b.status %>"></span>
-  <p class="notice ok"><%= t(b.status === 'requested' ? 'page.thanks_request' : b.status === 'waitlisted' ? 'page.thanks_waitlist' : b.status === 'pending' ? 'page.thanks_pending' : 'page.thanks_confirmed') %>
+  <p class="notice ok"><%= t(b.status === 'received' ? 'page.thanks_received' : b.status === 'requested' ? 'page.thanks_request' : b.status === 'waitlisted' ? 'page.thanks_waitlist' : b.status === 'pending' ? 'page.thanks_pending' : 'page.thanks_confirmed') %>
     <%= t('page.keep_link') %></p>
   <% } %>
   <% if (notice) { %><p class="notice <%= typeof noticeWarn !== 'undefined' && noticeWarn ? 'warn' : 'ok' %>"><%= notice %></p><% } %>
+  <% if (b.status === 'received') { %><p class="notice warn"><%= t('page.received_note') %><%= b.payment_method === 'online' && b.total_cents > 0 ? ' ' + t('page.received_pay_later') : '' %></p><% } %>
   <% if (['pending', 'expired'].includes(b.status)) { %><p class="notice warn"><%= t(b.status === 'pending' ? 'page.pending_note' : 'page.expired_note') %> <% if (sections.some((s) => s.name === 'payments')) { %><a href="#bezahlen"><%= t('page.pay_now') %></a><% } %></p><% } %>
   <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
   <div class="pagehead">
@@ -24,7 +25,7 @@
   <%- include('../_summary') %>
   <% if (b.message) { %><h2><%= t('page.your_message') %></h2><p class="small pre"><%= b.message %></p><% } %>
   <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b, token }) %><% }) %>
-  <% if (manage.enabled && ['requested', 'waitlisted', 'confirmed'].includes(b.status)) { const any = manage.can_edit || manage.can_cancel || manage.can_cancel_persons; %>
+  <% if (manage.enabled && ['received', 'requested', 'waitlisted', 'confirmed'].includes(b.status)) { const any = manage.can_edit || manage.can_cancel || manage.can_cancel_persons; %>
   <section class="bk-manage noprint" id="verwalten">
     <h2><%= t('manage.heading') %></h2>
     <% if (participants.length && (manage.can_edit || manage.can_cancel_persons)) { %>
