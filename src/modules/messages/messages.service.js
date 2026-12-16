@@ -258,6 +258,32 @@ async function queueForParticipant(bookingId, code, { userId = null } = {}) {
   });
 }
 
+/** QR-Code als data:-Bild für Ansichten in der Verwaltung */
+async function qrDataUri(token) {
+  return `data:image/svg+xml;base64,${Buffer.from(await require('../../lib/codes').qrSvg(token)).toString('base64')}`;
+}
+/** {{ticket}} in der Vorschau: Beispiel-Code (führt nirgends hin) */
+async function sampleQr() {
+  return `<p><img src="${await qrDataUri('BEISPIEL')}" width="220" height="220" alt="QR-Code" style="display:block;width:220px;height:220px"></p>`
+    + '<p style="color:#666;font-size:12px">Beispiel – in der Mail steht hier der QR-Code der Person.</p>';
+}
+
+/**
+ * HTML einer Nachricht für die Ansicht im Versandprotokoll: eingebettete QR-Codes (cid:) als data:-Bild,
+ * damit sie im Browser sichtbar sind. Die Mail selbst bleibt unverändert.
+ */
+async function viewHtml(p) {
+  let html = p.html || '';
+  for (const a of p.attachments || []) {
+    if (a.type === 'code_qr' && a.cid && a.token) html = html.split(`cid:${a.cid}`).join(await qrDataUri(a.token));
+  }
+  return html;
+}
+
+/** Anhänge einer Nachricht in Worten (Versandprotokoll) */
+const ATTACHMENT_LABELS = { booking_pdf: 'PDF der Buchung', invoice_pdf: 'Rechnung als PDF', tickets_pdf: 'Tickets als PDF', code_qr: 'QR-Code (im Text eingebettet)', voucher_pdf: 'Gutschein als PDF' };
+const attachmentLabels = (p) => [...new Set((p.attachments || []).map((a) => ATTACHMENT_LABELS[a.type] || a.type))];
+
 /** PDF einer Buchung → { filename, content } */
 async function bookingPdf(bookingId) {
   const data = await render.bookingData(bookingId);
@@ -348,7 +374,10 @@ async function preview(key, form = null, lang = i18n.MAIN) {
   const settings = await repo.settings();
   const latest = await repo.latestBookingId();
   const data = latest ? await render.bookingData(latest, tpl.lang) : { ...SAMPLE, lang: tpl.lang };
-  const m = render.renderTemplate(t, data, settings, SAMPLE_EXTRA, tpl.lang);
+  // Beispiel-QR-Code statt des eingebetteten Bilds (cid: zeigt nur ein Mailprogramm an)
+  const qr = await sampleQr();
+  const extra = { ...SAMPLE_EXTRA, html: { ...SAMPLE_EXTRA.html, ticket: qr } };
+  const m = render.renderTemplate(t, data, settings, extra, tpl.lang);
   return { subject: m.subject, html: m.html, source: latest ? `mit der letzten Buchung ${data.booking.number}` : 'mit Beispieldaten' };
 }
 
@@ -462,5 +491,5 @@ module.exports = {
   isEnabled, listTemplates, getTemplate, toForm, readTemplate, saveTemplate, resetTemplate,
   getTemplateIn, translationStates, saveTemplateTranslation, resetTemplateTranslation, translatable,
   getSettings, settingsToForm, saveSettings, queueForBooking, queueForParticipant, bookingPdf, deliverEmail, sendTest, preview,
-  handlers, remindProofs, placeholdersFor, manualKeys,
+  handlers, remindProofs, placeholdersFor, manualKeys, viewHtml, attachmentLabels,
 };

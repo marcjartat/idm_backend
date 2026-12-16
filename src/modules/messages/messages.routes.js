@@ -123,6 +123,7 @@ admin.get('/outbox/:id', asyncHandler(async (req, res) => {
   res.render('messages/admin/message', {
     title: entry.payload.subject, entry, statuses: outbox.STATUSES, maxAttempts: outbox.MAX_ATTEMPTS,
     label: byKey[entry.label] ? byKey[entry.label].label : entry.label, notice: NOTICES[req.query.notice] || null,
+    html: await service.viewHtml(entry.payload), attachments: service.attachmentLabels(entry.payload),
   });
 }));
 

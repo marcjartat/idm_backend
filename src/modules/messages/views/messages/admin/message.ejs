@@ -9,9 +9,9 @@
       <dt>An</dt><dd><%= p.to %></dd>
       <% if (p.replyTo) { %><dt>Antworten an</dt><dd><%= p.replyTo %></dd><% } %>
       <dt>Anlass</dt><dd><%= label || '–' %></dd>
-      <% if (p.attachments && p.attachments.length) { %><dt>Anhang</dt><dd><%= entry.ref_type === 'voucher' ? 'Gutschein als PDF' : 'PDF der Buchung' %><% if (entry.ref_type === 'booking') { %> (<a href="/admin/messages/bookings/<%= entry.ref_id %>/pdf" target="_blank" rel="noopener">aktuellen Stand ansehen</a>)<% } %></dd><% } %>
+      <% if (attachments.length) { %><dt>Anhang</dt><dd><%= attachments.join(', ') %><% if (entry.ref_type === 'booking' && p.attachments.some((a) => a.type === 'booking_pdf')) { %> (<a href="/admin/messages/bookings/<%= entry.ref_id %>/pdf" target="_blank" rel="noopener">aktuellen Stand ansehen</a>)<% } %></dd><% } %>
     </dl>
-    <iframe class="mail-preview" sandbox srcdoc="<%= p.html %>" title="Inhalt der Nachricht"></iframe>
+    <iframe class="mail-preview" sandbox srcdoc="<%= html %>" title="Inhalt der Nachricht"></iframe>
   </div>
   <aside class="panel side">
     <dl class="meta">
