@@ -1,7 +1,8 @@
 // Mitgelieferte Vorlagen und Platzhalter. Der Kunde ändert Betreff, Text, PDF-Anhang und ob die
 // Nachricht verschickt wird; „Zurücksetzen“ stellt den Text hier wieder her.
 //
-// recipient: booker = buchende Person, staff = Adresse fürs Team (Einstellungen)
+// recipient: booker = buchende Person, staff = Adresse fürs Team (Einstellungen), participant = teilnehmende Person
+// requires: Modul (Name) oder Funktion → true, wenn die Vorlage gilt
 // pdf: 'invoice' = als Anhang die Rechnung(en) statt der Buchungsbestätigung; nur über das Modul invoices
 // when: wann die Nachricht ausgelöst wird (Anzeige in der Verwaltung)
 
@@ -158,6 +159,20 @@ const TEMPLATES = [
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
+    key: 'participant_ticket', label: 'Ticket für Teilnehmende', recipient: 'participant', attachPdf: true,
+    requires: () => require('../../lib/codes').actionsFor('booking_ticket').length > 0,
+    when: 'Mit der Bestätigung an jede teilnehmende Person mit E-Mail-Adresse, wenn an der Buchungsart „Ticket per Mail an jede teilnehmende Person“ gewählt ist (nicht an die buchende Person selbst). Auch, wenn eine andere Person eingetragen wird.',
+    subject: 'Ihr Ticket: {{veranstaltung}}, {{termin}}',
+    body: `<p>Guten Tag {{teilnehmer_vorname}} {{teilnehmer_nachname}},</p>
+<p>{{vorname}} {{nachname}} {{firma}} hat Sie angemeldet. Ihre Teilnahme ist bestätigt:</p>
+<p><b>{{veranstaltung}}</b><br>{{termin}}<br>{{ort}}</p>
+<p>{{zeiten}}</p>
+<p>Bitte zeigen Sie diesen QR-Code beim Check-in vor (ausgedruckt oder am Handy):</p>
+<p>{{ticket}}</p>
+<p>Wir freuen uns auf Sie!</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
     key: 'staff_new_booking', label: 'Hinweis ans Team: neue Buchung', recipient: 'staff', attachPdf: false,
     when: 'Jede neue Buchung oder Anfrage, an die Team-Adresse aus den Einstellungen. Bei Online-Zahlung erst, wenn bezahlt ist.',
     subject: '{{status}}: {{buchungsnummer}} – {{veranstaltung}}',
@@ -209,6 +224,10 @@ const PLACEHOLDERS = [
   { key: 'zahlungsinfo', label: 'Bitte um Überweisung mit Betrag, Frist, Bankverbindung und Zahlungsreferenz (leer, wenn nichts zu zahlen ist)', block: true, only: ['invoice', 'invoice_cancellation'] },
   { key: 'aenderung', label: 'Was geändert wurde (z. B. „Max Muster storniert“), mit Hinweis zur Erstattung', block: true, only: ['booking_changed', 'staff_booking_changed'] },
   { key: 'link_verwaltung', label: 'Link zur Buchung in der Verwaltung', block: true, only: ['staff_new_booking', 'staff_booking_changed'] },
+  { key: 'tickets', label: 'Hinweis auf die Tickets mit QR-Code im Anhang (leer ohne Tickets)', block: true, only: ['booking_confirmed', 'request_confirmed', 'booking_changed'] },
+  { key: 'teilnehmer_vorname', label: 'Vorname der teilnehmenden Person', only: ['participant_ticket'] },
+  { key: 'teilnehmer_nachname', label: 'Nachname der teilnehmenden Person', only: ['participant_ticket'] },
+  { key: 'ticket', label: 'QR-Code des Tickets als Bild, darunter der Code', block: true, only: ['participant_ticket'] },
   { key: 'absender', label: 'Name des Absenders (Einstellungen)' },
 ];
 

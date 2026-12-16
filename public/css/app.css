@@ -398,3 +398,17 @@ a.dnb:hover{background:var(--paper);outline:1px solid var(--line)}
 .vc-active{background:var(--okbg);color:var(--ok)}.vc-not_yet{background:var(--infobg);color:var(--info)}
 .vc-expired,.vc-used_up{background:var(--soft);color:var(--muted);border:1px solid var(--line)}.vc-blocked{background:var(--badbg);color:var(--bad)}
 .bk-voucher{display:grid;gap:.2rem;max-width:28rem}
+/* Codes (QR): Scan-Seite und Tickets */
+.scan-page{max-width:34rem}
+.scan-banner{display:grid;gap:.25rem;padding:1.1rem 1.2rem;border-radius:var(--r,6px);margin:0 0 1rem;font-size:1.1rem}
+.scan-banner b{font-size:1.6rem;line-height:1.2}
+.scan-banner.ok{background:var(--okbg);color:var(--ok)}.scan-banner.warn{background:var(--warnbg);color:var(--warn)}.scan-banner.error{background:var(--badbg);color:var(--bad)}
+.scan-lines{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem;margin:0 0 1rem}.scan-lines dt{color:var(--muted)}.scan-lines dd{margin:0}
+.scan-run .btn.big{width:100%;padding:1rem;font-size:1.2rem}
+.scan-history{padding-left:1.1rem}
+.tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:1rem;margin:.5rem 0 1rem}
+.ticket{border:1px solid var(--line);border-radius:var(--r,6px);padding:.75rem;text-align:center;background:#fff}
+.ticket img{width:100%;max-width:11rem;height:auto;display:block;margin:0 auto .4rem}
+.ticket.revoked{opacity:.5}
+.att-table td.att-day{white-space:nowrap}
+.inline{display:inline}

@@ -402,5 +402,22 @@
   "vpdf.valid_from": "valid from {date}",
   "vpdf.valid_unlimited": "no expiry date",
   "vpdf.valid_until": "valid until {date}",
-  "vpdf.value": "worth"
+  "vpdf.value": "worth",
+  "code.title": "Ticket",
+  "code.unknown": "Unknown code",
+  "code.unknown_note": "This code does not exist. Please check the link.",
+  "code.unavailable": "Nothing is currently linked to this code.",
+  "code.revoked": "This code is no longer valid.",
+  "code.login": "Sign in (for on-site staff)",
+  "code.no_right": "Your account cannot use this code.",
+  "ticket.show_at_entry": "Please show this code at entry or check-in.",
+  "ticket.pending": "You will receive your tickets with QR code as soon as your booking is confirmed.",
+  "ticket.heading": "Tickets",
+  "ticket.seat": "Place {n} of {total}",
+  "ticket.pdf": "Tickets as PDF",
+  "ticket.pdf_file": "Tickets",
+  "ticket.revoked": "invalid",
+  "ticket.booking": "Booking {number}",
+  "ticket.mail_note": "Your tickets with QR code are attached and on your booking page. Please show them at entry or check-in.",
+  "ticket.mail_code": "Code: {code}"
 }

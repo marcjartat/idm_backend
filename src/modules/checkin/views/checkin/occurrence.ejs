@@ -1,0 +1,36 @@
+<%- include('partials/head') %>
+<% const o = a.occurrence; const canWrite = can('checkin', 'write'); %>
+<p><a href="/admin/checkin">‹ Check-in</a></p>
+<div class="pagehead"><h1><%= o.title %></h1>
+  <a class="btn ghost sm" href="/admin/checkin/occurrences/<%= o.id %>?format=csv">CSV</a></div>
+<p class="muted"><%= formatDate(o.first_date) %><%= o.last_date && o.last_date !== o.first_date ? ' – ' + formatDate(o.last_date) : '' %> · <a href="/admin/occurrences/<%= o.id %>">Termin</a></p>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+<section class="panel">
+  <% if (!a.rows.length) { %><p class="muted">Keine gültigen Tickets zu diesem Termin.</p><% } else { %>
+  <div class="scroll">
+  <table class="table att-table">
+    <thead><tr><th>Name</th><th>Buchung</th>
+      <% a.days.forEach((d) => { %><th class="<%= d === a.today ? 'on' : '' %>"><%= formatDate(d) %><br><span class="small muted"><%= a.counts[d] %> von <%= a.rows.length %></span></th><% }) %></tr></thead>
+    <tbody>
+    <% a.rows.forEach((r) => { %>
+    <tr id="c-<%= r.id %>">
+      <td><b><%= r.label %></b><%= r.company ? ' · ' + r.company : '' %></td>
+      <td class="small"><a href="/admin/bookings/<%= r.booking_id %>"><%= r.number %></a></td>
+      <% a.days.forEach((d) => { const s = r.byDay[d]; %>
+      <td class="att-day small">
+        <% if (s) { %>✓ <%= s.time %><%= s.manual ? ' (von Hand)' : '' %>
+          <% if (canWrite) { %><form method="post" action="/admin/checkin/occurrences/<%= o.id %>/scans/<%= s.id %>/undo" class="inline" onsubmit="return confirm('Check-in zurücknehmen?')"><button class="linkish small">zurücknehmen</button></form><% } %>
+        <% } else if (canWrite) { %>
+          <form method="post" action="/admin/checkin/occurrences/<%= o.id %>/codes/<%= r.id %>" class="inline"><input type="hidden" name="day" value="<%= d %>"><button class="btn ghost sm">einchecken</button></form>
+        <% } else { %>–<% } %>
+      </td>
+      <% }) %>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

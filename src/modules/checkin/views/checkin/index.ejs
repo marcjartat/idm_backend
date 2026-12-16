@@ -1,0 +1,21 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Check-in</h1></div>
+<p class="muted small">Termine mit Tickets zum Einchecken (ab 30 Tagen zurück). Eingecheckt wird mit der Handykamera: QR-Code scannen, der Link öffnet die Seite zum Einchecken. Dafür im Browser des Handys einmal mit einem Konto anmelden, das das Recht „Check-in“ hat. Tickets entstehen, wenn an der Buchungsart „Tickets mit QR-Code: Check-in“ gewählt ist.</p>
+<section class="panel">
+  <% if (!list.length) { %><p class="muted">Keine Termine mit Tickets.</p><% } else { %>
+  <table class="table">
+    <thead><tr><th>Termin</th><th>Veranstaltung</th><th class="num">Tickets</th><th class="num">Eingecheckt</th></tr></thead>
+    <tbody>
+    <% list.forEach((o) => { %>
+    <tr>
+      <td><a href="/admin/checkin/occurrences/<%= o.id %>"><%= formatDate(o.first_date) %><%= o.last_date && o.last_date !== o.first_date ? ' – ' + formatDate(o.last_date) : '' %></a></td>
+      <td><%= o.title %></td>
+      <td class="num"><%= o.tickets %></td>
+      <td class="num"><%= o.checked_in %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

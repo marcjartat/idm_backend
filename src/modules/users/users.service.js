@@ -53,7 +53,8 @@ async function login(body, ip) {
 /** Nur relative Ziele innerhalb der Verwaltung, nie auf andere Seiten */
 function safeNext(v) {
   const s = String(v || '');
-  const ok = /^\/admin(\/|\?|$)/.test(s) && !s.includes('//') && !/[\\\s]/.test(s) && s.length < 500;
+  // Verwaltung oder Seite eines Codes (Scannen, lib/codes)
+  const ok = /^\/(admin(\/|\?|$)|c\/[A-Za-z0-9_-]+$)/.test(s) && !s.includes('//') && !/[\\\s]/.test(s) && s.length < 500;
   return ok ? s : '/admin/events';
 }
 

@@ -1,0 +1,60 @@
+<%- include('partials/head') %>
+<%# Seite eines Codes (QR): für Berechtigte Angaben, Prüfung und Auslösen; sonst nur, wofür der Code gilt %>
+<article class="public scan-page">
+<% if (locals.unknown) { %>
+  <div class="scan-banner error"><b><%= t('code.unknown') %></b></div>
+  <p class="muted"><%= t('code.unknown_note') %></p>
+<% } else if (!staff) { %>
+  <h1><%= t('code.title') %></h1>
+  <% if (unavailable) { %>
+  <p class="notice warn"><%= t('code.unavailable') %></p>
+  <% } else { %>
+    <% if (revoked) { %><p class="notice bad"><%= t('code.revoked') %></p><% } %>
+    <% if (info) { %>
+    <p><b><%= info.title %></b><% if (info.subtitle) { %><br><%= info.subtitle %><% } %></p>
+    <% if (info.publicNote) { %><p class="muted"><%= info.publicNote %></p><% } %>
+    <% } %>
+  <% } %>
+  <p class="small muted"><% if (loggedIn) { %><%= t('code.no_right') %><% } else { %><a href="/anmelden?weiter=<%= encodeURIComponent('/c/' + token) %>"><%= t('code.login') %></a><% } %></p>
+<% } else { %>
+  <% if (scan) { %>
+  <div class="scan-banner <%= look %>" role="status">
+    <b><%= { ok: a.okText || 'Erledigt', repeat: 'Schon erfasst', refused: 'Nicht möglich', revoked: 'Gesperrt', expired: 'Abgelaufen', not_yet: 'Noch nicht gültig' }[scan.result] || scan.result %></b>
+    <% if (scan.note) { %><span><%= scan.note %></span><% } %>
+  </div>
+  <% } else if (check.status !== 'ok') { %>
+  <div class="scan-banner <%= check.status === 'error' ? 'error' : 'warn' %>" role="alert"><b><%= check.status === 'error' ? 'Nicht möglich' : 'Bitte prüfen' %></b><span><%= check.message %></span></div>
+  <% } %>
+
+  <h1><%= info.title %></h1>
+  <% if (info.subtitle) { %><p class="lead"><%= info.subtitle %></p><% } %>
+  <% if (info.lines && info.lines.length) { %>
+  <dl class="scan-lines">
+    <% info.lines.forEach(([k, v]) => { %><dt><%= k %></dt><dd><%= v %></dd><% }) %>
+  </dl>
+  <% } %>
+
+  <% if (!scan && check.status !== 'error') { %>
+  <form method="post" action="/c/<%= token %>" id="scan-run" class="scan-run">
+    <button type="submit" class="btn go big"><%= check.status === 'warn' ? (a.repeatButton || 'Trotzdem erfassen') : a.button %></button>
+  </form>
+  <% if (auto) { %>
+  <p class="small muted" id="scan-auto">Wird ausgelöst …</p>
+  <script>document.getElementById('scan-run').submit();</script>
+  <% } %>
+  <% } %>
+  <% if (info.links && info.links.length) { %>
+  <p class="small"><% info.links.forEach((l, i) => { %><%= i ? ' · ' : '' %><a href="<%= l.href %>"><%= l.label %></a><% }) %></p>
+  <% } %>
+
+  <% if (history.length) { %>
+  <h2 class="h3">Bisher</h2>
+  <ul class="small scan-history">
+    <% history.forEach((s) => { %>
+    <li class="<%= s.undone_at ? 'muted' : '' %>"><%= formatDateTime(s.created_at) %> – <%= { ok: 'erfasst', repeat: 'schon erfasst', refused: 'abgelehnt', revoked: 'gesperrt', expired: 'abgelaufen', not_yet: 'noch nicht gültig' }[s.result] || s.result %><%= s.manual ? ' (von Hand)' : '' %><%= s.user_name ? ', ' + s.user_name : '' %><%= s.note ? ' · ' + s.note : '' %><%= s.undone_at ? ' – zurückgenommen' : '' %></li>
+    <% }) %>
+  </ul>
+  <% } %>
+<% } %>
+</article>
+<%- include('partials/foot') %>

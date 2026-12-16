@@ -5,6 +5,7 @@ const occRepo = require('../events/occurrences.repository');
 const occService = require('../events/occurrences.service');
 const { text, int } = require('../../lib/input');
 const systems = require('./booking-systems');
+const codes = require('../../lib/codes');
 
 // Buchungsart: an der Veranstaltung, Termine erben sie oder haben eine eigene.
 
@@ -19,7 +20,7 @@ const PRICE_FIXED = { request: 'bei der Anfrage', confirmation: 'bei der Bestät
 const PARTICIPANT_MODES = { names: 'Namen aller Teilnehmenden', quantity: 'Nur die Anzahl (z. B. Tickets)' };
 // Wie bezahlt wird (Online nur mit dem Modul payments und einem eingerichteten Anbieter)
 const PAYMENT_OPTIONS = { invoice: 'Nur auf Rechnung', online: 'Nur online', both: 'Online oder auf Rechnung (zur Wahl)' };
-const NONE = { mode: 'none', external_system_id: null, event_requests: 0, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice', approval_required: 0,
+const NONE = { mode: 'none', external_system_id: null, event_requests: 0, price_fixed_at: config.booking.priceFixedAt, participant_mode: 'names', payment_options: 'invoice', approval_required: 0, ticket_action: null, ticket_mail: 0,
   salutation_required: 0, company_required: 0, participant_email_required: 0, max_per_booking: null,
   manage_edit: 0, manage_cancel: 0, manage_cancel_persons: 0, manage_days: null };
 // Technische Obergrenze Personen je Buchung, wenn die Buchungsart keine eigene Höchstzahl hat
@@ -75,6 +76,9 @@ async function readSettings(body) {
     payment_options: PAYMENT_OPTIONS[body.booking_payment_options] ? body.booking_payment_options : 'invoice',
     // Nur bei direkter Buchung: neue Buchungen erst nach Freigabe bestätigt
     approval_required: body.booking_approval_required === '1' && mode === 'direct' ? 1 : 0,
+    // Tickets mit Code (lib/codes): Aktion beim Scannen, z. B. Check-in; Mail an jede Person
+    ticket_action: (mode === 'direct' || mode === 'request') && codes.known(text(body.booking_ticket_action) || '') ? text(body.booking_ticket_action) : null,
+    ticket_mail: 0,
     // Nur an der Veranstaltung gespeichert
     event_requests: body.booking_event_requests === '1' && (mode === 'direct' || mode === 'request') ? 1 : 0,
     event_request_min: null,
@@ -85,6 +89,7 @@ async function readSettings(body) {
     if (min.error) errors.booking_event_request_min = min.error;
     s.event_request_min = min.value;
   }
+  s.ticket_mail = s.ticket_action && body.booking_ticket_mail === '1' && s.participant_mode === 'names' ? 1 : 0;
   // Pflichtangaben und Höchstzahl je Buchung
   s.salutation_required = 0; s.company_required = 0; s.participant_email_required = 0; s.max_per_booking = null;
   if (mode === 'direct' || mode === 'request') {
@@ -122,6 +127,8 @@ function formValues(s, body) {
       participant_mode: body.booking_participant_mode || 'names',
       payment_options: body.booking_payment_options || 'invoice',
       approval_required: body.booking_approval_required === '1',
+      ticket_action: body.booking_ticket_action || '',
+      ticket_mail: body.booking_ticket_mail === '1',
       event_requests: body.booking_event_requests === '1',
       event_request_min: body.booking_event_request_min || '',
       salutation_required: body.booking_salutation_required === '1',
@@ -140,6 +147,8 @@ function formValues(s, body) {
     participant_mode: (s && s.participant_mode) || 'names',
     payment_options: (s && s.payment_options) || 'invoice',
     approval_required: !!(s && s.approval_required),
+    ticket_action: (s && s.ticket_action) || '',
+    ticket_mail: !!(s && s.ticket_mail),
     event_requests: !!(s && s.event_requests),
     event_request_min: s && s.event_request_min ? String(s.event_request_min) : '',
     salutation_required: !!(s && s.salutation_required),
@@ -163,6 +172,10 @@ const describe = (s, system = null) => {
   if (s.mode === 'direct' && s.approval_required) t += ', Freigabe notwendig';
   if (s.mode === 'request') t += `, Preis gilt ${PRICE_FIXED[s.price_fixed_at]}`;
   if ((s.mode === 'direct' || s.mode === 'request') && s.participant_mode === 'quantity') t += ', nur Anzahl';
+  if ((s.mode === 'direct' || s.mode === 'request') && s.ticket_action) {
+    const a = codes.action(s.ticket_action);
+    t += `, Tickets mit QR-Code (${a ? a.label : s.ticket_action}${s.ticket_mail ? ', per Mail an jede Person' : ''})`;
+  }
   if ((s.mode === 'direct' || s.mode === 'request') && s.payment_options && s.payment_options !== 'invoice') t += `, ${PAYMENT_OPTIONS[s.payment_options]}`;
   if (s.mode === 'external' && system) t += `: ${system.name}`;
   if (s.mode === 'direct' || s.mode === 'request') {
@@ -189,7 +202,7 @@ function makeExtensions(isEnabled) {
       const values = formValues(s, body);
       const openRequests = entity && entity.id ? (await repo.openEventRequests([entity.id]))[entity.id] || 0 : 0;
       return { child: false, modes: MODES, priceFixed: PRICE_FIXED, participantModes: PARTICIPANT_MODES, paymentOptions: PAYMENT_OPTIONS, values,
-        systems: await systemOptions(values.external_system_id), openRequests, eventId: entity && entity.id };
+        systems: await systemOptions(values.external_system_id), openRequests, eventId: entity && entity.id, ticketActions: codes.actionsFor('booking_ticket') };
     },
 
     async read(body) {
@@ -241,7 +254,7 @@ function makeExtensions(isEnabled) {
       return {
         child: true, own: isOwn, modes: MODES, priceFixed: PRICE_FIXED, participantModes: PARTICIPANT_MODES, paymentOptions: PAYMENT_OPTIONS,
         inherited: describe(parent, parent && parent.external_system_id ? await systems.find(parent.external_system_id) : null), summary,
-        occurrenceId: entity.id, openRequests, eventId: entity.event_id,
+        occurrenceId: entity.id, openRequests, eventId: entity.event_id, ticketActions: codes.actionsFor('booking_ticket'),
         values: formValues(own || parent, body),
         systems: await systemOptions(formValues(own || parent, body).external_system_id),
       };

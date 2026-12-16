@@ -4,6 +4,7 @@ const config = require('../../config');
 const repo = require('./bookings.repository');
 const service = require('./bookings.service');
 const manage = require('./booking-manage');
+const tickets = require('./booking-tickets');
 const i18n = require('../../lib/i18n');
 const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
 
@@ -445,5 +446,21 @@ admin.post('/:id/personen/:pid/cancel', action(async (req) => {
   const b = await service.getOr404(req.params.id);
   await manage.cancelParticipant(b, req.params.pid, { by: 'admin', user: req.user, lang: i18n.MAIN, notify: notifyOf(req) });
 }, 'person_cancelled'));
+
+/* ---------- Tickets (PDF) ---------- */
+
+const sendTicketsPdf = (res, f) => {
+  if (!f) throw new HttpError(404, 'Keine Tickets zu dieser Buchung');
+  res.type('application/pdf').set('Cache-Control', 'private, no-store').set('X-Robots-Tag', 'noindex')
+    .set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(f.filename)}`).send(f.content);
+};
+pub.get('/buchung/:token/tickets.pdf', asyncHandler(async (req, res) => {
+  const b = await byToken(req.params.token);
+  sendTicketsPdf(res, await tickets.pdfFile(b.id));
+}));
+admin.get('/:id/tickets.pdf', asyncHandler(async (req, res) => {
+  const b = await service.getOr404(req.params.id);
+  sendTicketsPdf(res, await tickets.pdfFile(b.id));
+}));
 
 module.exports = { pub, api, eventApi, tokenApi, admin, byToken, parseForm, jsonOrMultipart, renderBookingPage, renderAdminBooking: renderDetail };

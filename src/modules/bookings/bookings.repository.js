@@ -2,7 +2,7 @@ const db = require('../../db/pool');
 
 /* ---------- Buchungsart ---------- */
 
-const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options, approval_required, salutation_required, company_required, participant_email_required, max_per_booking, '
+const SETTING_COLS = 'mode, external_system_id, price_fixed_at, participant_mode, payment_options, approval_required, ticket_action, ticket_mail, salutation_required, company_required, participant_email_required, max_per_booking, '
   + 'manage_edit, manage_cancel, manage_cancel_persons, manage_days';
 
 /** { eventId: Einstellung } */
@@ -26,17 +26,18 @@ async function saveSettings(conn, table, fk, id, s) {
     return;
   }
   await conn.query(
-    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options, approval_required,
+    `INSERT INTO \`${table}\` (\`${fk}\`, mode, external_system_id, price_fixed_at, participant_mode, payment_options, approval_required, ticket_action, ticket_mail,
        salutation_required, company_required, participant_email_required, max_per_booking,
-       manage_edit, manage_cancel, manage_cancel_persons, manage_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       manage_edit, manage_cancel, manage_cancel_persons, manage_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE mode = VALUES(mode), external_system_id = VALUES(external_system_id), price_fixed_at = VALUES(price_fixed_at),
        participant_mode = VALUES(participant_mode), payment_options = VALUES(payment_options), approval_required = VALUES(approval_required),
+       ticket_action = VALUES(ticket_action), ticket_mail = VALUES(ticket_mail),
        salutation_required = VALUES(salutation_required), company_required = VALUES(company_required),
        participant_email_required = VALUES(participant_email_required), max_per_booking = VALUES(max_per_booking),
        manage_edit = VALUES(manage_edit), manage_cancel = VALUES(manage_cancel), manage_cancel_persons = VALUES(manage_cancel_persons),
        manage_days = VALUES(manage_days)`,
     [id, s.mode, s.external_system_id || null, s.price_fixed_at, s.participant_mode, s.payment_options || 'invoice', s.approval_required ? 1 : 0,
-      s.salutation_required ? 1 : 0, s.company_required ? 1 : 0, s.participant_email_required ? 1 : 0, s.max_per_booking || null,
+      s.ticket_action || null, s.ticket_mail ? 1 : 0, s.salutation_required ? 1 : 0, s.company_required ? 1 : 0, s.participant_email_required ? 1 : 0, s.max_per_booking || null,
       s.manage_edit ? 1 : 0, s.manage_cancel ? 1 : 0, s.manage_cancel_persons ? 1 : 0, s.manage_days == null ? null : s.manage_days]);
   // Nur an der Veranstaltung: Anfragen ohne Termin
   if (table === 'event_booking') {

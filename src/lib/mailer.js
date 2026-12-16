@@ -78,7 +78,7 @@ async function sendVia(t, s, m) {
     subject: header(m.subject),
     html: m.html,
     text: m.text,
-    attachments: (m.attachments || []).map((a) => ({ filename: header(a.filename, 120), content: a.content, contentType: a.contentType })),
+    attachments: (m.attachments || []).map((a) => ({ filename: header(a.filename, 120), content: a.content, contentType: a.contentType, ...(a.cid ? { cid: a.cid } : {}) })),
   };
   const info = await t.sendMail(msg);
   if (s.transport !== 'smtp') {
@@ -91,7 +91,8 @@ async function sendVia(t, s, m) {
 }
 
 /**
- * Eine Mail senden. m: { to, subject, html, text, fromName, replyTo, attachments: [{ filename, content (Buffer), contentType }] }
+ * Eine Mail senden. m: { to, subject, html, text, fromName, replyTo, attachments: [{ filename, content (Buffer), contentType, cid? }] }
+ * cid: Bild im Text einbetten (<img src="cid:…">)
  * Wirft einen Fehler mit permanent: true, wenn ein Neuversuch nichts ändert (ungültige Adresse).
  */
 const send = (m) => sendVia(getTransport(), current(), m);

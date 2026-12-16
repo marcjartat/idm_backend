@@ -402,5 +402,22 @@
   "vpdf.valid_from": "válido desde el {date}",
   "vpdf.valid_unlimited": "sin fecha de caducidad",
   "vpdf.valid_until": "válido hasta el {date}",
-  "vpdf.value": "por valor de"
+  "vpdf.value": "por valor de",
+  "code.title": "Entrada",
+  "code.unknown": "Código desconocido",
+  "code.unknown_note": "Este código no existe. Compruebe el enlace.",
+  "code.unavailable": "Actualmente no hay nada asociado a este código.",
+  "code.revoked": "Este código ya no es válido.",
+  "code.login": "Iniciar sesión (para el personal in situ)",
+  "code.no_right": "Su cuenta no puede usar este código.",
+  "ticket.show_at_entry": "Muestre este código en la entrada o en el check-in.",
+  "ticket.pending": "Recibirá sus entradas con código QR en cuanto se confirme su reserva.",
+  "ticket.heading": "Entradas",
+  "ticket.seat": "Plaza {n} de {total}",
+  "ticket.pdf": "Entradas en PDF",
+  "ticket.pdf_file": "Entradas",
+  "ticket.revoked": "no válida",
+  "ticket.booking": "Reserva {number}",
+  "ticket.mail_note": "Encontrará sus entradas con código QR en el adjunto y en la página de su reserva. Muéstrelas en la entrada o en el check-in.",
+  "ticket.mail_code": "Código: {code}"
 }

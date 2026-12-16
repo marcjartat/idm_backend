@@ -402,5 +402,22 @@
   "vpdf.valid_from": "valido dal {date}",
   "vpdf.valid_unlimited": "senza scadenza",
   "vpdf.valid_until": "valido fino al {date}",
-  "vpdf.value": "del valore di"
+  "vpdf.value": "del valore di",
+  "code.title": "Biglietto",
+  "code.unknown": "Codice sconosciuto",
+  "code.unknown_note": "Questo codice non esiste. Controlli il link.",
+  "code.unavailable": "Al momento a questo codice non è associato nulla.",
+  "code.revoked": "Questo codice non è più valido.",
+  "code.login": "Accedi (per il personale in loco)",
+  "code.no_right": "Con il suo account non è possibile usare questo codice.",
+  "ticket.show_at_entry": "Mostri questo codice all’ingresso o al check-in.",
+  "ticket.pending": "Riceverà i suoi biglietti con codice QR non appena la prenotazione sarà confermata.",
+  "ticket.heading": "Biglietti",
+  "ticket.seat": "Posto {n} di {total}",
+  "ticket.pdf": "Biglietti in PDF",
+  "ticket.pdf_file": "Biglietti",
+  "ticket.revoked": "non valido",
+  "ticket.booking": "Prenotazione {number}",
+  "ticket.mail_note": "I suoi biglietti con codice QR sono in allegato e nella pagina della sua prenotazione. Li mostri all’ingresso o al check-in.",
+  "ticket.mail_code": "Codice: {code}"
 }

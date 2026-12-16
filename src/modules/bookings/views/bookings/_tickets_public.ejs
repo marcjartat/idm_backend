@@ -1,0 +1,19 @@
+<%# Tickets mit QR-Code auf der Seite der Buchenden. ext: { tickets, noteHtml } oder { tickets: [], pendingHtml }, token: geheimer Link.
+    Hinweise aus „Texte und Links“ (booking_tickets_note, booking_tickets_pending; bereinigtes HTML). %>
+<section class="booking-tickets" id="tickets">
+  <h2 class="h3"><%= t('ticket.heading') %></h2>
+  <% if (!ext.tickets.length) { %>
+  <% if (ext.pendingHtml) { %><div class="small muted prose"><%- ext.pendingHtml %></div><% } %>
+  <% } else { %>
+  <% if (ext.noteHtml) { %><div class="small muted prose"><%- ext.noteHtml %></div><% } %>
+  <div class="tickets">
+    <% ext.tickets.forEach((tk) => { %>
+    <figure class="ticket">
+      <img src="<%= tk.qr_svg %>" alt="QR <%= tk.label %>" width="176" height="176" loading="lazy">
+      <figcaption><b><%= tk.label %></b></figcaption>
+    </figure>
+    <% }) %>
+  </div>
+  <p class="noprint"><a class="btn ghost sm" href="/buchung/<%= token %>/tickets.pdf" target="_blank" rel="noopener"><%= t('ticket.pdf') %></a></p>
+  <% } %>
+</section>

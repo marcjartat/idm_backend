@@ -48,6 +48,7 @@ src/
   modules/
     users/       Anmeldung, Benutzer:innen, Rechte je Bereich, Sitzungen
     files/       gemeinsame Dateiablage für alle Module
+    codes/       QR-Codes mit hinterlegter Aktion: Scan-Seite /c/<code>, QR als Bild (Kern; Aktionen bringen die Module mit)
     locations/   Orte als Baum (Standort › Gebäude › Stockwerk › Raum, Online)
     events/      Veranstaltungen mit Bildern und Terminen (occurrences.*)
     speakers/    Referent:innen je Termin, je Tag abweichend (optional)
@@ -64,6 +65,7 @@ src/
     site-content/ Texte und Links: Textbausteine, Impressum/Datenschutz/…, Kontakt, Seitenname (optional, standardmäßig an)
     payments-stripe/, payments-paypal/, payments-mollie/, payments-unzer/, payments-mpay24/   je ein Zahlungsanbieter (optional, standardmäßig aus)
     vouchers/    Wertgutscheine und Rabattcodes: Verwaltung, PDF, Mail, Einlösen beim Buchen (optional, standardmäßig an)
+    checkin/     Check-in per QR-Code (Aktion für Tickets), Anwesenheit je Termin und Tag (optional, standardmäßig an)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -273,6 +275,16 @@ Modul `vouchers` (optional, standardmäßig an, braucht `bookings`). Menü *Guts
 - **Verwaltung:** einzeln oder als Serie (bis 500 Codes, mit Namen der Serie) anlegen, Code selbst wählen oder erzeugen lassen (`XXXX-XXXX`, ohne verwechselbare Zeichen; Groß-/Kleinschreibung und Bindestriche egal), PDF ansehen und per Mail schicken (Warteschlange des Moduls `messages`), Guthaben korrigieren (mit Grund), sperren, löschen solange unbenutzt, CSV-Export. Jede Bewegung steht im Kontobuch (`voucher_transactions`: Ausgabe, Einlösung, Rückbuchung, Korrektur), Einlösungen sperren die Zeile (`FOR UPDATE`).
 - **API:** `POST /api/vouchers/check` (`{ code, occurrence_id, email, amount }`) prüft einen Code vorab; beim Buchen Feld `voucher_code`. Fehlversuche je IP begrenzt (30 in 15 Minuten). `…/bookings/options` meldet mit `voucher: true`, ob ein Code-Feld angeboten wird.
 - **Später:** Leistungsgutschein (für eine bestimmte Leistung statt eines Betrags), wenn weiteres Buchbares dazukommt.
+
+## Codes, Tickets und Check-in
+
+Drei Teile, damit es nicht an einem Anwendungsfall hängt (Migrationen 052, 053):
+
+- **Codes mit hinterlegter Aktion** (Kern, `src/lib/codes.js`, Modul `codes`): Ein Code (`access_codes`: geheimer `token`, `action`, Bezug `ref_type`/`ref_id`, genauer `target_type`/`target_id`/`seq`, Gültigkeit, Sperre) steht als Adresse `/c/<token>` im QR-Code. Was beim Scannen passiert, bestimmt die **Aktion**, die ein Modul mit `codes.registerAction({ key, label, module, targets, area, auto, describe, check, run })` anmeldet. Die Seite `/c/<token>` sucht den Code, prüft Sperre und Gültigkeit, zeigt die Angaben der Aktion und löst sie aus: mit `auto` gleich beim Öffnen (sofern die Prüfung ohne Warnung durchgeht), sonst per Knopf. Ergebnis groß in Grün, Gelb oder Rot. Jeder Versuch steht im Protokoll `access_code_scans` (`ok`, `repeat`, `refused`, `revoked`, …; zurücknehmbar). Auslösen darf nur, wer angemeldet ist und im Bereich der Aktion (`area`) bearbeiten darf; andere sehen nur, wofür der Code gilt (ohne Personendaten), und einen Link zum Anmelden. `/c/<token>/qr.svg` und `qr.png` liefern den QR-Code als Bild.
+- **Tickets bei Buchungen** (Modul `bookings`, `booking-tickets.js`): An der Buchungsart (Veranstaltung, Termine erben) *Tickets mit QR-Code* = eine Aktion für `booking_ticket` wählen (`ticket_action`). Mit der Bestätigung bekommt jede Person (bei „nur Anzahl“ jeder Platz) einen Code. Abgleich bei Bestätigung, Änderung und Storno: stornierte Personen und nicht mehr bestätigte Buchungen sperren ihre Codes; wird eine andere Person eingetragen, bekommt sie einen neuen Code. Die buchende Person bekommt alle Tickets als PDF (ein Ticket je Seite) an „Buchung bestätigt“, „Anfrage bestätigt“ und „Buchung geändert“, dazu den Hinweis `{{tickets}}` (wird in eigenen Texten automatisch eingefügt), und sieht sie auf der Seite der Buchung (`#tickets`, PDF unter `/buchung/:token/tickets.pdf`). *Ticket per Mail an jede teilnehmende Person* (`ticket_mail`, nur bei Namen): Vorlage „Ticket für Teilnehmende“ (`participant_ticket`, Platzhalter `{{teilnehmer_vorname}}`, `{{teilnehmer_nachname}}`, `{{ticket}}` = QR-Code als eingebettetes Bild, mit dem Ticket als PDF) an alle Personen mit E-Mail-Adresse außer der buchenden. In der Verwaltung zeigt die Buchung die Tickets mit Versand und letztem Scan. Hinweise unter *Texte und Links*: `booking_tickets_note` (unter den Tickets, auf jedem Ticket im PDF und auf der Scan-Seite ohne Anmeldung) und `booking_tickets_pending` (Seite der Buchung, solange sie noch nicht bestätigt ist); leer = kein Hinweis.
+- **Check-in** (Modul `checkin`, optional, braucht `bookings`): Aktion `checkin`, einmal je Tag vor Ort (Zeitzone des Termins). Automatisch beim Scannen; Warnung statt Automatik, wenn heute schon eingecheckt (zweiter Scan wird als „schon erfasst“ protokolliert, nicht gesperrt) oder heute kein Tag des Termins ist. Recht „Check-in“ (Bereich `checkin`), damit das Team am Einlass nur das darf. Menü *Check-in*: Termine mit Tickets, je Termin die Anwesenheit je Tag mit Zählung, von Hand einchecken und zurücknehmen, CSV-Export.
+- **API:** `GET /api/bookings/:token` → `tickets: { items: [{ id, participant_id, seq, label, action, url, qr_svg_url, qr_png_url }], pending, pdf_url }` (nur gültige Tickets). Noch nicht bestätigt, aber mit Tickets eingestellt: `{ pending: true, items: [], pdf_url: null }`; ohne Tickets fehlt der Schlüssel. Die Hinweistexte stehen in `/api/config` unter `texts`.
+- **Weitere Aktionen** (z. B. Einlass nur einmal gültig, Ausgabe mit Zähler, Gutschein an der Kasse) meldet ein Modul einfach an; sie erscheinen dann an der Buchungsart zur Auswahl, wenn sie `booking_ticket` als Ziel haben.
 
 ## Texte und Links
 

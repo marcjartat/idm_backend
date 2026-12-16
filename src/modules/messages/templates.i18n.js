@@ -3,6 +3,17 @@
 // Eigene Texte je Sprache speichert die Verwaltung in message_template_translations.
 
 const en = {
+  participant_ticket: {
+    subject: 'Your ticket: {{veranstaltung}}, {{termin}}',
+    body: `<p>Dear {{teilnehmer_vorname}} {{teilnehmer_nachname}},</p>
+<p>{{vorname}} {{nachname}} {{firma}} has registered you. Your participation is confirmed:</p>
+<p><b>{{veranstaltung}}</b><br>{{termin}}<br>{{ort}}</p>
+<p>{{zeiten}}</p>
+<p>Please show this QR code at check-in (printed or on your phone):</p>
+<p>{{ticket}}</p>
+<p>We look forward to seeing you!</p>
+<p>Kind regards<br>{{absender}}</p>`,
+  },
   booking_changed: {
     subject: 'Change to your booking {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Dear {{vorname}} {{nachname}},</p>
@@ -127,6 +138,17 @@ const en = {
 };
 
 const it = {
+  participant_ticket: {
+    subject: 'Il suo biglietto: {{veranstaltung}}, {{termin}}',
+    body: `<p>Gentile {{teilnehmer_vorname}} {{teilnehmer_nachname}},</p>
+<p>{{vorname}} {{nachname}} {{firma}} l’ha iscritta. La sua partecipazione è confermata:</p>
+<p><b>{{veranstaltung}}</b><br>{{termin}}<br>{{ort}}</p>
+<p>{{zeiten}}</p>
+<p>Mostri questo codice QR al check-in (stampato o sul cellulare):</p>
+<p>{{ticket}}</p>
+<p>La aspettiamo!</p>
+<p>Cordiali saluti<br>{{absender}}</p>`,
+  },
   booking_changed: {
     subject: 'Modifica della sua prenotazione {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Gentile {{vorname}} {{nachname}},</p>
@@ -251,6 +273,17 @@ const it = {
 };
 
 const es = {
+  participant_ticket: {
+    subject: 'Su entrada: {{veranstaltung}}, {{termin}}',
+    body: `<p>Estimado/a {{teilnehmer_vorname}} {{teilnehmer_nachname}}:</p>
+<p>{{vorname}} {{nachname}} {{firma}} le ha inscrito. Su participación está confirmada:</p>
+<p><b>{{veranstaltung}}</b><br>{{termin}}<br>{{ort}}</p>
+<p>{{zeiten}}</p>
+<p>Muestre este código QR en el check-in (impreso o en el móvil):</p>
+<p>{{ticket}}</p>
+<p>¡Le esperamos!</p>
+<p>Atentamente<br>{{absender}}</p>`,
+  },
   booking_changed: {
     subject: 'Cambio en su reserva {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>

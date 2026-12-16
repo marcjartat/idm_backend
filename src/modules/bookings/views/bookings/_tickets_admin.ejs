@@ -1,0 +1,22 @@
+<%# Tickets in der Verwaltung. ext: { tickets, actionLabel, bookingId, canSync } %>
+<section class="panel" id="tickets">
+  <div class="pagehead"><h2>Tickets (<%= ext.actionLabel %>)</h2>
+    <a class="btn ghost sm" href="/admin/bookings/<%= ext.bookingId %>/tickets.pdf" target="_blank" rel="noopener">PDF</a></div>
+  <% if (!ext.tickets.length) { %>
+  <p class="muted small">Noch keine Tickets. Sie entstehen mit der Bestätigung der Buchung.</p>
+  <% } else { %>
+  <table class="table">
+    <thead><tr><th>Ticket</th><th>Code</th><th>Verschickt</th><th>Zuletzt</th></tr></thead>
+    <tbody>
+    <% ext.tickets.forEach((tk) => { %>
+    <tr class="<%= tk.revoked ? 'muted' : '' %>">
+      <td><b><%= tk.label %></b><%= tk.revoked ? ' (gesperrt' + (tk.revoked_reason ? ': ' + tk.revoked_reason : '') + ')' : '' %></td>
+      <td class="small"><% if (!tk.revoked) { %><a href="/c/<%= tk.token %>">öffnen</a> · <a href="<%= tk.qr_svg %>" target="_blank" rel="noopener">QR</a><% } %></td>
+      <td class="small"><%= tk.sent_at ? formatDateTime(tk.sent_at) : '–' %></td>
+      <td class="small"><%= tk.last ? formatDateTime(tk.last.created_at) + ' ' + ({ ok: 'erfasst', repeat: 'schon erfasst', refused: 'abgelehnt', revoked: 'gesperrt', expired: 'abgelaufen', not_yet: 'noch nicht gültig' }[tk.last.result] || tk.last.result) : '–' %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</section>

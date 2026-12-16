@@ -35,6 +35,49 @@ module.exports = {
     app.use('/admin/booking-systems', modules.gate('bookings', require('./booking-systems.routes').admin));
     app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, group: 'sales', module: 'bookings' },
       { href: '/admin/booking-systems', label: 'Externe Buchungssysteme', order: 18, group: 'sales', module: 'bookings' });
+    // Tickets mit Code (lib/codes): abgleichen bei Bestätigung, Änderung, Storno; Anzeige, PDF und API
+    const tickets = require('./booking-tickets');
+    tickets.register();
+    service.extensions.extend({
+      name: 'tickets',
+      isEnabled,
+      async adminData(booking) {
+        const s = await tickets.settingFor(booking);
+        const list = await tickets.list(booking, require('../../lib/i18n').MAIN, { revoked: true });
+        if (!list.length && !(s && s.ticket_action)) return null;
+        const codes = require('../../lib/codes');
+        const scans = await codes.scans(list.map((t) => t.id));
+        const all = await codes.forRef('booking', booking.id, { revoked: true });
+        for (const t of list) {
+          t.last = scans.find((x) => x.code_id === t.id && !x.undone_at) || null;
+          t.revoked_reason = (all.find((c) => c.id === t.id) || {}).revoked_reason || null;
+        }
+        const a = s && s.ticket_action ? codes.action(s.ticket_action) : null;
+        return { tickets: list, actionLabel: a ? a.label : (s && s.ticket_action) || 'QR-Code', bookingId: booking.id };
+      },
+      adminView: 'bookings/_tickets_admin',
+      async publicData(booking, participants, lang) {
+        const list = (await tickets.list(booking, lang)).filter((t) => !t.revoked);
+        if (list.length) return { tickets: list, noteHtml: await tickets.noteHtml(lang) };
+        if (await tickets.pendingFor(booking)) {
+          return { tickets: [], pendingHtml: await require('./bookings.service').hintHtml('booking_tickets_pending', lang, 'ticket.pending') };
+        }
+        return null;
+      },
+      publicView: 'bookings/_tickets_public',
+      async apiData(booking, participants, lang) {
+        const list = (await tickets.list(booking, lang)).filter((t) => !t.revoked);
+        // Noch nicht bestätigt: Tickets folgen (Hinweis booking_tickets_pending aus /api/config)
+        if (!list.length) return (await tickets.pendingFor(booking)) ? { pending: true, items: [], pdf_url: null } : null;
+        const base = require('../../config').publicUrl;
+        return {
+          items: list.map((t) => ({ id: t.id, participant_id: t.participant_id, seq: t.seq, label: t.label, action: t.action,
+            url: t.url, qr_svg_url: base + t.qr_svg, qr_png_url: base + t.qr_png })),
+          pending: false,
+          pdf_url: `${base}/buchung/${booking.access_token}/tickets.pdf`,
+        };
+      },
+    });
     // Gehaltene Plätze (Online-Zahlung) nach Ablauf freigeben
     require('../../lib/jobs').register('booking-holds', 60 * 1000, service.expireHolds);
   },

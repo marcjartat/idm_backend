@@ -4,7 +4,7 @@
 <div class="pagehead"><h1><%= tpl.label %></h1><% if (tpl.edited) { %><span class="pill">geändert</span><% } %></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.placeholders) { %><br><%= errors.placeholders %><% } %></p><% } %>
-<p class="small muted"><b>Wann:</b> <%= tpl.when %> <b>An:</b> <%= tpl.recipient === 'staff' ? 'die Team-Adresse aus „Absender und Layout“ (immer deutsch)' : 'die buchende Person, in der Sprache der Buchung' %>.</p>
+<p class="small muted"><b>Wann:</b> <%= tpl.when %> <b>An:</b> <%= tpl.recipient === 'staff' ? 'die Team-Adresse aus „Absender und Layout“ (immer deutsch)' : tpl.recipient === 'participant' ? 'jede teilnehmende Person mit E-Mail-Adresse, in der Sprache der Buchung' : 'die buchende Person, in der Sprache der Buchung' %>.</p>
 <% if (langs.length > 1) { %>
 <nav class="chips" aria-label="Sprache">
   <% langs.forEach((l) => { %><a class="chip" href="/admin/messages/templates/<%= tpl.key %><%= l === 'de' ? '' : '?sprache=' + l %>"<%- l === tpl.lang ? ' aria-current="true"' : '' %>><%= langLabel(l) %></a><% }) %>
@@ -18,7 +18,7 @@
       <%- include('partials/field', { name: 'body', label: main ? 'Text' : 'Text (' + langLabel(tpl.lang) + ')', type: 'richtext', rows: 14, value: f.body, error: errors.body, required: true, wide: true }) %>
     </div>
     <% if (main) { %>
-    <% if (tpl.recipient === 'booker') { %><label class="check"><input type="checkbox" name="attach_pdf" value="1"<%= f.attach_pdf === '1' ? ' checked' : '' %>> PDF der Buchung anhängen</label><% } %>
+    <% if (tpl.recipient === 'booker' || tpl.recipient === 'participant') { %><label class="check"><input type="checkbox" name="attach_pdf" value="1"<%= f.attach_pdf === '1' ? ' checked' : '' %>> <%= tpl.recipient === 'participant' ? 'Ticket als PDF anhängen' : 'PDF der Buchung anhängen' %></label><% } %>
     <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> wird verschickt (nicht angehakt: diese Nachricht geht nicht hinaus)</label>
     <% } %>
     <div class="actions">

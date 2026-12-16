@@ -19,7 +19,7 @@
       <div class="small muted"><%= t.subject %></div>
       <% if (trStates[t.key]) { %><%- include('partials/langchips', { langs: trStates[t.key] }) %><% } %></td>
     <td class="small"><%= t.when %></td>
-    <td class="small"><%= t.recipient === 'staff' ? (sender.staff_email ? 'Team' : 'Team (keine Adresse eingestellt)') : 'buchende Person' %></td>
+    <td class="small"><%= t.recipient === 'staff' ? (sender.staff_email ? 'Team' : 'Team (keine Adresse eingestellt)') : t.recipient === 'participant' ? 'teilnehmende Personen' : 'buchende Person' %></td>
     <td class="small"><%= t.attach_pdf ? 'ja' : '' %></td>
     <td class="small"><% if (!t.is_active) { %><span class="pill st-archived">aus</span><% } else if (t.edited) { %><span class="pill">geändert</span><% } else { %><span class="muted">Standard</span><% } %></td>
   </tr>

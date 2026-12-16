@@ -918,5 +918,5 @@ module.exports = {
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
   eventRequestContext, createEventRequest, assignOccurrence, assignableOccurrences,
   bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown, salutationNames,
-  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, holdForPayment, markPaid, expireHolds,
+  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, hintHtml, holdForPayment, markPaid, expireHolds,
 };

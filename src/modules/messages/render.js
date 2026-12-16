@@ -51,7 +51,9 @@ async function bookingData(bookingId, lang = null) {
   // Antworten auf die Buchungsfragen in der Sprache der Mail
   const answers = modules.isEnabled('booking-questions')
     ? await require('../booking-questions/questions.service').mailHtml(b.id, d.participants, lang, escapeHtml) : '';
-  return { ...d, sessions, locations, proofs, salutation, answers, url: bookingService.pageUrl(b.access_token), lang };
+  // Gültige Tickets mit QR-Code (Buchungsart „Tickets mit QR-Code“)
+  const tickets = (await require('../bookings/booking-tickets').list(b, lang)).filter((t) => !t.revoked);
+  return { ...d, sessions, locations, proofs, salutation, answers, tickets, url: bookingService.pageUrl(b.access_token), lang };
 }
 
 const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };
@@ -61,8 +63,8 @@ const statusText = (status, lang) => (lang === i18n.MAIN ? STATUS_TEXT[status] |
 const decimal = (n, lang) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
 
 // Werte, die der Auslöser mitbringt (nicht aus der Buchung): Text bzw. HTML-Blöcke
-const EXTRA_TEXT = ['nachweis', 'person', 'grund', 'rechnungsnummer', 'rechnungsbetrag', 'faellig_am'];
-const EXTRA_HTML = ['zahlungsinfo', 'aenderung'];
+const EXTRA_TEXT = ['nachweis', 'person', 'grund', 'rechnungsnummer', 'rechnungsbetrag', 'faellig_am', 'teilnehmer_vorname', 'teilnehmer_nachname'];
+const EXTRA_HTML = ['zahlungsinfo', 'aenderung', 'ticket'];
 
 /**
  * Werte der Platzhalter. extra: { nachweis, person, grund, rechnungsnummer, …, html: { zahlungsinfo } }
@@ -108,6 +110,7 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
         ? `<ul>${openProofs.map((p) => `<li>${escapeHtml(p.label)} – ${escapeHtml(participantName(p.participant_id))}${p.due_date ? ', ' + escapeHtml(T('msg.until', { date: time.formatDate(p.due_date, { lang }) })) : ''}${p.status === 'rejected' ? ' (' + escapeHtml(T('requirements.proof_status.rejected')) + ')' : ''}</li>`).join('')}</ul>`
         : '',
       angaben: data.answers || '',
+      tickets: data.tickets && data.tickets.length ? `<p>${escapeHtml(T('ticket.mail_note'))}</p>` : '',
       ...Object.fromEntries(EXTRA_HTML.map((k) => [k, (extra.html && extra.html[k]) || ''])),
     },
   };
@@ -180,17 +183,30 @@ function wrapMail(bodyHtml, settings, lang = i18n.MAIN) {
 ${head}${bodyHtml}${foot}</div></body></html>`;
 }
 
-// Vorlagen, in denen die Bitte um Online-Zahlung nicht fehlen darf (auch in eigenen Texten ohne {{zahlung}})
-const PAY_KEYS = ['booking_confirmed', 'request_confirmed'];
+// Blöcke, die in bestimmten Vorlagen nicht fehlen dürfen (auch in eigenen Texten ohne den Platzhalter):
+// Bitte um Online-Zahlung, Hinweis auf die Tickets. Leer bleiben sie ohnehin, wenn nichts zu sagen ist.
+const AUTO_BLOCKS = [
+  ['zahlung', ['booking_confirmed', 'request_confirmed']],
+  ['tickets', ['booking_confirmed', 'request_confirmed', 'booking_changed']],
+];
 
-/** Eigener Text ohne {{zahlung}}: Bitte um Zahlung nach den Positionen einfügen, sonst vor dem Link bzw. am Ende */
-function withPayment(html, key) {
-  if (!PAY_KEYS.includes(key) || /\{\{\s*zahlung\s*\}\}/.test(html)) return html;
-  const block = '<p>{{zahlung}}</p>';
-  const after = html.match(/<p>\s*\{\{\s*positionen\s*\}\}\s*<\/p>/);
-  if (after) return html.replace(after[0], after[0] + block);
-  const i = html.search(/<p>(?:(?!<\/p>)[\s\S])*\{\{\s*link\s*\}\}/);
-  return i >= 0 ? html.slice(0, i) + block + html.slice(i) : html + block;
+/** Fehlende Blöcke nach den Positionen (bzw. dem vorigen Block) einfügen, sonst vor dem Link bzw. am Ende */
+function withAutoBlocks(html, key) {
+  let prev = 'positionen';
+  for (const [name, keys] of AUTO_BLOCKS) {
+    const re = (k) => new RegExp(`<p>\\s*\\{\\{\\s*${k}\\s*\\}\\}\\s*<\\/p>`);
+    if (!keys.includes(key)) continue;
+    if (new RegExp(`\\{\\{\\s*${name}\\s*\\}\\}`).test(html)) { prev = name; continue; }
+    const block = `<p>{{${name}}}</p>`;
+    const after = html.match(re(prev)) || html.match(re('positionen'));
+    if (after) html = html.replace(after[0], after[0] + block);
+    else {
+      const i = html.search(/<p>(?:(?!<\/p>)[\s\S])*\{\{\s*link\s*\}\}/);
+      html = i >= 0 ? html.slice(0, i) + block + html.slice(i) : html + block;
+    }
+    prev = name;
+  }
+  return html;
 }
 
 /**
@@ -199,7 +215,7 @@ function withPayment(html, key) {
  */
 function renderTemplate(tpl, data, settings, extra, lang = data.lang || i18n.MAIN) {
   const v = values(data, settings, extra, lang);
-  const body = fillHtml(withPayment(tpl.body, tpl.key), v);
+  const body = fillHtml(withAutoBlocks(tpl.body, tpl.key), v);
   return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings, lang), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
 }
 

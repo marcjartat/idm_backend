@@ -402,5 +402,22 @@
   "vpdf.valid_from": "gültig ab {date}",
   "vpdf.valid_unlimited": "unbegrenzt gültig",
   "vpdf.valid_until": "gültig bis {date}",
-  "vpdf.value": "im Wert von"
+  "vpdf.value": "im Wert von",
+  "code.title": "Ticket",
+  "code.unknown": "Code unbekannt",
+  "code.unknown_note": "Diesen Code gibt es nicht. Bitte prüfen Sie den Link.",
+  "code.unavailable": "Für diesen Code ist derzeit nichts hinterlegt.",
+  "code.revoked": "Dieser Code ist nicht mehr gültig.",
+  "code.login": "Anmelden (für das Team vor Ort)",
+  "code.no_right": "Mit Ihrem Konto lässt sich dieser Code nicht auslösen.",
+  "ticket.show_at_entry": "Bitte zeigen Sie diesen Code beim Einlass bzw. Check-in vor.",
+  "ticket.pending": "Ihre Tickets mit QR-Code erhalten Sie, sobald die Buchung bestätigt ist.",
+  "ticket.heading": "Tickets",
+  "ticket.seat": "Platz {n} von {total}",
+  "ticket.pdf": "Tickets als PDF",
+  "ticket.pdf_file": "Tickets",
+  "ticket.revoked": "ungültig",
+  "ticket.booking": "Buchung {number}",
+  "ticket.mail_note": "Ihre Tickets mit QR-Code finden Sie im Anhang und auf der Seite Ihrer Buchung. Bitte zeigen Sie sie beim Einlass bzw. Check-in vor.",
+  "ticket.mail_code": "Code: {code}"
 }

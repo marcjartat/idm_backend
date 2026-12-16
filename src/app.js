@@ -9,6 +9,7 @@ const modules = [
   require('./modules/i18n'), // Sprache je Anfrage, vor allen öffentlichen Seiten und der API
   require('./modules/widgets'), // optional, Einbett-Modus muss vor den öffentlichen Seiten greifen
   require('./modules/files'),
+  require('./modules/codes'), // Kern: QR-Codes mit hinterlegter Aktion, Scan-Seite /c/<token>
   require('./modules/locations'),
   require('./modules/events'),
   require('./modules/speakers'), // optional, erweitert Termine
@@ -31,6 +32,7 @@ const modules = [
   require('./modules/payments-unzer'),
   require('./modules/payments-mpay24'),
   require('./modules/vouchers'), // optional, Gutscheine und Rabattcodes (braucht bookings)
+  require('./modules/checkin'), // optional, Check-in per QR-Code und Anwesenheit (braucht bookings)
   require('./modules/system'),
 ];
 for (const m of modules) registry.define(m);

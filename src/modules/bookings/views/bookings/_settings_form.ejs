@@ -37,6 +37,18 @@
         </select>
         <small class="hint">Online: direkt beim Buchen, die Plätze sind bis zur Zahlung gehalten. Bei Anfragen nach der Bestätigung.</small></label>
       <% } else { %><input type="hidden" name="booking_payment_options" value="<%= v.payment_options %>"><% } %>
+      <% if (ext.ticketActions && ext.ticketActions.length) { %>
+      <label class="field" data-bk-show="direct request"><span class="lbl">Tickets mit QR-Code</span>
+        <select name="booking_ticket_action">
+          <option value=""<%= !v.ticket_action ? ' selected' : '' %>>Keine</option>
+          <% ext.ticketActions.forEach((a) => { %><option value="<%= a.key %>"<%= v.ticket_action === a.key ? ' selected' : '' %>><%= a.label %></option><% }) %>
+        </select>
+        <small class="hint">Mit der Bestätigung bekommt jede Person (bei „nur Anzahl“: jeder Platz) ein Ticket mit QR-Code: in der Bestätigung als PDF und auf der Seite der Buchung. Beim Scannen löst der Code die gewählte Aktion aus.</small></label>
+      <div class="field wide" data-bk-show="direct request">
+        <label class="check"><input type="checkbox" name="booking_ticket_mail" value="1"<%= v.ticket_mail ? ' checked' : '' %>> Ticket per Mail an jede teilnehmende Person</label>
+        <small class="hint">Nur mit Tickets und „Namen aller Teilnehmenden“: Wer eine E-Mail-Adresse hat, bekommt eine eigene Mail mit seinem QR-Code (Vorlage „Ticket für Teilnehmende“ unter Nachrichten). Die buchende Person bekommt ihre Tickets ohnehin. Tipp: dazu „E-Mail je Person“ als Pflicht setzen.</small>
+      </div>
+      <% } else { %><input type="hidden" name="booking_ticket_action" value="<%= v.ticket_action %>"><% if (v.ticket_mail) { %><input type="hidden" name="booking_ticket_mail" value="1"><% } %><% } %>
       <% if (!ext.child) { %>
       <div class="field wide" data-bk-show="direct request">
         <label class="check"><input type="checkbox" name="booking_event_requests" value="1"<%= v.event_requests ? ' checked' : '' %>> Anfragen ohne Termin möglich</label>
