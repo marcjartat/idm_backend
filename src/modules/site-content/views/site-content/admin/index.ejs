@@ -2,7 +2,7 @@
 <div class="pagehead"><h1>Texte und Links</h1></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
-<p class="muted small">Inhalte für die öffentlichen Seiten und für eigene Frontends (<code>GET /api/config</code>: <code>site_name</code>, <code>contact</code>, <code>links</code>, <code>texts</code>). Das Backend gibt nur die Inhalte unter ihren Schlüsseln aus; wo sie erscheinen, entscheidet das Frontend.</p>
+<p class="muted small">Inhalte für die öffentlichen Seiten und für eigene Frontends (<code>GET /api/config</code>: <code>site_name</code>, <code>contact</code>, <code>links</code>, <code>texts</code>). Das Backend gibt nur die Inhalte unter ihren Schlüsseln aus; wo sie erscheinen, entscheidet das Frontend. Vorgegebene Bausteine zu einem ausgeschalteten Modul (etwa Buchungen, Zahlungen, Gutscheine) sind ausgeblendet und fehlen auch in der API.</p>
 
 <section class="panel">
   <div class="pagehead"><h2>Textbausteine</h2><a class="btn sm" href="/admin/site-content/texts/new">+ Neuer Text</a></div>

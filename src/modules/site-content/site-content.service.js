@@ -2,6 +2,7 @@
 // entscheidet das Frontend. Einige Schlüssel gibt das Backend vor (is_system), weil es sie selbst verwendet:
 //   Texte  list_intro, booking_intro ({deadline}), request_intro
 //   Links  imprint, privacy, terms, cookies   (privacy/terms: Häkchen beim Buchen, Rückfall auf .env)
+// Spalte module: vorgegebene Bausteine, die ein Modul brauchen, sind ausgeblendet, solange es aus ist.
 // Weitere Schlüssel legt die Redaktion frei an. Ausgabe in GET /api/config (über lib/public-config).
 const crypto = require('crypto');
 const db = require('../../db/pool');
@@ -26,18 +27,20 @@ const URL_RE = /^(https?:\/\/[^\s]+|mailto:[^\s]+|\/[^\s]*)$/i;
 const PLACEHOLDER_RE = /\{([a-z_]+)\}/g;
 
 const isEnabled = () => modules.isEnabled('site-content');
+/** Bausteine, deren Modul aus ist, sind ausgeblendet (Verwaltung und API) */
+const visible = (r) => !r.module || modules.isEnabled(r.module);
 const trOf = (t) => trText[t.text_format === 'plain' ? 'plain' : 'html'];
 
 /* ---------- Texte ---------- */
 
 async function listTexts() {
   const [rows] = await db.query('SELECT * FROM site_texts ORDER BY sort_order, label');
-  return rows;
+  return rows.filter(visible);
 }
 
 async function findText(id) {
   const [rows] = await db.query('SELECT * FROM site_texts WHERE id = ?', [id]);
-  if (!rows[0]) throw new HttpError(404, 'Text nicht gefunden');
+  if (!rows[0] || !visible(rows[0])) throw new HttpError(404, 'Text nicht gefunden');
   return rows[0];
 }
 
@@ -140,12 +143,12 @@ function fill(body, values = {}, { html = true } = {}) {
 
 async function listLinks() {
   const [rows] = await db.query('SELECT * FROM site_links ORDER BY sort_order, label');
-  return rows;
+  return rows.filter(visible);
 }
 
 async function findLink(id) {
   const [rows] = await db.query('SELECT * FROM site_links WHERE id = ?', [id]);
-  if (!rows[0]) throw new HttpError(404, 'Link nicht gefunden');
+  if (!rows[0] || !visible(rows[0])) throw new HttpError(404, 'Link nicht gefunden');
   return rows[0];
 }
 
