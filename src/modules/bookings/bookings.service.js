@@ -135,7 +135,9 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
   const salutations = await salutationOptions(lang);
   const legal = await legalUrls(lang);
   return {
-    occurrence: o, setting: s, lang, isRequest, needsApproval, quantity, availability, open, admin,
+    occurrence: o, setting: s, lang, isRequest, needsApproval, quantity,
+    // Freigabe notwendig: Hinweise aus „Texte und Links“ (HTML oder null)
+    approvalHints: needsApproval ? { form: await hintHtml('booking_approval', lang, 'form.approval_note'), online: await hintHtml('booking_approval_online', lang, 'form.approval_pay_note') } : null, availability, open, admin,
     salutations, required: requiredFor(s, salutations, admin), maxPerBooking: settings.maxPerBooking(s),
     privacyUrl: admin ? null : legal.privacy,
     intro: admin ? null : await introText('booking_intro', lang, { deadline: availability.closes_at ? require('../../lib/time').formatInZone(availability.closes_at, o.timezone, lang) : null }),
@@ -168,6 +170,26 @@ async function introText(key, lang, values = {}) {
   const site = require('../site-content/site-content.service');
   if (!site.isEnabled()) return null;
   return site.fill((await site.texts(lang))[key], values);
+}
+
+/**
+ * Hinweis aus „Texte und Links“ (Modul site-content) als HTML; dort leer = kein Hinweis (null).
+ * Ohne das Modul der mitgelieferte Text fallbackKey.
+ */
+async function hintHtml(key, lang, fallbackKey) {
+  const site = require('../site-content/site-content.service');
+  if (site.isEnabled()) return (await site.texts(lang))[key] || null;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return `<p>${esc(i18n.t(lang, fallbackKey))}</p>`;
+}
+
+/** Hinweise zu einer Buchung, die auf die Freigabe wartet: { thanks, note, online } */
+async function receivedHints(lang) {
+  return {
+    thanks: await hintHtml('booking_received_thanks', lang, 'page.thanks_received'),
+    note: await hintHtml('booking_received', lang, 'page.received_note'),
+    online: await hintHtml('booking_received_online', lang, 'page.received_pay_later'),
+  };
 }
 
 /* ---------- Eingaben ---------- */
@@ -896,5 +918,5 @@ module.exports = {
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
   eventRequestContext, createEventRequest, assignOccurrence, assignableOccurrences,
   bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown, salutationNames,
-  setPaymentHook, paymentLabel, onlinePayable, payableAmount, holdForPayment, markPaid, expireHolds,
+  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, holdForPayment, markPaid, expireHolds,
 };
