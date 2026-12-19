@@ -22,7 +22,7 @@
     <dt><%= t('page.booked_by') %></dt><dd><%= b.first_name %> <%= b.last_name %><%= b.company ? ', ' + b.company : '' %><br><%= b.email %></dd>
     <% if (b.street) { %><dt><%= t('form.billing_address') %></dt><dd><%= b.street %><br><%= b.postal_code %> <%= b.city %><%= b.country ? ', ' + countryName(b.country) : '' %><%= b.vat_id ? ' · ' + t('page.vat') + ' ' + b.vat_id : '' %></dd><% } %>
     <dt><%= t(isReq ? 'page.requested_at' : 'page.booked_at') %></dt><dd><%= formatDateTime(b.created_at) %></dd>
-    <% if (b.total_cents > 0) { %><dt><%= t('page.payment') %></dt><dd><%= b.payment_method === 'online' && paymentMethods.online_label ? paymentMethods.online_label : t('booking.payment_method.' + b.payment_method) %>: <%= t('booking.payment_status.' + b.payment_status) %></dd><% } %>
+    <% if (b.total_cents > 0 && paymentVisible) { %><dt><%= t('page.payment') %></dt><dd><%= b.payment_method === 'online' && paymentMethods.online_label ? paymentMethods.online_label : t('booking.payment_method.' + b.payment_method) %>: <%= t('booking.payment_status.' + b.payment_status) %></dd><% } %>
   </dl>
   <%- include('../_summary') %>
   <% if (b.message) { %><h2><%= t('page.your_message') %></h2><p class="small pre"><%= b.message %></p><% } %>
@@ -45,7 +45,7 @@
       <button class="btn ghost danger"><%= t(wd ? 'manage.withdraw' : 'manage.cancel_booking') %></button>
     </form>
     <% } %>
-    <% if (b.status === 'confirmed' && b.payment_status === 'paid' && (manage.can_cancel || manage.can_cancel_persons)) { %><p class="small muted"><%= t(b.payment_method === 'online' ? 'manage.refund_online' : 'manage.refund_transfer') %></p><% } %>
+    <% if (paymentVisible && b.status === 'confirmed' && b.payment_status === 'paid' && (manage.can_cancel || manage.can_cancel_persons)) { %><p class="small muted"><%= t(b.payment_method === 'online' ? 'manage.refund_online' : 'manage.refund_transfer') %></p><% } %>
     <% if (manage.until && b.status === 'confirmed') { %><p class="small muted"><%= t(any ? 'manage.until' : 'manage.after_deadline', { date: formatDateTime(manage.until) }) %></p><% } %>
   </section>
   <% } %>

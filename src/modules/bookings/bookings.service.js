@@ -862,6 +862,12 @@ async function salutationNames(lang = i18n.MAIN) {
   return Object.fromEntries([...(await svc.byKey(lang)).values()].map((s) => [s.key, s.label]));
 }
 
+/**
+ * Zahlung den Buchenden zeigen (Zahlungsart, offen/bezahlt, Hinweis zur Erstattung)? Nicht bei „Rechnung (Überweisung)“,
+ * wenn das Modul invoices aus ist: dann rechnet der Veranstalter außerhalb ab und das System kennt den Stand nicht.
+ */
+const paymentVisible = (b) => !(b.payment_method === 'invoice' && !modules.isEnabled('invoices'));
+
 /** Buchung als JSON für die Seite der Buchenden (über den geheimen Link): mit Personen-IDs und Teilen der Erweiterungen */
 async function toApiFull(b, lang = i18n.MAIN) {
   lang = i18n.pick(lang);
@@ -906,6 +912,8 @@ function toApi(d, lang = i18n.MAIN) {
     } : null,
     payment: {
       method: b.payment_method, provider: b.payment_provider, status: b.payment_status, hold_until: b.hold_until,
+      // false: Zahlung nicht anzeigen (Rechnung außerhalb des Systems, Modul invoices aus)
+      visible: paymentVisible(b),
       // Noch zu zahlen (Summe minus Wertgutschein); null, solange der Preis offen ist
       amount_due: d.due, amount_due_text: d.due == null ? null : money(d.due, lang),
     },
@@ -918,5 +926,5 @@ module.exports = {
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
   eventRequestContext, createEventRequest, assignOccurrence, assignableOccurrences,
   bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown, salutationNames,
-  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, hintHtml, holdForPayment, markPaid, expireHolds,
+  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, hintHtml, paymentVisible, holdForPayment, markPaid, expireHolds,
 };

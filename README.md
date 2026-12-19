@@ -248,6 +248,7 @@ Modul `invoices` (optional, standardmäßig an, braucht `bookings` und `messages
 - **Export:** *Rechnungen → CSV für die Buchhaltung*, Zeitraum nach Rechnungsdatum, eine Zeile je Rechnung und Steuersatz (Semikolon, Dezimalkomma, UTF-8 für Excel).
 - **Bereits bezahlt** (z. B. online beim Buchen): Die Rechnung vermerkt „bereits bezahlt am … per …“ statt der Bitte um Überweisung (`invoices.payment_note`); eine Stornogebühr wird mit der Zahlung verrechnet.
 - Sonst wird an der Buchung bezahlt („Als bezahlt markieren“); Mahnungen und Anbindungen an BMD, DATEV oder SAP kommen später.
+- **Modul aus** (Veranstalter rechnet selbst ab): Bei Zahlungsart „Rechnung (Überweisung)“ sehen Buchende keine Zahlungsangaben, weder auf der Seite der Buchung noch im PDF der Buchung (kein „offen/bezahlt“, kein Hinweis zur Rechnung oder Erstattung). Die API meldet dazu `payment.visible: false`. In der Verwaltung bleibt der Zahlungsstatus sichtbar. Online-Zahlung ist davon nicht betroffen.
 
 ## Online-Zahlung
 

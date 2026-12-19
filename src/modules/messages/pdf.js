@@ -72,7 +72,8 @@ async function bookingPdf(data, settings) {
 
   // Zahlung
   doc.moveDown(1).font('Helvetica').fontSize(10);
-  if (b.total_cents > 0 && !['declined', 'cancelled'].includes(b.status)) {
+  // Ohne Hinweis, wenn außerhalb des Systems abgerechnet wird (Rechnung, Modul invoices aus)
+  if (b.total_cents > 0 && !['declined', 'cancelled'].includes(b.status) && require('../bookings/bookings.service').paymentVisible(b)) {
     const paid = b.payment_status === 'paid';
     doc.text(T(paid ? 'pdf.paid' : b.payment_method === 'online' ? 'pdf.pay_online' : 'pdf.pay_invoice'), MARGIN, doc.y, { width });
   }

@@ -102,6 +102,7 @@ async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
     manage: await manage.state(b, d.participants),
     receivedHints: b.status === 'received' ? await service.receivedHints(lang) : null,
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
+    paymentVisible: service.paymentVisible(b),
     notice: PUBLIC_NOTICES.includes(req.query.notice) ? i18n.t(lang, `page.notice.${req.query.notice}`) : null,
     noticeWarn: req.query.notice === 'payment_failed',
   });
