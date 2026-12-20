@@ -12,12 +12,39 @@ const { PLACEHOLDERS } = require('./templates');
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
 
-const TOKEN_RE = /\{\{\s*([a-z_]+)\s*\}\}/g;
+const TOKEN_RE = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const BLOCKS = new Set(PLACEHOLDERS.filter((p) => p.block).map((p) => p.key));
 const KNOWN = new Set(PLACEHOLDERS.map((p) => p.key));
 
-/** Unbekannte Platzhalter in einem Text: ['xyz', …] */
-const unknownPlaceholders = (s) => [...new Set([...String(s || '').matchAll(TOKEN_RE)].map((m) => m[1]).filter((k) => !KNOWN.has(k)))];
+/* ---------- Platzhalter anderer Module ---------- */
+
+// Module melden weitere Platzhalter an, z. B. Inhaltsfelder der Veranstaltung ({{feld_preis}}):
+// registerPlaceholders({ module, async list() → [{ key, label, block }], async values(booking, lang) → { [key]: Text oder { html } } })
+// Ein Wert { html } ist ein Block (formatierter Text), sonst reiner Text. Ist das Modul aus, fehlen die Platzhalter.
+const providers = [];
+const registerPlaceholders = (p) => providers.push(p);
+const activeProviders = () => providers.filter((p) => !p.module || modules.isEnabled(p.module));
+
+/** Platzhalter der Module: [{ key, label, block }] */
+async function dynamicPlaceholders() {
+  const out = [];
+  for (const p of activeProviders()) out.push(...(await p.list()));
+  return out;
+}
+
+/** Werte der Platzhalter der Module für eine Buchung → { text: {}, html: {} } */
+async function dynamicValues(b, lang) {
+  const out = { text: {}, html: {} };
+  for (const p of activeProviders()) {
+    for (const [k, v] of Object.entries((await p.values(b, lang)) || {})) {
+      if (v && typeof v === 'object') out.html[k] = v.html; else out.text[k] = v == null ? '' : String(v);
+    }
+  }
+  return out;
+}
+
+/** Unbekannte Platzhalter in einem Text: ['xyz', …]; extra: weitere bekannte Schlüssel (Platzhalter der Module) */
+const unknownPlaceholders = (s, extra = []) => [...new Set([...String(s || '').matchAll(TOKEN_RE)].map((m) => m[1]).filter((k) => !KNOWN.has(k) && !extra.includes(k)))];
 
 
 /* ---------- Daten einer Buchung ---------- */
@@ -53,7 +80,9 @@ async function bookingData(bookingId, lang = null) {
     ? await require('../booking-questions/questions.service').mailHtml(b.id, d.participants, lang, escapeHtml) : '';
   // Gültige Tickets mit QR-Code (Buchungsart „Tickets mit QR-Code“)
   const tickets = (await require('../bookings/booking-tickets').list(b, lang)).filter((t) => !t.revoked);
-  return { ...d, sessions, locations, proofs, salutation, answers, tickets, url: bookingService.pageUrl(b.access_token), lang };
+  // Platzhalter anderer Module (z. B. Inhaltsfelder)
+  const dynamic = await dynamicValues(b, lang);
+  return { ...d, sessions, locations, proofs, salutation, answers, tickets, dynamic, url: bookingService.pageUrl(b.access_token), lang };
 }
 
 const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };
@@ -89,9 +118,11 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
       buchungsnummer: b.number, status: statusText(b.status, lang),
       veranstaltung: b.event_title, termin: b.occurrence_id ? time.formatDateRange(b.first_date, b.last_date, lang) : T('booking.no_date'),
       ort: data.locations.join(', '), anzahl: String(b.quantity),
-      summe: b.total_cents == null ? T('summary.price_open') : money(b.total_cents),
+      // Abrechnung außerhalb: kein Betrag, sondern dieser Hinweis
+      summe: !bookingService.amountsVisible(b) ? T('booking.payment_method.external') : b.total_cents == null ? T('summary.price_open') : money(b.total_cents),
       absender: settings.sender_name || '',
       ...Object.fromEntries(EXTRA_TEXT.map((k) => [k, extra[k] || ''])),
+      ...((data.dynamic && data.dynamic.text) || {}),
     },
     html: {
       zeiten: data.sessions.length
@@ -112,7 +143,10 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
       angaben: data.answers || '',
       tickets: data.tickets && data.tickets.length ? `<p>${escapeHtml(T('ticket.mail_note'))}</p>` : '',
       ...Object.fromEntries(EXTRA_HTML.map((k) => [k, (extra.html && extra.html[k]) || ''])),
+      ...((data.dynamic && data.dynamic.html) || {}),
     },
+    // Blöcke der Module (formatierte Texte)
+    blocks: new Set(Object.keys((data.dynamic && data.dynamic.html) || {})),
   };
 }
 
@@ -120,7 +154,7 @@ const TD = 'style="padding:4px 8px;border-bottom:1px solid #ddd;text-align:left"
 const TDR = 'style="padding:4px 8px;border-bottom:1px solid #ddd;text-align:right;white-space:nowrap"';
 
 function itemsTable(data, lang = i18n.MAIN) {
-  if (!data.items.length) return '';
+  if (!data.items.length || !bookingService.amountsVisible(data.booking)) return '';
   const T = (key, vars) => i18n.t(lang, key, vars);
   const money = (cents) => bookingService.money(cents, lang);
   const rows = data.items.map((it) => {
@@ -146,10 +180,11 @@ function itemsTable(data, lang = i18n.MAIN) {
 
 /** Platzhalter im HTML ersetzen (Werte maskiert, Blöcke als HTML) */
 function fillHtml(html, v) {
+  const isBlock = (k) => BLOCKS.has(k) || (v.blocks && v.blocks.has(k));
   // Ein Block allein in einem Absatz ersetzt den ganzen Absatz (keine Liste oder Tabelle in <p>)
-  const alone = /<(p|div)>\s*\{\{\s*([a-z_]+)\s*\}\}\s*(<br\s*\/?>)?\s*<\/\1>/g;
-  return String(html).replace(alone, (m, tag, k) => (BLOCKS.has(k) ? (v.html[k] != null ? v.html[k] : '') : m)).replace(TOKEN_RE, (m, k) => {
-    if (BLOCKS.has(k)) return v.html[k] != null ? v.html[k] : '';
+  const alone = /<(p|div)>\s*\{\{\s*([a-z][a-z0-9_]*)\s*\}\}\s*(<br\s*\/?>)?\s*<\/\1>/g;
+  return String(html).replace(alone, (m, tag, k) => (isBlock(k) ? (v.html[k] != null ? v.html[k] : '') : m)).replace(TOKEN_RE, (m, k) => {
+    if (isBlock(k)) return v.html[k] != null ? v.html[k] : '';
     return v.text[k] != null ? escapeHtml(v.text[k]) : m;
   });
 }
@@ -219,4 +254,4 @@ function renderTemplate(tpl, data, settings, extra, lang = data.lang || i18n.MAI
   return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings, lang), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
 }
 
-module.exports = { bookingData, renderTemplate, unknownPlaceholders, wrapMail, htmlToText, STATUS_TEXT, statusText, decimal };
+module.exports = { bookingData, renderTemplate, unknownPlaceholders, registerPlaceholders, dynamicPlaceholders, wrapMail, htmlToText, STATUS_TEXT, statusText, decimal };

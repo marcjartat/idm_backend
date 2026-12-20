@@ -25,6 +25,8 @@ module.exports = {
       count: reset.count("SELECT COUNT(*) AS n FROM field_value_translations WHERE entity_type = 'event'"),
       async run(conn) { await conn.query("DELETE FROM field_value_translations WHERE entity_type = 'event'"); },
     });
+    // Inhaltsfelder der Veranstaltung als Platzhalter in Nachrichten ({{feld_<schlüssel>}})
+    require('../messages/render').registerPlaceholders(require('./fields.service').mailPlaceholders);
     for (const target of targets.collect()) {
       // Aus, wenn dieses Modul oder das Zielmodul ausgeschaltet ist. Werte bleiben gespeichert.
       const isEnabled = () => modules.isEnabled('custom-fields') && modules.isEnabled(target.module);

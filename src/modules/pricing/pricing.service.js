@@ -8,7 +8,7 @@ const locations = require('../locations/locations.service');
 const { text, int, slugify, lengthErrors, SLUG_RE } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
-const MODE_LABELS = { prices: 'Preise', free: 'Kostenlos', on_request: 'Preis auf Anfrage' };
+const MODE_LABELS = { prices: 'Preise', free: 'Kostenlos', on_request: 'Preis auf Anfrage', external: 'Abrechnung außerhalb (Preis nur als Info)' };
 const UNIT_LABELS = { piece: 'pro Stück', hour: 'pro Stunde', day: 'pro Tag', flat: 'pauschal' };
 const db = require('../../db/pool');
 const i18n = require('../../lib/i18n');

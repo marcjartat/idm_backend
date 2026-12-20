@@ -31,7 +31,7 @@
     <% } else { %><td><a href="/admin/events/<%= b.event_id %>"><%= b.event_title %></a><div class="small"><span class="pill warn">ohne Termin</span></div></td><% } %>
     <td><%= b.first_name %> <%= b.last_name %><div class="small muted"><%= b.company || b.email %></div></td>
     <td class="num"><%= b.quantity %></td>
-    <td class="num"><%= b.total_cents == null ? 'offen' : formatMoneyBooking(b.total_cents) %></td>
+    <td class="num"><%= b.payment_method === 'external' ? 'außerhalb' : b.total_cents == null ? 'offen' : formatMoneyBooking(b.total_cents) %></td>
     <td><span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span></td>
     <td class="small"><%= b.payment_status === 'none' ? '–' : paymentStatuses[b.payment_status] %></td>
   </tr>

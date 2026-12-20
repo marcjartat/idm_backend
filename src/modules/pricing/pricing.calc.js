@@ -8,7 +8,7 @@ const config = require('../../config');
 const time = require('../../lib/time');
 
 const UNITS = ['piece', 'hour', 'day', 'flat'];
-const MODES = ['prices', 'free', 'on_request'];
+const MODES = ['prices', 'free', 'on_request', 'external'];
 
 /**
  * Kontext eines Termins (vom Zielmodul geliefert):

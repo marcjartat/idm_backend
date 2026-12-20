@@ -451,7 +451,38 @@ function makeChildExtension(target, isEnabled) {
   };
 }
 
+/* ---------- Platzhalter in Nachrichten (Modul messages) ---------- */
+
+/** Inhaltsfelder der Veranstaltungen als Platzhalter {{feld_<schlüssel>}} */
+const mailPlaceholders = {
+  module: 'custom-fields',
+  async list() {
+    const [rows] = await db.query("SELECT field_key, label, type FROM field_definitions WHERE entity_type = 'event' AND is_active = 1 ORDER BY sort_order, label");
+    return rows.map((d) => ({ key: `feld_${d.field_key}`, label: `Inhaltsfeld „${d.label}“ der Veranstaltung (Wert des Termins, wo er abweicht; leer ohne Wert)`, block: d.type === 'richtext' }));
+  },
+  // Werte des Termins der Buchung (wo er abweichen darf), sonst der Veranstaltung; in der Sprache der Mail
+  async values(b, lang) {
+    const [defs] = await db.query("SELECT * FROM field_definitions WHERE entity_type = 'event' AND is_active = 1");
+    if (!defs.length) return {};
+    const list = await localizeDefs(defs, lang);
+    const [ev] = await db.query('SELECT field_id, value FROM event_field_values WHERE event_id = ?', [b.event_id]);
+    const [oc] = b.occurrence_id ? await db.query('SELECT field_id, value FROM event_occurrence_field_values WHERE occurrence_id = ?', [b.occurrence_id]) : [[]];
+    const trs = lang === i18n.MAIN ? {} : (await translatedMap('event', [b.event_id], lang))[b.event_id] || {};
+    const out = {};
+    for (const d of list) {
+      const own = d.child_override ? oc.find((x) => x.field_id === d.id) : null;
+      const v = own || ev.find((x) => x.field_id === d.id);
+      const key = `feld_${d.field_key}`;
+      if (!v || v.value == null || v.value === '') { out[key] = d.type === 'richtext' ? { html: '' } : ''; continue; }
+      const item = outputItem(d, v.value, own ? undefined : (trs[d.id] || {})[lang]);
+      out[key] = d.type === 'richtext' ? { html: item.value } : item.display;
+    }
+    return out;
+  },
+};
+
 module.exports = {
+  mailPlaceholders,
   tr, localizeDefs, makeChildExtension,
   TYPES, PREFIX, readDefinitionInput, definitionToForm, getDefinitionOr404,
   createDefinition, updateDefinition, deleteDefinition, makeExtension,

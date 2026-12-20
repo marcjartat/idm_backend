@@ -188,6 +188,7 @@ function paidNote(b, lang = i18n.MAIN) {
 /** Warum zu einer Buchung (noch) keine Rechnung möglich ist, oder null */
 async function createProblem(b) {
   if (b.status !== 'confirmed') return 'Rechnungen gibt es nur zu bestätigten Buchungen.';
+  if (b.payment_method === 'external') return 'Abrechnung außerhalb: Rechnungen schreibt die Verwaltung selbst.';
   if (b.total_cents == null) return 'Der Preis ist noch offen.';
   if (!(b.total_cents > 0)) return 'Für diese Buchung ist nichts zu zahlen.';
   const missing = await missingSellerData();

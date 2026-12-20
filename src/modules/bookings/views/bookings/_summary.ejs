@@ -9,6 +9,7 @@
 <% } else { %>
 <p><b><%= t('summary.quantity', { n: b.quantity }) %></b></p>
 <% } %>
+<% if (b.payment_method !== 'external') { %>
 <h2><%= t('summary.items') %></h2>
 <div class="scroll">
 <table class="table small">
@@ -33,7 +34,8 @@
   </tfoot>
 </table>
 </div>
+<% } %>
 <% const vc = locals.voucher; %>
 <% if (vc && vc.kind === 'value' && b.voucher_cents > 0) { %><p class="small muted"><%= t('summary.voucher_balance', { code: vc.code, amount: formatMoneyBooking(vc.balance_cents) }) %><%= vc.balance_cents > 0 && vc.valid_until ? ' ' + t('summary.voucher_valid_until', { date: formatDate(vc.valid_until) }) : '' %></p><% } %>
 <% if (vc && vc.kind === 'value' && !b.voucher_cents && ['received', 'requested', 'waitlisted', 'expired'].includes(b.status)) { %><p class="small muted"><%= t(b.status === 'expired' ? 'summary.voucher_on_payment' : 'summary.voucher_pending', { code: vc.code }) %></p><% } %>
-<% if (b.kind === 'request' && b.status === 'requested' && b.price_fixed_at === 'confirmation') { %><p class="small muted"><%= t('summary.price_on_confirmation') %></p><% } %>
+<% if (b.kind === 'request' && b.status === 'requested' && b.price_fixed_at === 'confirmation' && b.payment_method !== 'external') { %><p class="small muted"><%= t('summary.price_on_confirmation') %></p><% } %>

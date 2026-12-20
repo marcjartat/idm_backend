@@ -57,6 +57,7 @@
   "booking.payment_method.invoice": "Rechnung (Überweisung)",
   "booking.payment_method.online": "Online-Zahlung",
   "booking.payment_method.voucher": "Gutschein",
+  "booking.payment_method.external": "Abrechnung außerhalb",
   "booking.payment_status.none": "nichts zu zahlen",
   "booking.payment_status.open": "offen",
   "booking.payment_status.paid": "bezahlt",

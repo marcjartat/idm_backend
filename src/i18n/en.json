@@ -57,6 +57,7 @@
   "booking.payment_method.invoice": "Invoice (bank transfer)",
   "booking.payment_method.online": "Online payment",
   "booking.payment_method.voucher": "Voucher",
+  "booking.payment_method.external": "Invoiced separately",
   "booking.payment_status.none": "nothing to pay",
   "booking.payment_status.open": "open",
   "booking.payment_status.paid": "paid",

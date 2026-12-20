@@ -57,6 +57,7 @@
   "booking.payment_method.invoice": "Factura (transferencia)",
   "booking.payment_method.online": "Pago en línea",
   "booking.payment_method.voucher": "Vale",
+  "booking.payment_method.external": "Facturación aparte",
   "booking.payment_status.none": "nada que pagar",
   "booking.payment_status.open": "pendiente",
   "booking.payment_status.paid": "pagado",

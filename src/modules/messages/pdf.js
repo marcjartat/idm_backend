@@ -49,7 +49,8 @@ async function bookingPdf(data, settings) {
   }
 
   // Positionen
-  if (data.items.length) {
+  // Abrechnung außerhalb: keine Beträge
+  if (data.items.length && require('../bookings/bookings.service').amountsVisible(b)) {
     doc.moveDown(1);
     const col = (t) => [{ text: t, w: 100 }];
     doc.fontSize(9);

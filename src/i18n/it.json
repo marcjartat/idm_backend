@@ -57,6 +57,7 @@
   "booking.payment_method.invoice": "Fattura (bonifico)",
   "booking.payment_method.online": "Pagamento online",
   "booking.payment_method.voucher": "Buono",
+  "booking.payment_method.external": "Fatturazione separata",
   "booking.payment_status.none": "nulla da pagare",
   "booking.payment_status.open": "da pagare",
   "booking.payment_status.paid": "pagato",

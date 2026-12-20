@@ -48,7 +48,7 @@ async function renderTemplate(req, res, { form = null, errors = {}, status = 200
   res.status(status).render('messages/admin/template', {
     title: tpl.label, tpl, form: form || own, errors, editor: true,
     langs: service.translatable(tpl) ? i18n.active() : [],
-    placeholders: service.placeholdersFor(tpl.key),
+    placeholders: await service.allPlaceholdersFor(tpl.key),
     preview: preview || await service.preview(tpl.key, form, tpl.lang),
     notice: NOTICES[req.query.notice] || null,
   });

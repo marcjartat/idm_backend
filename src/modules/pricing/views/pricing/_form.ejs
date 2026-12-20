@@ -23,6 +23,7 @@
         <% if (!ext.child) { %><option value="">Keine Angabe</option><% } %>
         <% Object.entries(ext.modeLabels).forEach(([v, l]) => { %><option value="<%= v %>"<%= ext.mode === v ? ' selected' : '' %>><%= l %></option><% }) %>
       </select>
+      <small class="hint">Abrechnung außerhalb: Der Preis steht nur als Information da (z. B. in einem Inhaltsfeld). Buchungsseite, Mails und PDF zeigen keine Beträge, es gibt keine Zahlung, keinen Gutschein und keine Rechnung über das System.</small>
       <% if (errors.pricing) { %><small class="errmsg"><%= errors.pricing %></small><% } %></label>
     <div data-pr-list<%= ext.mode === 'prices' ? '' : ' hidden' %>>
       <% if (!ext.groups.length) { %>

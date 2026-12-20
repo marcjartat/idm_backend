@@ -24,7 +24,7 @@ const STATUSES = {
   expired: 'Verfallen (nicht bezahlt)',
 };
 const PAYMENT_STATUSES = { none: 'nichts zu zahlen', open: 'offen', paid: 'bezahlt', refunded: 'erstattet' };
-const PAYMENT_METHODS = { invoice: 'Rechnung (Überweisung)', online: 'Online-Zahlung', voucher: 'Gutschein' };
+const PAYMENT_METHODS = { invoice: 'Rechnung (Überweisung)', online: 'Online-Zahlung', voucher: 'Gutschein', external: 'Abrechnung außerhalb' };
 
 /** Modul vouchers (Gutscheine), wenn eingeschaltet, sonst null */
 const vouchers = () => (modules.isEnabled('vouchers') ? require('../vouchers/vouchers.service') : null);
@@ -488,7 +488,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
       price_fixed_at: ctx.isRequest ? ctx.setting.price_fixed_at : 'booking',
       currency: config.currency, total_cents: total,
       voucher_id: voucher ? voucher.id : null, voucher_code: voucher ? voucher.code : null, voucher_cents: cover,
-      payment_method: online || payLater ? 'online' : byVoucher ? 'voucher' : 'invoice', payment_provider: online || payLater ? r.payWith : null,
+      payment_method: ctx.pricing.mode === 'external' ? 'external' : online || payLater ? 'online' : byVoucher ? 'voucher' : 'invoice', payment_provider: online || payLater ? r.payWith : null,
       hold_until: online ? holdUntil() : null,
       payment_status: (status === 'confirmed' || status === 'received' || online) && total > 0 ? (byVoucher ? 'paid' : 'open') : 'none',
       paid_at: byVoucher ? new Date() : null,
@@ -649,6 +649,8 @@ async function confirm(id, { allowOverbooking = false, notify = true } = {}, use
   // Eingelöster Code (Modul vouchers): Rabatt auf die neuen Preise, Wertgutschein jetzt anrechnen
   const vs = b.voucher_id ? voucherSvc() : null;
   const voucher = vs ? await vs.findById(b.voucher_id) : null;
+  // Preisart des Termins jetzt „Abrechnung außerhalb“ (z. B. Anfrage ohne Termin, Termin zugewiesen): ohne Beträge
+  const external = reprice && (await pricingFor(b.occurrence_id)).mode === 'external';
   if (reprice) {
     items = await repriceItems(b, participants, items);
     if (voucher) items = vs.applyDiscount(items, voucher, i18n.pick(b.lang));
@@ -669,6 +671,7 @@ async function confirm(id, { allowOverbooking = false, notify = true } = {}, use
       status: 'confirmed', confirmed_at: new Date(), total_cents: total, hold_until: null, voucher_cents: voucherCents,
       payment_status: b.payment_status === 'paid' || byVoucher ? 'paid' : total > 0 ? 'open' : 'none',
       ...(byVoucher ? { paid_at: new Date(), payment_method: 'voucher', payment_provider: null } : {}),
+      ...(external ? { payment_method: 'external', payment_provider: null } : {}),
     }, user.id);
   });
   await events.emit('booking.confirmed', { id, from: b.status, notify, userId: user.id });
@@ -866,7 +869,9 @@ async function salutationNames(lang = i18n.MAIN) {
  * Zahlung den Buchenden zeigen (Zahlungsart, offen/bezahlt, Hinweis zur Erstattung)? Nicht bei „Rechnung (Überweisung)“,
  * wenn das Modul invoices aus ist: dann rechnet der Veranstalter außerhalb ab und das System kennt den Stand nicht.
  */
-const paymentVisible = (b) => !(b.payment_method === 'invoice' && !modules.isEnabled('invoices'));
+const paymentVisible = (b) => b.payment_method !== 'external' && !(b.payment_method === 'invoice' && !modules.isEnabled('invoices'));
+/** Beträge (Positionen, Summe) zeigen? Nicht bei Preisart „Abrechnung außerhalb“: der Preis ist dort nur Information. */
+const amountsVisible = (b) => b.payment_method !== 'external';
 
 /** Buchung als JSON für die Seite der Buchenden (über den geheimen Link): mit Personen-IDs und Teilen der Erweiterungen */
 async function toApiFull(b, lang = i18n.MAIN) {
@@ -914,6 +919,8 @@ function toApi(d, lang = i18n.MAIN) {
       method: b.payment_method, provider: b.payment_provider, status: b.payment_status, hold_until: b.hold_until,
       // false: Zahlung nicht anzeigen (Rechnung außerhalb des Systems, Modul invoices aus)
       visible: paymentVisible(b),
+      // false: keine Beträge zeigen (Preisart „Abrechnung außerhalb“), auch keine Positionen und Summe
+      amounts_visible: amountsVisible(b),
       // Noch zu zahlen (Summe minus Wertgutschein); null, solange der Preis offen ist
       amount_due: d.due, amount_due_text: d.due == null ? null : money(d.due, lang),
     },
@@ -926,5 +933,5 @@ module.exports = {
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
   eventRequestContext, createEventRequest, assignOccurrence, assignableOccurrences,
   bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown, salutationNames,
-  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, hintHtml, paymentVisible, holdForPayment, markPaid, expireHolds,
+  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, hintHtml, paymentVisible, amountsVisible, holdForPayment, markPaid, expireHolds,
 };

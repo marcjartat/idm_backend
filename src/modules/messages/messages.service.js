@@ -47,7 +47,8 @@ async function getTemplate(key) {
 
 const toForm = (t) => ({ subject: t.subject, body: t.body, attach_pdf: t.attach_pdf ? '1' : '', is_active: t.is_active ? '1' : '' });
 
-function readTemplate(key, body) {
+/** extra: Schlüssel der Platzhalter anderer Module (render.dynamicPlaceholders) */
+function readTemplate(key, body, extra = []) {
   const errors = {};
   const v = {
     subject: text(body.subject), body: richText(body.body),
@@ -57,16 +58,22 @@ function readTemplate(key, body) {
   else if (v.subject.length > 255) errors.subject = 'Höchstens 255 Zeichen.';
   if (!v.body) errors.body = 'Bitte einen Text angeben.';
   else if (v.body.length > 100000) errors.body = 'Der Text ist zu lang.';
-  const allowed = new Set(placeholdersFor(key).map((p) => p.key));
-  const unknown = [...render.unknownPlaceholders(v.subject), ...render.unknownPlaceholders(v.body)];
-  const wrong = [...new Set([...unknown, ...[...`${v.subject || ''} ${v.body || ''}`.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !allowed.has(k) && !unknown.includes(k))])];
+  const allowed = new Set([...placeholdersFor(key).map((p) => p.key), ...extra]);
+  const unknown = [...render.unknownPlaceholders(v.subject, extra), ...render.unknownPlaceholders(v.body, extra)];
+  const wrong = [...new Set([...unknown, ...[...`${v.subject || ''} ${v.body || ''}`.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g)].map((m) => m[1]).filter((k) => !allowed.has(k) && !unknown.includes(k))])];
   if (wrong.length) errors.placeholders = `Unbekannte oder hier nicht verfügbare Platzhalter: ${wrong.map((k) => `{{${k}}}`).join(', ')}`;
   return { values: v, errors };
 }
 
+/** Schlüssel der Platzhalter anderer Module */
+const dynamicKeys = async () => (await render.dynamicPlaceholders()).map((p) => p.key);
+
+/** Platzhalter einer Vorlage samt denen anderer Module (für die Liste im Formular) */
+const allPlaceholdersFor = async (key) => [...placeholdersFor(key), ...(await render.dynamicPlaceholders())];
+
 async function saveTemplate(key, body, user) {
   await getTemplate(key);
-  const r = readTemplate(key, body);
+  const r = readTemplate(key, body, await dynamicKeys());
   if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
   await repo.saveTemplate(key, r.values, user.id);
 }
@@ -118,7 +125,7 @@ async function translationStates() {
 async function saveTemplateTranslation(key, lang, body, user) {
   const tpl = await getTemplate(key);
   if (lang === i18n.MAIN || !i18n.isActive(lang) || !translatable(tpl)) throw new HttpError(404, 'Sprache nicht gefunden');
-  const r = readTemplate(key, body);
+  const r = readTemplate(key, body, await dynamicKeys());
   delete r.errors.attach_pdf;
   if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
   const s = shipped(key, lang);
@@ -488,7 +495,7 @@ async function remindProofs() {
 
 module.exports = {
   registerAttachment,
-  isEnabled, listTemplates, getTemplate, toForm, readTemplate, saveTemplate, resetTemplate,
+  isEnabled, listTemplates, getTemplate, allPlaceholdersFor, toForm, readTemplate, saveTemplate, resetTemplate,
   getTemplateIn, translationStates, saveTemplateTranslation, resetTemplateTranslation, translatable,
   getSettings, settingsToForm, saveSettings, queueForBooking, queueForParticipant, bookingPdf, deliverEmail, sendTest, preview,
   handlers, remindProofs, placeholdersFor, manualKeys, viewHtml, attachmentLabels,
