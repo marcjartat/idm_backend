@@ -1,0 +1,12 @@
+<%# Nachweis von der Redaktion erfassen (Datei, Angabe, Bestätigung). x: Nachweis, back: 'list' oder leer %>
+<details class="rq-enter">
+  <summary class="small"><%= x.status === 'approved' ? 'Erfassung ändern' : 'Selbst erfassen' %></summary>
+  <form method="post" action="/admin/requirements/proofs/<%= x.id %>/enter" enctype="multipart/form-data" class="rq-enter-form">
+    <% if (locals.back) { %><input type="hidden" name="back" value="<%= back %>"><% } %>
+    <% if (x.ask_confirm) { %><label class="check small"><input type="checkbox" name="proof_ok" value="1"<%= x.confirmed ? ' checked' : '' %>> bestätigt</label><% } %>
+    <% if (x.ask_value) { %><label class="field small"><span class="lbl"><%= x.value_label || 'Angabe' %></span><input name="proof_value" value="<%= x.value || '' %>" maxlength="255"></label><% } %>
+    <% if (x.ask_file) { %><label class="field small"><span class="lbl"><%= x.file_id ? 'Neue Datei (sonst bleibt die bisherige)' : 'Datei' %></span><input type="file" name="proof_file" accept="application/pdf,image/jpeg,image/png,image/webp"></label><% } %>
+    <small class="hint">Was Sie hier erfassen, gilt sofort als geprüft. Die buchende Person wird nicht benachrichtigt.</small>
+    <button class="btn sm" type="submit">Erfassen und als geprüft markieren</button>
+  </form>
+</details>

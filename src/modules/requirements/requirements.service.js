@@ -327,9 +327,34 @@ async function submitProof(booking, proofId, body, filesIn, lang = booking.lang)
     const fileId = r.upload ? await files.createDocument(r.upload, null, { conn }) : proof.file_id;
     await repo.updateProof(conn, proofId, {
       confirmed: r.confirmed ? 1 : 0, value: r.value, file_id: fileId, status: 'submitted', submitted_at: new Date(),
-      review_note: null, reviewed_at: null, reviewed_by_user_id: null,
+      review_note: null, reviewed_at: null, reviewed_by_user_id: null, entered_by_user_id: null,
     });
   });
+}
+
+/**
+ * Von der Redaktion erfasst (z. B. Kälteschein hochgeladen): gilt sofort als geprüft.
+ * Nicht Angegebenes bleibt wie bisher (Datei, Angabe); mindestens eine Datei, Angabe oder Bestätigung muss danach vorliegen.
+ */
+async function enterProof(proofId, body, filesIn, user) {
+  const proof = await repo.findProof(proofId);
+  if (!proof) throw new HttpError(404, 'Nachweis nicht gefunden');
+  const r = readProofFields(body, filesIn, 'proof', proof, { required: false });
+  if (r.error) throw new ValidationError({ [`proof_${proofId}`]: r.error });
+  const value = proof.ask_value ? (r.value || proof.value || null) : null;
+  const confirmed = proof.ask_confirm ? (r.confirmed || proof.confirmed) : false;
+  if (!r.upload && !proof.file_id && !value && !confirmed) {
+    throw new ValidationError({ [`proof_${proofId}`]: 'Bitte eine Datei hochladen, eine Angabe eintragen oder bestätigen.' });
+  }
+  await withTransaction(async (conn) => {
+    const fileId = r.upload ? await files.createDocument(r.upload, null, { conn }) : proof.file_id;
+    const now = new Date();
+    await repo.updateProof(conn, proofId, {
+      confirmed: confirmed ? 1 : 0, value, file_id: fileId, status: 'approved', submitted_at: now,
+      review_note: null, reviewed_at: now, reviewed_by_user_id: user.id, entered_by_user_id: user.id,
+    });
+  });
+  return proof;
 }
 
 /** Prüfen in der Verwaltung: approve | reject | reopen */
@@ -351,6 +376,6 @@ async function review(proofId, action, note, user, { notify = true } = {}) {
 
 module.exports = {
   TIMINGS, PROOF_STATUSES, readInput, toForm, getOr404, create, update, remove, asksText,
-  eventForm, readEvent, eventOutput, bookingFormData, bookingRead, bookingSave, byParticipant, submitProof, review,
+  eventForm, readEvent, eventOutput, bookingFormData, bookingRead, bookingSave, byParticipant, submitProof, enterProof, review,
   apiOptions, fromJson, apiData, proofApi, proofApiIn, tr, trNote,
 };

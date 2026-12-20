@@ -90,11 +90,12 @@ async function copyForEvent(conn, fromId, toId) {
 const PROOF_COLS = `x.id, x.booking_id, x.participant_id, x.requirement_id, x.label, x.timing,
   DATE_FORMAT(x.due_date, '%Y-%m-%d') AS due_date, x.confirmed, x.value, x.file_id, x.status, x.review_note,
   x.submitted_at, x.reviewed_at, x.updated_at, r.ask_confirm, r.ask_value, r.value_label, r.ask_file, r.description,
-  f.original_name AS file_name, f.size_bytes AS file_size, ru.name AS reviewed_by_name`;
+  f.original_name AS file_name, f.size_bytes AS file_size, ru.name AS reviewed_by_name, x.entered_by_user_id, eu.name AS entered_by_name`;
 const PROOF_FROM = `FROM booking_participant_requirements x
   JOIN requirements r ON r.id = x.requirement_id
   LEFT JOIN files f ON f.id = x.file_id
-  LEFT JOIN users ru ON ru.id = x.reviewed_by_user_id`;
+  LEFT JOIN users ru ON ru.id = x.reviewed_by_user_id
+  LEFT JOIN users eu ON eu.id = x.entered_by_user_id`;
 const proofOut = (r) => ({ ...r, confirmed: !!r.confirmed, ask_confirm: !!r.ask_confirm, ask_value: !!r.ask_value, ask_file: !!r.ask_file });
 
 async function insertProofs(conn, rows) {
@@ -152,7 +153,7 @@ async function countOpen() {
 async function resetProofs(conn, participantId) {
   const [r] = await conn.query(
     `UPDATE booking_participant_requirements SET status = 'open', confirmed = 0, value = NULL, file_id = NULL, submitted_at = NULL,
-       review_note = NULL, reviewed_at = NULL, reviewed_by_user_id = NULL, reminded_at = NULL
+       review_note = NULL, reviewed_at = NULL, reviewed_by_user_id = NULL, entered_by_user_id = NULL, reminded_at = NULL
       WHERE participant_id = ? AND (status <> 'open' OR confirmed = 1 OR value IS NOT NULL OR file_id IS NOT NULL)`, [participantId]);
   return r.affectedRows;
 }

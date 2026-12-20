@@ -9,7 +9,7 @@
   <a class="chip" href="?status=<%= k %>" aria-current="<%= status === k %>"><%= { submitted: 'Zu prüfen', open: 'Fehlen noch', rejected: 'Abgelehnt' }[k] %><span class="cnt"><%= counts[k] || 0 %></span></a>
   <% }) %>
 </nav>
-<p class="muted small">Nachweise aus laufenden Buchungen für kommende Termine, nach Frist sortiert. Geprüfte sind ausgeblendet.</p>
+<p class="muted small">Nachweise aus laufenden Buchungen für kommende Termine, nach Frist sortiert. Geprüfte sind ausgeblendet. Mit „Selbst erfassen“ lädt die Redaktion einen Nachweis hoch oder trägt ihn ein, z. B. wenn er per Mail kam; er gilt dann sofort als geprüft.</p>
 <% if (!proofs.length) { %>
 <p class="panel muted">Nichts zu tun.</p>
 <% } else { %>
@@ -32,6 +32,7 @@
       <% if (x.status === 'submitted') { %>
       <form method="post" action="/admin/requirements/proofs/<%= x.id %>"><input type="hidden" name="back" value="list"><button class="btn ok sm" name="action" value="approve">Geprüft</button></form>
       <% } %>
+      <% if (can('requirements', 'write')) { %><%- include('../_enter_form', { x, back: 'list' }) %><% } %>
     </td>
   </tr>
   <% }) %>

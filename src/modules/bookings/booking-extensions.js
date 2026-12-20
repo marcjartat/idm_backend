@@ -2,8 +2,8 @@
 // dass das Buchungsmodul sie kennt. Eine Erweiterung ist ein Objekt mit beliebigen dieser Teile:
 //   name                       eindeutiger Name
 //   isEnabled()                → false blendet die Erweiterung aus
-//   formData(occurrence, { persons }) → Daten für das Buchungsformular oder null (nichts abzufragen);
-//                              persons false: nur Anzahl, keine Personen (dann zählt nur bookingView)
+//   formData(occurrence, { persons, admin }) → Daten für das Buchungsformular oder null (nichts abzufragen);
+//                              persons false: nur Anzahl, keine Personen (dann zählt nur bookingView); admin: Buchen in der Verwaltung
 //   participantView            EJS-Partial je teilnehmender Person: { ext, i, form, errors }
 //   bookingView                EJS-Partial einmal je Buchung (unter den Angaben der buchenden Person): { ext, form, errors }
 //                              Felder heißen p<i>_<name>; Dateien ebenso (Formular ist multipart)
@@ -18,7 +18,8 @@
 //   onCancel(conn, booking, body, user, { by })  in der Transaktion der Stornierung (darf mit ValidationError abbrechen);
 //                              by: 'admin' oder 'booker' (selbst storniert über den Link, user null, body leer)
 // Buchung ändern (Verwaltung und Buchende über den Link):
-//   editForm(booking, participant) → { data, form } oder null: Daten für participantView beim Ändern einer Person
+//   editForm(booking, participant, { admin }) → { data, form } oder null: Daten für participantView beim Ändern einer Person
+//                              (admin: Verwaltung, sonst Buchende über den Link)
 //                              (Index e, Felder pe_<name>) und die bisherigen Werte als Formularwerte
 //   editRead(body, { data, participant, lang, admin }) → { values, errors } (Fehler unter pe)
 //   editSave(conn, booking, participant, values) → true, wenn sich etwas geändert hat
@@ -46,12 +47,12 @@ function extend(ext) {
  * [{ name, view, bookingView, data }] für das Buchungsformular (nur Erweiterungen mit Daten).
  * view: Teil je Person (null ohne Personen), bookingView: Teil je Buchung oder null
  */
-async function formSections(occurrence, { persons = true } = {}) {
+async function formSections(occurrence, { persons = true, admin = false } = {}) {
   const out = [];
   for (const ext of active()) {
     if (!ext.formData || !(ext.participantView || ext.bookingView)) continue;
     if (!persons && !ext.bookingView) continue;
-    const data = await ext.formData(occurrence, { persons });
+    const data = await ext.formData(occurrence, { persons, admin });
     if (data) out.push({ name: ext.name, view: persons ? ext.participantView || null : null, bookingView: ext.bookingView || null, data });
   }
   return out;
@@ -118,11 +119,11 @@ async function onCancel(conn, booking, body, user, opts = { by: 'admin' }) {
 }
 
 /** [{ name, view, data, form }] zum Ändern einer Person (nur Erweiterungen mit participantView und editForm) */
-async function editSections(booking, participant) {
+async function editSections(booking, participant, { admin = false } = {}) {
   const out = [];
   for (const ext of active()) {
     if (!ext.editForm || !ext.participantView) continue;
-    const r = await ext.editForm(booking, participant);
+    const r = await ext.editForm(booking, participant, { admin });
     if (r) out.push({ name: ext.name, view: ext.participantView, data: r.data, form: r.form || {} });
   }
   return out;

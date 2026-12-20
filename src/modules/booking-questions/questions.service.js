@@ -15,6 +15,13 @@ const TYPES = {
   days: 'Tage des Termins (z. B. Mittagessen)', nights: 'Nächte des Termins (z. B. Übernachtung)',
 };
 const SCOPES = { participant: 'je Person', booking: 'einmal je Buchung' };
+// Wer nach dem Buchen ändern darf; die Redaktion darf immer. internal: nicht im Buchungsformular und für Kund:innen
+// unsichtbar (Seite der Buchung, API, Mails), nur in der Verwaltung, auf der Teilnehmerseite und in Berichten
+const EDIT_MODES = {
+  booker: 'Buchende und Redaktion',
+  staff: 'Nur Redaktion (beim Buchen gefragt, danach für Kund:innen nur lesbar)',
+  internal: 'Nur intern (nicht im Buchungsformular, nur die Redaktion füllt sie aus)',
+};
 const WITH_OPTIONS = ['select', 'multiselect'];
 // Tage bzw. Nächte des Termins zum Ankreuzen: Werte ergeben sich aus den Tagen des Termins (Schlüssel = Datum,
 // bei Nächten das Datum des Abends). Nur bei Terminen mit mehreren Tagen gefragt.
@@ -133,6 +140,7 @@ function readInput(body, existing) {
     help: text(body.help),
     field_type: TYPES[body.field_type] ? body.field_type : null,
     scope: SCOPES[body.scope] ? body.scope : null,
+    edit_mode: EDIT_MODES[body.edit_mode] ? body.edit_mode : 'booker',
     question_key: (text(body.question_key) || toKey(body.label || '')).toLowerCase(),
     is_active: existing ? (body.is_active === '1' ? 1 : 0) : 1,
   };
@@ -171,7 +179,7 @@ async function keyTaken(key, exceptId) {
   return rows.length > 0;
 }
 
-const FIELDS = ['question_key', 'label', 'help', 'field_type', 'scope', 'options', 'is_active', 'sort_order'];
+const FIELDS = ['question_key', 'label', 'help', 'field_type', 'scope', 'edit_mode', 'options', 'is_active', 'sort_order'];
 
 async function create(body, user) {
   const { values, errors, trValues } = readInput(body, null);
@@ -209,7 +217,7 @@ async function remove(id) {
 }
 
 const toForm = (q) => ({
-  label: q.label, help: q.help || '', field_type: q.field_type, scope: q.scope, question_key: q.question_key,
+  label: q.label, help: q.help || '', field_type: q.field_type, scope: q.scope, edit_mode: q.edit_mode, question_key: q.question_key,
   options: optionLines(q.options), sort_order: String(q.sort_order), is_active: q.is_active ? '1' : '',
 });
 
@@ -271,16 +279,20 @@ async function copyEvent(conn, fromId, toId) {
 
 /* ---------- Buchungsformular ---------- */
 
-/** Fragen eines Termins (von der Veranstaltung) → { booking: [...], participant: [...] } oder null. persons: false = nur Anzahl */
-async function bookingFormData(occurrence, { persons = true } = {}) {
+/**
+ * Fragen eines Termins (von der Veranstaltung) → { booking: [...], participant: [...] } oder null. persons: false = nur Anzahl.
+ * admin: auch Fragen „nur intern“ (Buchen in der Verwaltung, Ändern durch die Redaktion)
+ */
+async function bookingFormData(occurrence, { persons = true, admin = false } = {}) {
   let qs = (await forEvents([occurrence.event_id], { activeOnly: true }))[occurrence.event_id];
+  if (!admin) qs = qs.filter((q) => q.edit_mode !== 'internal');
   const dates = qs.some((q) => DAY_TYPES.includes(q.field_type)) && occurrence.id ? await occurrenceDates(occurrence.id) : [];
   qs = qs.filter((q) => !DAY_TYPES.includes(q.field_type) || dayKeys(q.field_type, dates).length);
   const t = await tr.allFor(qs.map((q) => q.id));
   const items = qs.map((q, k) => {
     const item = {
       k, id: q.id, key: q.question_key, label: q.label, help: q.help, type: q.field_type, scope: q.scope,
-      options: q.options, required: !!q.is_required, translations: t[q.id] || {},
+      options: q.options, required: !!q.is_required, mode: q.edit_mode, translations: t[q.id] || {},
     };
     if (DAY_TYPES.includes(q.field_type)) {
       const keys = dayKeys(q.field_type, dates);
@@ -384,13 +396,15 @@ async function bookingSave(conn, booking, participantIds, values) {
 
 /**
  * Antworten einer Buchung: [{ key, label, type, value, text, participant_id }].
- * lang: Bezeichnungen und Auswahlwerte übersetzt, soweit die Frage noch besteht; sonst wie gespeichert (Deutsch)
+ * lang: Bezeichnungen und Auswahlwerte übersetzt, soweit die Frage noch besteht; sonst wie gespeichert (Deutsch).
+ * forCustomer: ohne Antworten auf Fragen „nur intern“ (Seite der Buchung, API, Mails)
  */
-async function answersFor(bookingId, lang = i18n.MAIN) {
+async function answersFor(bookingId, lang = i18n.MAIN, { forCustomer = false } = {}) {
   lang = i18n.pick(lang);
   const [rows] = await db.query(
-    `SELECT a.*, q.options AS q_options FROM booking_answers a LEFT JOIN booking_questions q ON q.id = a.question_id
-      WHERE a.booking_id = ? ORDER BY a.participant_id IS NOT NULL, a.sort_order`, [bookingId]);
+    `SELECT a.*, q.options AS q_options, q.edit_mode AS q_mode FROM booking_answers a LEFT JOIN booking_questions q ON q.id = a.question_id
+      WHERE a.booking_id = ?${forCustomer ? " AND (q.edit_mode IS NULL OR q.edit_mode <> 'internal')" : ''}
+      ORDER BY a.participant_id IS NOT NULL, a.sort_order`, [bookingId]);
   const t = lang !== i18n.MAIN ? await tr.forLang([...new Set(rows.filter((r) => r.question_id).map((r) => r.question_id))], lang) : {};
   const T = (key) => i18n.t(lang, key);
   return rows.map((r) => {
@@ -405,18 +419,67 @@ async function answersFor(bookingId, lang = i18n.MAIN) {
       label = q.label;
       txt = displayOf({ type: r.field_type, options: q.options }, value, { yes: T('bq.yes'), no: T('bq.no') }) || r.display;
     }
-    return { key: r.question_key, label, type: r.field_type, value, text: txt, participant_id: r.participant_id };
+    return { key: r.question_key, label, type: r.field_type, value, text: txt, participant_id: r.participant_id, internal: r.q_mode === 'internal' };
   });
 }
 
-/** Für Verwaltung und Seite der Buchenden: { booking: [...], persons: [{ participant, answers }] } oder null */
-async function grouped(booking, participants, lang = i18n.MAIN) {
-  const all = await answersFor(booking.id, lang);
+/** Seite der Buchenden: { booking: [...], persons: [{ participant, answers }] } oder null (ohne interne Antworten) */
+async function grouped(booking, participants, lang = i18n.MAIN, { forCustomer = true } = {}) {
+  const all = await answersFor(booking.id, lang, { forCustomer });
   if (!all.length) return null;
   return {
     booking: all.filter((a) => !a.participant_id),
     persons: participants.map((p) => ({ participant: p, answers: all.filter((a) => a.participant_id === p.id) })).filter((g) => g.answers.length),
   };
+}
+
+/** Verwaltung: alle Antworten und ob es Fragen je Buchung zum Ändern gibt (dann auch ohne Antworten) */
+async function adminData(booking, participants) {
+  const g = await grouped(booking, participants, i18n.MAIN, { forCustomer: false });
+  const editable = booking.event_id ? !!(await bookingEditData(booking)) : false;
+  if (!g && !editable) return null;
+  return { ...(g || { booking: [], persons: [] }), editable, bookingId: booking.id };
+}
+
+/* ---------- Angaben zur Buchung ändern (Verwaltung) ---------- */
+
+/** Fragen je Buchung zum Ändern (alle, auch „nur intern“) → { booking: [...], participant: [] } oder null */
+async function bookingEditData(booking) {
+  if (!booking.event_id) return null;
+  const all = await bookingFormData({ id: booking.occurrence_id, event_id: booking.event_id }, { persons: false, admin: true });
+  return all && all.booking.length ? { booking: all.booking, participant: [] } : null;
+}
+
+/** Bisherige Antworten je Buchung als Formularwerte (Felder bq_<k>) */
+async function bookingEditForm(booking, data) {
+  const [rows] = await db.query('SELECT question_key, value FROM booking_answers WHERE booking_id = ? AND participant_id IS NULL', [booking.id]);
+  const form = {};
+  for (const q of data.booking) {
+    const r = rows.find((x) => x.question_key === q.key);
+    const v = r ? parseJson(r.value, null) : null;
+    if (v == null) continue;
+    form[`bq_${q.k}`] = q.type === 'boolean' ? (v ? '1' : '') : Array.isArray(v) ? v.map(String) : String(v);
+  }
+  return form;
+}
+
+/** Antworten je Buchung ersetzen (Pflicht gilt nicht) → geändert? Antworten auf andere Fragen bleiben */
+async function bookingEditSave(booking, data, body, user) {
+  const r = await bookingRead(body, { data, participants: [], admin: true });
+  if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
+  const list = r.values.booking;
+  const keys = list.map((a) => a.q.key);
+  let changed = false;
+  await db.withTransaction(async (conn) => {
+    const [old] = await conn.query('SELECT question_key, value FROM booking_answers WHERE booking_id = ? AND participant_id IS NULL AND question_key IN (?)', [booking.id, keys]);
+    const before = Object.fromEntries(old.map((x) => [x.question_key, JSON.stringify(parseJson(x.value, null))]));
+    changed = list.some((a) => (a.value == null ? null : JSON.stringify(a.value)) !== (before[a.q.key] === undefined ? null : before[a.q.key]));
+    if (!changed) return;
+    await conn.query('DELETE FROM booking_answers WHERE booking_id = ? AND participant_id IS NULL AND question_key IN (?)', [booking.id, keys]);
+    await bookingSave(conn, booking, [], { booking: list, persons: [] });
+    await conn.query('UPDATE bookings SET updated_at = CURRENT_TIMESTAMP(3), updated_by_user_id = ? WHERE id = ?', [user.id, booking.id]);
+  });
+  return changed;
 }
 
 /** GET …/bookings/options */
@@ -425,6 +488,8 @@ function apiOptions(data, lang = i18n.MAIN) {
     const s = shown(q, lang);
     return {
       key: s.key, label: s.label, help: s.help || null, type: s.type, required: s.required,
+      // nach dem Buchen über den Link bzw. PATCH …/participants/:id änderbar (nur Fragen je Person, Einstellung „Buchende und Redaktion“)
+      editable: q.scope === 'participant' && q.mode === 'booker',
       options: WITH_OPTIONS.includes(s.type) || DAY_TYPES.includes(s.type) ? s.options.map((o) => ({ key: o.key, label: o.label })) : null,
     };
   };
@@ -456,12 +521,16 @@ function fromJson(json, body, filesIn, data) {
 
 /* ---------- Person ändern (Buchung verwalten) ---------- */
 
-/** Fragen je Person mit den bisherigen Antworten als Formularwerte (Felder pe_bq<k>) oder null */
-async function editForm(booking, participant) {
+/**
+ * Fragen je Person mit den bisherigen Antworten als Formularwerte (Felder pe_bq<k>) oder null.
+ * admin: alle Fragen; sonst nur die, die Buchende ändern dürfen (andere Antworten bleiben unverändert)
+ */
+async function editForm(booking, participant, { admin = false } = {}) {
   if (!booking.event_id) return null;
-  const all = await bookingFormData({ id: booking.occurrence_id, event_id: booking.event_id });
-  if (!all || !all.participant.length) return null;
-  const data = { booking: [], participant: all.participant };
+  const all = await bookingFormData({ id: booking.occurrence_id, event_id: booking.event_id }, { admin });
+  const own = all ? all.participant.filter((q) => admin || q.mode === 'booker') : [];
+  if (!own.length) return null;
+  const data = { booking: [], participant: own };
   const [rows] = await db.query('SELECT question_key, value FROM booking_answers WHERE booking_id = ? AND participant_id = ?', [booking.id, participant.id]);
   const form = {};
   for (const q of data.participant) {
@@ -495,9 +564,9 @@ const editJson = (json, body, data) => putJson(body, 'pe_bq', data.participant, 
 
 /** GET /api/bookings/:token: { booking: [...], participants: [{ participant_id, answers }] } */
 async function apiData(booking, participants, lang) {
-  const all = await answersFor(booking.id, lang);
+  const all = await answersFor(booking.id, lang, { forCustomer: true });
   if (!all.length) return null;
-  const strip = ({ participant_id: pid, ...a }) => a; // eslint-disable-line no-unused-vars
+  const strip = ({ participant_id: pid, internal, ...a }) => a; // eslint-disable-line no-unused-vars
   return {
     booking: all.filter((a) => !a.participant_id).map(strip),
     participants: participants.map((p) => ({ participant_id: p.id, answers: all.filter((a) => a.participant_id === p.id).map(strip) })).filter((g) => g.answers.length),
@@ -506,7 +575,7 @@ async function apiData(booking, participants, lang) {
 
 /** Für Mails ({{angaben}}): HTML-Liste in einer Sprache, leer ohne Antworten */
 async function mailHtml(bookingId, participants, lang, escapeHtml) {
-  const all = await answersFor(bookingId, lang);
+  const all = await answersFor(bookingId, lang, { forCustomer: true });
   if (!all.length) return '';
   const li = (a) => `<li>${escapeHtml(a.label)}: ${escapeHtml(a.text)}</li>`;
   let html = '';
@@ -520,7 +589,7 @@ async function mailHtml(bookingId, participants, lang, escapeHtml) {
 }
 
 module.exports = {
-  TYPES, SCOPES, WITH_OPTIONS, DAY_TYPES, MULTI, dayLabel, dayKeys, occurrenceDates, parseJson, tr, localize, list, getOr404, usage, create, update, remove, toForm, trFormOf,
+  TYPES, SCOPES, EDIT_MODES, WITH_OPTIONS, DAY_TYPES, MULTI, dayLabel, dayKeys, occurrenceDates, parseJson, tr, localize, list, getOr404, usage, create, update, remove, toForm, trFormOf,
   forEvents, eventForm, readEvent, saveEvent, copyEvent,
-  bookingFormData, bookingRead, bookingSave, answersFor, editForm, editRead, editSave, editJson, grouped, apiOptions, fromJson, apiData, mailHtml, displayOf,
+  bookingFormData, bookingRead, bookingSave, answersFor, editForm, editRead, editSave, editJson, grouped, adminData, bookingEditData, bookingEditForm, bookingEditSave, apiOptions, fromJson, apiData, mailHtml, displayOf,
 };

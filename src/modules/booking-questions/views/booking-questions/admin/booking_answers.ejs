@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/bookings/<%= booking.id %>">‹ <%= booking.kind === 'request' ? 'Anfrage' : 'Buchung' %> <%= booking.number %></a></p>
+<div class="pagehead"><h1>Angaben zur Buchung ändern</h1></div>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<p class="muted small">Fragen, die einmal je Buchung gestellt werden. Hier gilt keine Pflicht. Kund:innen können diese Angaben nach dem Buchen nicht ändern. Angaben je Person ändern Sie auf der Buchung unter „Personen ändern“.</p>
+<form class="panel" method="post" action="/admin/bookings/<%= booking.id %>/angaben">
+  <div class="grid bq-fields">
+    <% questions.forEach((q) => { %>
+    <div>
+      <%- include('../_input', { q: { ...q, required: false }, name: 'bq_' + q.k, form, error: errors['fields.' + q.key] || null }) %>
+      <% if (q.mode === 'internal') { %><small class="hint">Nur intern: Kund:innen sehen diese Angabe nicht.</small><% } %>
+    </div>
+    <% }) %>
+  </div>
+  <div class="actions"><button class="btn" type="submit">Speichern</button> <a class="btn ghost" href="/admin/bookings/<%= booking.id %>">Abbrechen</a></div>
+</form>
+<%- include('partials/foot') %>

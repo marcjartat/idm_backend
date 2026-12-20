@@ -33,7 +33,7 @@ module.exports = {
       participantView: 'booking-questions/_participant',
       read: service.bookingRead,
       save: service.bookingSave,
-      adminData: (b, participants) => service.grouped(b, participants),
+      adminData: service.adminData,
       adminView: 'booking-questions/_answers',
       publicData: (b, participants, lang) => service.grouped(b, participants, lang),
       publicView: 'booking-questions/_answers',
@@ -48,6 +48,8 @@ module.exports = {
     // Berichte (Modul reports): Tagesliste, Antworten, Spalten im Bericht Teilnehmende
     require('./questions.reports').register();
     app.use('/admin/booking-questions', modules.gate('booking-questions', routes.admin));
+    // Angaben zur Buchung ändern (Pfad und Recht der Buchungen)
+    app.use('/admin/bookings', modules.gate('booking-questions', routes.bookingAnswers));
     app.locals.nav.push({ href: '/admin/booking-questions', label: 'Buchungsfragen', order: 18, group: 'sales', module: 'booking-questions' });
   },
 };

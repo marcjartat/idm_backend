@@ -5,7 +5,7 @@ const files = require('../files');
 const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
 
 const NOTICES = {
-  created: 'Voraussetzung angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Voraussetzung gelöscht.', reviewed: 'Nachweis aktualisiert.',
+  created: 'Voraussetzung angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Voraussetzung gelöscht.', reviewed: 'Nachweis aktualisiert.', entered: 'Nachweis erfasst und als geprüft markiert.',
 };
 
 /* ---------- Verwaltung ---------- */
@@ -49,6 +49,24 @@ function makeReview(bookings) {
       return bookings.renderAdminBooking(req, res, { errors: err.errors, status: 422, id: p.booking_id });
     }
     res.redirect(303, toList ? '/admin/requirements/proofs?notice=reviewed' : `/admin/bookings/${proof.booking_id}?notice=proof#nachweise`);
+  });
+}
+
+/** Von der Redaktion erfassen (Formular mit Datei): zurück zur Liste (back=list) oder zur Buchung */
+function makeEnter(bookings) {
+  return asyncHandler(async (req, res) => {
+    const toList = req.body.back === 'list';
+    let proof;
+    try {
+      if (req.uploadError) throw new ValidationError({ upload: req.uploadError });
+      proof = await service.enterProof(req.params.id, req.body, req.files || [], req.user);
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      const p = await repo.findProof(req.params.id);
+      if (toList || !p) return renderProofs(req, res, { error: Object.values(err.errors).join(' '), status: 422 });
+      return bookings.renderAdminBooking(req, res, { errors: err.errors, status: 422, id: p.booking_id });
+    }
+    res.redirect(303, toList ? '/admin/requirements/proofs?notice=entered' : `/admin/bookings/${proof.booking_id}?notice=proof_entered#nachweise`);
   });
 }
 
@@ -107,6 +125,7 @@ admin.post('/:id/delete', asyncHandler(async (req, res) => {
 
 function makePublic(bookings) {
   admin.post('/proofs/:id', makeReview(bookings));
+  admin.post('/proofs/:id/enter', bookings.parseBookingForm, makeEnter(bookings));
   const pub = express.Router();
 
   pub.post('/buchung/:token/nachweise/:id', bookings.parseBookingForm, asyncHandler(async (req, res) => {

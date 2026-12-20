@@ -63,7 +63,7 @@ async function editContext(b, participantId, { lang = i18n.MAIN, admin = false }
     salutation: !admin && !!s && !!s.salutation_required && !!salutations,
     participant_email: !admin && !!s && !!s.participant_email_required,
   };
-  const sections = await extensions.editSections(b, p);
+  const sections = await extensions.editSections(b, p, { admin });
   const form = { pe_salutation: p.salutation || '', pe_first: p.first_name, pe_last: p.last_name, pe_email: p.email || '' };
   for (const sec of sections) Object.assign(form, sec.form);
   // participantView der Erweiterungen erwartet die Daten unter ext

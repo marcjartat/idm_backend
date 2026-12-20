@@ -1,14 +1,19 @@
-<%# Antworten auf die Buchungsfragen (Verwaltung und Seite der Buchenden). ext: { booking: [...], persons: [{ participant, answers }] } %>
-<% const isAdmin = !locals.token; %>
+<%# Antworten auf die Buchungsfragen (Verwaltung und Seite der Buchenden). ext: { booking: [...], persons: [{ participant, answers }] }
+    Verwaltung zusätzlich: editable (Fragen je Buchung zum Ändern), bookingId %>
+<% const isAdmin = !locals.token; const mark = (a) => isAdmin && a.internal; %>
 <h2><%= isAdmin ? 'Angaben zur Buchung' : t('bq.answers') %></h2>
 <% if (ext.booking.length) { %>
 <dl class="meta bq-answers">
-  <% ext.booking.forEach((a) => { %><dt><%= a.label %></dt><dd><%= a.text %></dd><% }) %>
+  <% ext.booking.forEach((a) => { %><dt><%= a.label %><% if (mark(a)) { %> <span class="muted small">(intern)</span><% } %></dt><dd><%= a.text %></dd><% }) %>
 </dl>
+<% } else if (isAdmin && ext.editable) { %>
+<p class="small muted">Noch keine Angaben zur Buchung.</p>
 <% } %>
+<% if (isAdmin && ext.editable) { %><p class="small"><a href="/admin/bookings/<%= ext.bookingId %>/angaben">Angaben zur Buchung ändern</a></p><% } %>
 <% ext.persons.forEach((g) => { %>
 <p class="small"><b><%= g.participant.first_name %> <%= g.participant.last_name %></b></p>
 <dl class="meta bq-answers">
-  <% g.answers.forEach((a) => { %><dt><%= a.label %></dt><dd><%= a.text %></dd><% }) %>
+  <% g.answers.forEach((a) => { %><dt><%= a.label %><% if (mark(a)) { %> <span class="muted small">(intern)</span><% } %></dt><dd><%= a.text %></dd><% }) %>
 </dl>
 <% }) %>
+<% if (isAdmin && ext.persons.length) { %><p class="small muted">Angaben je Person ändern Sie unter „Personen ändern“.</p><% } %>

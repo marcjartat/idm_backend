@@ -12,8 +12,9 @@
         <% if (x.ask_value) { %> · <%= x.value_label || 'Angabe' %>: <b><%= x.value || '–' %></b><% } %>
         <% if (x.ask_file) { %> · <% if (x.file_id) { %><a href="/admin/requirements/proofs/<%= x.id %>/file" target="_blank" rel="noopener"><%= x.file_name %></a> <span class="muted">(<%= formatBytes(x.file_size) %>)</span><% } else { %>keine Datei<% } %><% } %>
       </div>
-      <div class="small muted"><%= x.timing === 'booking' ? 'beim Buchen' : 'nachreichen' + (x.due_date ? ' bis ' + formatDate(x.due_date) : '') %><%= x.submitted_at ? ' · eingereicht ' + formatDateTime(x.submitted_at) : '' %><%= x.reviewed_at ? ' · geprüft ' + formatDateTime(x.reviewed_at) + ' (' + (x.reviewed_by_name || '–') + ')' : '' %></div>
+      <div class="small muted"><%= x.timing === 'booking' ? 'beim Buchen' : 'nachreichen' + (x.due_date ? ' bis ' + formatDate(x.due_date) : '') %><% if (x.entered_by_user_id && x.status === 'approved') { %> · von der Redaktion erfasst <%= formatDateTime(x.reviewed_at) %> (<%= x.entered_by_name || '–' %>)<% } else { %><%= x.submitted_at ? ' · eingereicht ' + formatDateTime(x.submitted_at) : '' %><%= x.reviewed_at ? ' · geprüft ' + formatDateTime(x.reviewed_at) + ' (' + (x.reviewed_by_name || '–') + ')' : '' %><% } %></div>
       <% if (x.review_note) { %><div class="small">Begründung: <%= x.review_note %></div><% } %>
+      <% if (can('requirements', 'write')) { %><%- include('_enter_form', { x, back: '' }) %><% } %>
     </div>
     <form method="post" action="/admin/requirements/proofs/<%= x.id %>" class="rq-review-form">
       <% if (x.status !== 'approved') { %><button class="btn ok sm" name="action" value="approve">Geprüft</button><% } %>

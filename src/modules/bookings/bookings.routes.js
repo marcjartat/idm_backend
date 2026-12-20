@@ -330,9 +330,9 @@ tokenApi.post('/:token/cancel', tokenAction((b, req, lang) => manage.cancelByBoo
 const admin = express.Router();
 
 const NOTICES = {
-  created: 'Buchung angelegt.', proof: 'Nachweis aktualisiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
+  created: 'Buchung angelegt.', proof: 'Nachweis aktualisiert.', proof_entered: 'Nachweis erfasst und als geprüft markiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
   payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.', payment_checked: 'Status beim Zahlungsanbieter abgefragt.', refund: 'Erstattung eingereiht, sie wird beim Anbieter ausgeführt.',
-  message: 'Nachricht eingereiht.', person: 'Person geändert.', person_unchanged: 'Keine Änderung.', person_cancelled: 'Person storniert.', occurrence: 'Termin zugewiesen.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
+  message: 'Nachricht eingereiht.', person: 'Person geändert.', person_unchanged: 'Keine Änderung.', answers: 'Angaben zur Buchung gespeichert.', person_cancelled: 'Person storniert.', occurrence: 'Termin zugewiesen.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
 };
 
 /** „Person benachrichtigen“: nur wenn das Kästchen im Formular stand und abgehakt wurde, nicht benachrichtigen */

@@ -148,7 +148,7 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
     acceptsVoucher: !!vouchers() && pricing.mode === 'prices' && await vouchers().anyRedeemable(),
     holdMinutes:(paymentHook && paymentHook.holdMinutes) || 30,
     // Nur Anzahl: keine Personen, also keine Abfragen je Person; Fragen je Buchung schon
-    sections: await extensions.formSections(o, { persons: !quantity }),
+    sections: await extensions.formSections(o, { persons: !quantity, admin }),
     countries: countries.options(config.booking.topCountries, lang),
     termsUrl: admin ? null : legal.terms,
     currency: config.currency,

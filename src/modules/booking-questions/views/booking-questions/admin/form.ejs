@@ -13,6 +13,9 @@
       <%- include('partials/field', { name: 'label', label: 'Frage', value: f.label, error: errors.label, required: true, wide: true, placeholder: 'z. B. Essenswünsche' }) %>
       <%- include('partials/field', { name: 'scope', label: 'Gefragt', type: 'select', value: f.scope, error: errors.scope, required: true,
            options: Object.entries(scopes).map(([value, label]) => ({ value, label })), hint: 'Je Person: bei jeder teilnehmenden Person. Einmal je Buchung: z. B. Kundennummer.' }) %>
+      <%- include('partials/field', { name: 'edit_mode', label: 'Nach dem Buchen ändern', type: 'select', value: f.edit_mode || 'booker', error: errors.edit_mode, wide: true,
+           options: Object.entries(editModes).map(([value, label]) => ({ value, label })),
+           hint: 'Die Redaktion kann Antworten immer ändern: je Person unter „Personen ändern“, je Buchung unter „Angaben zur Buchung“. Hier geht es darum, was Kund:innen über den Link ihrer Buchung dürfen. „Nur intern“: nicht im Buchungsformular und für Kund:innen unsichtbar (auch in Mails und API); erscheint auf der Teilnehmerseite, in Listen und Berichten. Fragen je Buchung können Kund:innen nach dem Buchen nie ändern.' }) %>
       <%- include('partials/field', { name: 'field_type', label: 'Art der Antwort', type: 'select', value: f.field_type, error: errors.field_type, required: true,
            options: Object.entries(types).map(([value, label]) => ({ value, label })), hint: 'Tage bzw. Nächte des Termins: Die Buchenden haken an, an welchen Tagen (z. B. Mittagessen) bzw. in welchen Nächten (z. B. Übernachtung). Die Werte kommen aus den Tagen des Termins; nur bei Terminen mit mehreren Tagen gefragt. Auswertung unter Berichte.' }) %>
       <%- include('partials/field', { name: 'options', label: 'Werte (nur bei Auswahl)', type: 'textarea', rows: 5, value: f.options, error: errors.options, wide: true,
