@@ -333,6 +333,7 @@ textarea.code{width:100%;font:.8rem ui-monospace,SFMono-Regular,Consolas,monospa
 .bk-manage-persons li>span{flex:1;min-width:10rem}
 .bk-manage-persons form{display:flex;align-items:center;gap:.5rem;margin:0}
 .bk-manage-admin{margin:.8rem 0}
+.bk-persons .bk-manage-persons{margin:.2rem 0 0}.bk-persons .bk-manage-persons li:last-child{border-bottom:0}.bk-persons>p:last-child{margin-bottom:0}
 /* Kalender der Verwaltung (Modul calendar) */
 .calbar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.9rem}
 .calbar h2{margin:0;min-width:11rem;text-align:center}
