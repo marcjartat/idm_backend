@@ -38,6 +38,8 @@ module.exports = {
     // Tickets mit Code (lib/codes): abgleichen bei Bestätigung, Änderung, Storno; Anzeige, PDF und API
     const tickets = require('./booking-tickets');
     tickets.register();
+    // Berichte (Modul reports): Auslastung, Teilnehmende
+    require('./booking-reports').register();
     service.extensions.extend({
       name: 'tickets',
       isEnabled,

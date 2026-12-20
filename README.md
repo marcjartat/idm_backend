@@ -66,6 +66,7 @@ src/
     payments-stripe/, payments-paypal/, payments-mollie/, payments-unzer/, payments-mpay24/   je ein Zahlungsanbieter (optional, standardmäßig aus)
     vouchers/    Wertgutscheine und Rabattcodes: Verwaltung, PDF, Mail, Einlösen beim Buchen (optional, standardmäßig an)
     checkin/     Check-in per QR-Code (Aktion für Tickets), Anwesenheit je Termin und Tag (optional, standardmäßig an)
+    reports/     Berichte mit Filtern, gespeicherten Ansichten, Export als Excel und CSV; Berichte bringen die Module mit (optional, standardmäßig an)
     system/      Verwaltung der Instanz, z. B. Module ein- und ausschalten
 ```
 
@@ -213,11 +214,12 @@ Modul `requirements` (optional).
 
 Modul `booking-questions` (optional, standardmäßig an, braucht *Buchungen*), Menü *Buchung und Abrechnung › Buchungsfragen*. Zusätzliche Angaben beim Buchen, z. B. eine Kundennummer oder Essenswünsche, ohne Code je Kunde.
 
-- **Katalog** für die ganze Instanz (`booking_questions`, Migration 044): Frage, Hinweis, Schlüssel (in der API), Art (kurzer/langer Text, Zahl, Ja/Nein, Auswahl, Mehrfachauswahl mit Werten `schlüssel | Text`), gefragt *je Person* oder *einmal je Buchung*, Reihenfolge, aktiv. Frage, Hinweis und Werte sind übersetzbar. Löschen nur ohne Verwendung, sonst deaktivieren.
+- **Katalog** für die ganze Instanz (`booking_questions`, Migration 044): Frage, Hinweis, Schlüssel (in der API), Art (kurzer/langer Text, Zahl, Ja/Nein, Auswahl, Mehrfachauswahl mit Werten `schlüssel | Text`, **Tage** bzw. **Nächte des Termins**), gefragt *je Person* oder *einmal je Buchung*, Reihenfolge, aktiv. Frage, Hinweis und Werte sind übersetzbar. Löschen nur ohne Verwendung, sonst deaktivieren.
 - **Je Veranstaltung** (Abschnitt *Buchungsfragen* im Formular, `event_booking_questions`): welche Fragen gestellt werden und ob Pflicht. Termine erben das; beim Kopieren einer Veranstaltung wird die Auswahl mitkopiert. Bei Buchung nach Anzahl (ohne Namen) entfallen Fragen je Person. Buchungen durch die Verwaltung prüfen keine Pflicht.
 - **Antworten** (`booking_answers`) speichern Frage, Art und Text der Antwort zum Zeitpunkt der Buchung; spätere Änderungen am Katalog verändern sie nicht. Ein nicht angehaktes Ja/Nein wird als *Nein* gespeichert.
 - **Anzeige:** Buchung in der Verwaltung, Seite der Buchung für die buchende Person, Mail-Platzhalter `{{angaben}}` (Liste je Buchung und je Person).
 - **API:** `…/bookings/options` → `fields: { booking: [...], participant: [...] }` mit `{ key, label, help, type, required, options: [{ key, label }] | null }` (`null` = keine Fragen bzw. Modul aus). Senden: `fields: { schlüssel: wert }` für die Buchung, `booker.fields` und `participants[].fields` je Person; Werte: Text, Zahl, `true`/`false`, Schlüssel bzw. Liste von Schlüsseln. Fehler: `errors["fields.<schlüssel>"]`, je Person `errors.pself` bzw. `errors.p<i>`. `GET /api/bookings/:token` → `fields: { booking: [{ key, label, type, value, text }], participants: [{ participant_id, answers }] }`.
+- **Tage und Nächte des Termins** (`days`, `nights`): zum Ankreuzen, z. B. „Mittagessen an welchen Tagen?“ oder „Übernachtung in welchen Nächten?“. Die Werte ergeben sich aus dem Termin: Tage = Tage des Termins, Nächte = jede Nacht vom ersten bis zum vorletzten Kalendertag. Schlüssel ist das Datum (`2027-07-15`), bei Nächten das des Abends. Beschriftung in der Sprache des Formulars („Do., 15.07.2027“, „Nacht Do., 15.07.2027 auf Fr., 16.07.2027“). Nur bei Terminen mit mehreren Tagen gefragt. Gespeichert wie eine Mehrfachauswahl (Liste der Daten). Auswertung im Bericht *Tagesliste*.
 - Bewusst nicht enthalten: Preise auf Antworten, Fragen abhängig von anderen Antworten.
 
 ## Nachrichten (E-Mails und PDF)
@@ -286,6 +288,23 @@ Drei Teile, damit es nicht an einem Anwendungsfall hängt (Migrationen 052, 053)
 - **Check-in** (Modul `checkin`, optional, braucht `bookings`): Aktion `checkin`, einmal je Tag vor Ort (Zeitzone des Termins). Automatisch beim Scannen; Warnung statt Automatik, wenn heute schon eingecheckt (zweiter Scan wird als „schon erfasst“ protokolliert, nicht gesperrt) oder heute kein Tag des Termins ist. Recht „Check-in“ (Bereich `checkin`), damit das Team am Einlass nur das darf. Menü *Check-in*: Termine mit Tickets, je Termin die Anwesenheit je Tag mit Zählung, von Hand einchecken und zurücknehmen, CSV-Export.
 - **API:** `GET /api/bookings/:token` → `tickets: { items: [{ id, participant_id, seq, label, action, url, qr_svg_url, qr_png_url }], pending, pdf_url }` (nur gültige Tickets). Noch nicht bestätigt, aber mit Tickets eingestellt: `{ pending: true, items: [], pdf_url: null }`; ohne Tickets fehlt der Schlüssel. Die Hinweistexte stehen in `/api/config` unter `texts`.
 - **Weitere Aktionen** (z. B. Einlass nur einmal gültig, Ausgabe mit Zähler, Gutschein an der Kasse) meldet ein Modul einfach an; sie erscheinen dann an der Buchungsart zur Auswahl, wenn sie `booking_ticket` als Ziel haben.
+
+## Berichte
+
+Modul `reports` (optional, standardmäßig an), Menü *Ansichten › Berichte*. Die Berichte bringen die anderen Module mit; ist ein Modul aus, fehlen seine Berichte und Spalten (Migration 054).
+
+- **Aufbau:** `src/lib/reports.js`. Ein Modul meldet Berichte mit `reports.registerReport({ key, label, description, module, filters, extra, run })` an; `run(filter, ctx)` liefert Tabellen (`{ name, title, columns: [{ key, label, type }], rows, totals }`, Typen `text`, `wrap`, `int`, `number`, `money` in Cent, `percent`, `date`, `datetime`). Mit `reports.registerColumns({ target: 'occurrence' | 'participant', columns, values })` hängt ein Modul Spalten an Berichte anderer Module (z. B. Antworten an „Teilnehmende“).
+- **Filter** (je Bericht die passenden): Zeitraum (Termine, die ihn berühren; beim ersten Aufruf ab heute), Tag, Veranstaltung, Termin, Ort samt Unterorten, Kategorie, Buchungen (bestätigt / auch offene / auch Warteliste), dazu eigene Auswahlfilter des Berichts.
+- **Gespeicherte Ansichten** (`report_views`): Bericht mit Filtern unter einem Namen, z. B. „Küche Werk Matrei“, für alle mit Zugriff. Ist „Von“ bzw. „Bis“ das heutige Datum, gilt in der Ansicht immer der jeweilige Tag (`from=heute`).
+- **Export:** Excel (`.xlsx`, je Tabelle ein Blatt mit Titel, Filtern und Stand, fixierter Kopfzeile mit Filter, Datum/Beträge/Prozent als Zahlen; geschrieben von `src/lib/xlsx.js` mit `fflate`, ohne große Abhängigkeit), CSV (Semikolon, Dezimalkomma, UTF-8 für Excel) und Drucken (eigene Druckansicht ohne Menü und Filter).
+- **Rechte:** Bereich „Berichte“: ansehen = Berichte ansehen und exportieren, bearbeiten = Ansichten speichern und löschen. So kann z. B. die Küche ein Konto bekommen, das nur Berichte sieht.
+- **Berichte:**
+  - *Auslastung* (Buchungen): je Termin Plätze, bestätigt, offen (eingegangen, angefragt, Zahlung offen), Warteliste, frei, Auslastung, Buchungen, Umsatz der bestätigten; dazu die Inhaltsfelder der Veranstaltung als Spalten (außer Text mit Formatierung; Wert des Termins, wo er abweichen darf).
+  - *Teilnehmende* (Buchungen): je Person Name, E-Mail, Firma, Termin, Buchung, Status, Buchende; dazu je Buchungsfrage eine Spalte und „Eingecheckt“ (Check-in). Bei Buchungen nach Anzahl eine Zeile je Buchung mit der Anzahl.
+  - *Tagesliste* (Buchungsfragen): für eine Frage der Art Tage oder Nächte je Tag bzw. Nacht die Anzahl, optional aufgeteilt nach einer Auswahl- oder Ja/Nein-Frage (z. B. Ernährung), und die Namensliste. Antworten je Buchung gelten für alle Personen der Buchung.
+  - *Antworten auf Buchungsfragen*: Auszählung je Frage und Antwort und alle Antworten als Liste.
+  - *Anwesenheit* (Check-in): je Termin und Tag Tickets, anwesend, nicht erschienen und Quote (ab dem jeweiligen Tag), dazu je Person und Tag.
+- **Später:** Abruf einer Liste ohne Konto (z. B. Link für das Hotel), Versand per Mail nach Zeitplan.
 
 ## Texte und Links
 

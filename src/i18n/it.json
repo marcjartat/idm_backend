@@ -321,6 +321,7 @@
   "bq.answers": "I suoi dati",
   "bq.yes": "Sì",
   "bq.no": "No",
+  "bq.night": "Notte {from} – {to}",
   "bq.err.required": "{label}: Compilare il campo.",
   "bq.err.check": "{label}: Confermare.",
   "bq.err.number": "{label}: Inserire un numero.",

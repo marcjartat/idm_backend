@@ -16,7 +16,7 @@
   <% if (help) { %><small class="hint"><%= help %></small><% } %>
   <% if (locals.error) { %><small class="errmsg"><%= error %></small><% } %>
 </div>
-<% } else if (q.type === 'multiselect') { %>
+<% } else if (['multiselect', 'days', 'nights'].includes(q.type)) { %>
 <fieldset class="field bq-field bq-multi<%= locals.error ? ' err' : '' %>">
   <legend class="lbl"><%= label %><%= star %></legend>
   <% q.options.forEach((o) => { %><label class="check small"><input type="checkbox" name="<%= name %>" value="<%= o.key %>"<%= vals.includes(o.key) ? ' checked' : '' %>> <%= trOpts[o.key] || o.label %></label><% }) %>

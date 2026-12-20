@@ -33,6 +33,7 @@ const modules = [
   require('./modules/payments-mpay24'),
   require('./modules/vouchers'), // optional, Gutscheine und Rabattcodes (braucht bookings)
   require('./modules/checkin'), // optional, Check-in per QR-Code und Anwesenheit (braucht bookings)
+  require('./modules/reports'), // optional, Berichte mit Export (Berichte bringen die anderen Module mit)
   require('./modules/system'),
 ];
 for (const m of modules) registry.define(m);

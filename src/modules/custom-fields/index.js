@@ -30,6 +30,8 @@ module.exports = {
         ch.extend(makeChildExtension(target, isEnabled));
       }
     }
+    // Inhaltsfelder der Veranstaltungen als Spalten in Berichten (Modul reports)
+    require('./fields.reports').register();
     app.use('/admin/fields', modules.gate('custom-fields', routes.admin));
     app.locals.nav.push({ href: '/admin/fields', label: 'Inhaltsfelder', order: 20, group: 'content', module: 'custom-fields' });
   },

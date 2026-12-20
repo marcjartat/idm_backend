@@ -20,6 +20,8 @@ module.exports = {
   register(app) {
     require('../../lib/access').registerArea({ key: 'checkin', label: 'Check-in', prefixes: ['/admin/checkin'], module: 'checkin', hint: 'Bearbeiten: per QR-Code und von Hand einchecken, zurücknehmen' });
     codes.registerAction(service.action);
+    // Berichte (Modul reports): Anwesenheit, Spalte „Eingecheckt“
+    require('./checkin.reports').register();
     app.use('/admin/checkin', modules.gate('checkin', routes.admin));
     app.locals.nav.push({ href: '/admin/checkin', label: 'Check-in', order: 16, group: 'sales', module: 'checkin' });
   },

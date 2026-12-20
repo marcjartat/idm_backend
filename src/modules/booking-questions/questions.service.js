@@ -7,13 +7,19 @@ const i18n = require('../../lib/i18n');
 const { text, int, toKey, lengthErrors, KEY_RE } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const translations = require('../../lib/translations');
+const time = require('../../lib/time');
 
 const TYPES = {
   text: 'Kurzer Text', textarea: 'Langer Text', number: 'Zahl', boolean: 'Ja/Nein (Häkchen)',
   select: 'Auswahl (ein Wert)', multiselect: 'Mehrfachauswahl',
+  days: 'Tage des Termins (z. B. Mittagessen)', nights: 'Nächte des Termins (z. B. Übernachtung)',
 };
 const SCOPES = { participant: 'je Person', booking: 'einmal je Buchung' };
 const WITH_OPTIONS = ['select', 'multiselect'];
+// Tage bzw. Nächte des Termins zum Ankreuzen: Werte ergeben sich aus den Tagen des Termins (Schlüssel = Datum,
+// bei Nächten das Datum des Abends). Nur bei Terminen mit mehreren Tagen gefragt.
+const DAY_TYPES = ['days', 'nights'];
+const MULTI = ['multiselect', ...DAY_TYPES];
 const MAX = { text: 255, textarea: 2000 };
 
 /* ---------- Auswahlwerte ---------- */
@@ -71,6 +77,30 @@ function localize(q, t) {
     ...q, label: t.label || q.label, help: t.help || q.help,
     options: opts.map((o) => ({ key: o.key, label: to[o.key] || o.label })),
   };
+}
+
+/* ---------- Tage und Nächte ---------- */
+
+/** Bezeichnung eines Tags bzw. einer Nacht (Schlüssel = Datum) in einer Sprache */
+function dayLabel(type, key, lang = i18n.MAIN) {
+  const d = time.formatDate(key, { weekday: true, lang });
+  if (type !== 'nights') return d;
+  return i18n.t(lang, 'bq.night', { from: d, to: time.formatDate(time.addDays(key, 1), { weekday: true, lang }) });
+}
+
+/** Tage eines Termins, sortiert ['2027-03-09', …] */
+async function occurrenceDates(occurrenceId) {
+  const [rows] = await db.query('SELECT DISTINCT session_date AS d FROM event_occurrence_sessions WHERE occurrence_id = ? ORDER BY session_date', [occurrenceId]);
+  return rows.map((r) => (r.d instanceof Date ? r.d.toISOString().slice(0, 10) : String(r.d)));
+}
+
+/** Schlüssel der Werte: Tage = Tage des Termins; Nächte = jede Nacht vom ersten bis zum vorletzten Kalendertag */
+function dayKeys(type, dates) {
+  if (dates.length < 2) return [];
+  if (type === 'days') return dates;
+  const out = [];
+  for (let d = dates[0]; d < dates[dates.length - 1]; d = time.addDays(d, 1)) out.push(d);
+  return out;
 }
 
 /* ---------- Katalog ---------- */
@@ -243,12 +273,26 @@ async function copyEvent(conn, fromId, toId) {
 
 /** Fragen eines Termins (von der Veranstaltung) → { booking: [...], participant: [...] } oder null. persons: false = nur Anzahl */
 async function bookingFormData(occurrence, { persons = true } = {}) {
-  const qs = (await forEvents([occurrence.event_id], { activeOnly: true }))[occurrence.event_id];
+  let qs = (await forEvents([occurrence.event_id], { activeOnly: true }))[occurrence.event_id];
+  const dates = qs.some((q) => DAY_TYPES.includes(q.field_type)) && occurrence.id ? await occurrenceDates(occurrence.id) : [];
+  qs = qs.filter((q) => !DAY_TYPES.includes(q.field_type) || dayKeys(q.field_type, dates).length);
   const t = await tr.allFor(qs.map((q) => q.id));
-  const items = qs.map((q, k) => ({
-    k, id: q.id, key: q.question_key, label: q.label, help: q.help, type: q.field_type, scope: q.scope,
-    options: q.options, required: !!q.is_required, translations: t[q.id] || {},
-  }));
+  const items = qs.map((q, k) => {
+    const item = {
+      k, id: q.id, key: q.question_key, label: q.label, help: q.help, type: q.field_type, scope: q.scope,
+      options: q.options, required: !!q.is_required, translations: t[q.id] || {},
+    };
+    if (DAY_TYPES.includes(q.field_type)) {
+      const keys = dayKeys(q.field_type, dates);
+      item.options = keys.map((key) => ({ key, label: dayLabel(q.field_type, key) }));
+      // Beschriftung je Sprache wie bei übersetzten Auswahlwerten (translations[lang].options)
+      item.translations = { ...item.translations };
+      for (const lang of i18n.active().filter((l) => l !== i18n.MAIN)) {
+        item.translations[lang] = { ...(item.translations[lang] || {}), options: Object.fromEntries(keys.map((key) => [key, dayLabel(q.field_type, key, lang)])) };
+      }
+    }
+    return item;
+  });
   const data = { booking: items.filter((q) => q.scope === 'booking'), participant: persons ? items.filter((q) => q.scope === 'participant') : [] };
   return data.booking.length || data.participant.length ? data : null;
 }
@@ -261,7 +305,7 @@ function displayOf(q, value, { yes = 'Ja', no = 'Nein' } = {}) {
   if (value == null) return null;
   if (q.type === 'boolean') return value ? yes : no;
   if (q.type === 'select') return (q.options.find((o) => o.key === value) || { label: value }).label;
-  if (q.type === 'multiselect') return value.map((k) => (q.options.find((o) => o.key === k) || { label: k }).label).join(', ');
+  if (MULTI.includes(q.type)) return value.map((k) => (q.options.find((o) => o.key === k) || { label: k }).label).join(', ');
   return String(value);
 }
 
@@ -289,7 +333,7 @@ function readAnswer(raw, q, { required, T }) {
       if (q.options.some((o) => o.key === s)) value = s;
       else error = T('bq.err.option', { label });
     }
-  } else if (q.type === 'multiselect') {
+  } else if (MULTI.includes(q.type)) {
     const list = (Array.isArray(raw) ? raw : raw == null || raw === '' ? [] : [raw]).map((x) => String(x).trim()).filter(Boolean);
     const keys = [...new Set(list)];
     if (keys.some((k) => !q.options.some((o) => o.key === k))) error = T('bq.err.option', { label });
@@ -353,7 +397,10 @@ async function answersFor(bookingId, lang = i18n.MAIN) {
     const value = parseJson(r.value, null);
     let label = r.label;
     let txt = r.display;
-    if (r.question_id && (lang !== i18n.MAIN || r.field_type === 'boolean')) {
+    if (DAY_TYPES.includes(r.field_type) && Array.isArray(value)) {
+      txt = value.map((k) => dayLabel(r.field_type, k, lang)).join(', ');
+      if (r.question_id && lang !== i18n.MAIN) label = localize({ label: r.label, help: null, options: null }, t[r.question_id]).label;
+    } else if (r.question_id && (lang !== i18n.MAIN || r.field_type === 'boolean')) {
       const q = localize({ label: r.label, help: null, options: r.q_options }, t[r.question_id]);
       label = q.label;
       txt = displayOf({ type: r.field_type, options: q.options }, value, { yes: T('bq.yes'), no: T('bq.no') }) || r.display;
@@ -378,7 +425,7 @@ function apiOptions(data, lang = i18n.MAIN) {
     const s = shown(q, lang);
     return {
       key: s.key, label: s.label, help: s.help || null, type: s.type, required: s.required,
-      options: WITH_OPTIONS.includes(s.type) ? s.options.map((o) => ({ key: o.key, label: o.label })) : null,
+      options: WITH_OPTIONS.includes(s.type) || DAY_TYPES.includes(s.type) ? s.options.map((o) => ({ key: o.key, label: o.label })) : null,
     };
   };
   return { booking: data.booking.map(out), participant: data.participant.map(out) };
@@ -473,7 +520,7 @@ async function mailHtml(bookingId, participants, lang, escapeHtml) {
 }
 
 module.exports = {
-  TYPES, SCOPES, WITH_OPTIONS, tr, localize, list, getOr404, usage, create, update, remove, toForm, trFormOf,
+  TYPES, SCOPES, WITH_OPTIONS, DAY_TYPES, MULTI, dayLabel, dayKeys, occurrenceDates, parseJson, tr, localize, list, getOr404, usage, create, update, remove, toForm, trFormOf,
   forEvents, eventForm, readEvent, saveEvent, copyEvent,
   bookingFormData, bookingRead, bookingSave, answersFor, editForm, editRead, editSave, editJson, grouped, apiOptions, fromJson, apiData, mailHtml, displayOf,
 };

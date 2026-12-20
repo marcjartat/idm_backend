@@ -1,0 +1,122 @@
+// Berichte der Buchungen (lib/reports): Auslastung je Termin und Teilnehmende je Person.
+const db = require('../../db/pool');
+const reports = require('../../lib/reports');
+
+const MODULE = 'bookings';
+
+/* ---------- Auslastung ---------- */
+
+const occupancy = {
+  key: 'occupancy',
+  label: 'Auslastung',
+  description: 'Je Termin: Plätze, bestätigt, offen, Warteliste, frei, Auslastung und Umsatz der bestätigten Buchungen.',
+  module: MODULE,
+  order: 10,
+  filters: ['period', 'day', 'event', 'occurrence', 'location', 'category'],
+  async run(f, ctx) {
+    const occs = await reports.occurrences(f);
+    const stats = {};
+    if (occs.length) {
+      const [rows] = await db.query(
+        `SELECT occurrence_id, status, SUM(quantity) AS seats, COUNT(*) AS n, SUM(COALESCE(total_cents, 0)) AS total
+           FROM bookings WHERE occurrence_id IN (?) GROUP BY occurrence_id, status`, [occs.map((o) => o.id)]);
+      for (const r of rows) (stats[r.occurrence_id] ||= {})[r.status] = { seats: Number(r.seats), n: Number(r.n), total: Number(r.total) };
+    }
+    const rows = occs.map((o) => {
+      const s = stats[o.id] || {};
+      const seats = (k) => (s[k] ? s[k].seats : 0);
+      const open = seats('received') + seats('requested') + seats('pending');
+      // eingegangene und auf Zahlung wartende Buchungen halten ihre Plätze (wie beim Buchen)
+      const taken = seats('confirmed') + seats('received') + seats('pending');
+      return {
+        id: o.id, event_id: o.event_id, _href: `/admin/occurrences/${o.id}`,
+        title: o.title, first_date: o.first_date, last_date: o.last_date, locations: o.locations || '',
+        status: { draft: 'Entwurf', published: 'veröffentlicht', cancelled: 'abgesagt' }[o.status] || o.status,
+        capacity: o.capacity, confirmed: seats('confirmed'), open, waitlisted: seats('waitlisted'),
+        free: o.capacity == null ? null : Math.max(o.capacity - taken, 0),
+        load: o.capacity ? taken / o.capacity : null,
+        bookings: Object.entries(s).filter(([k]) => ['confirmed', 'received', 'requested', 'pending'].includes(k)).reduce((n, [, v]) => n + v.n, 0),
+        revenue: s.confirmed ? s.confirmed.total : 0,
+      };
+    });
+    const columns = [
+      { key: 'title', label: 'Veranstaltung' }, { key: 'first_date', label: 'Beginn', type: 'date' }, { key: 'last_date', label: 'Ende', type: 'date' },
+      { key: 'locations', label: 'Ort' }, { key: 'status', label: 'Termin' }, { key: 'capacity', label: 'Plätze', type: 'int' },
+      { key: 'confirmed', label: 'Bestätigt', type: 'int' }, { key: 'open', label: 'Offen', type: 'int' }, { key: 'waitlisted', label: 'Warteliste', type: 'int' },
+      { key: 'free', label: 'Frei', type: 'int' }, { key: 'load', label: 'Auslastung', type: 'percent' }, { key: 'bookings', label: 'Buchungen', type: 'int' },
+      { key: 'revenue', label: 'Umsatz bestätigt', type: 'money' },
+    ];
+    columns.push(...await ctx.extendRows('occurrence', rows, ctx));
+    const totals = reports.sum(rows, columns, ['capacity', 'confirmed', 'open', 'waitlisted', 'free', 'bookings', 'revenue'], `Summe (${rows.length} Termine)`);
+    const cap = rows.filter((r) => r.capacity).reduce((n, r) => n + r.capacity, 0);
+    totals.load = cap ? rows.filter((r) => r.capacity).reduce((n, r) => n + r.load * r.capacity, 0) / cap : null;
+    return {
+      tables: [{ name: 'Auslastung', columns, rows, totals: rows.length ? totals : null }],
+      notes: rows.some((r) => r.capacity == null) ? ['Termine ohne Platzangabe: ohne „Frei“ und „Auslastung“.'] : [],
+    };
+  },
+};
+
+/* ---------- Teilnehmende ---------- */
+
+/** Zeilen je Person (bei Buchungen nach Anzahl je Buchung) für die gewählten Termine und Status */
+async function participantRows(occs, f) {
+  if (!occs.length) return [];
+  const byId = new Map(occs.map((o) => [o.id, o]));
+  const [rows] = await db.query(
+    `SELECT b.id AS booking_id, b.number, b.status, b.quantity, b.occurrence_id, b.company, b.email AS b_email, b.phone AS b_phone,
+            b.first_name AS b_first, b.last_name AS b_last, b.message, b.created_at,
+            p.id AS participant_id, p.first_name, p.last_name, p.email, p.is_booker
+       FROM bookings b LEFT JOIN booking_participants p ON p.booking_id = b.id AND p.cancelled_at IS NULL
+      WHERE b.occurrence_id IN (?) AND b.status IN (?)
+      ORDER BY b.occurrence_id, COALESCE(p.last_name, b.last_name), COALESCE(p.first_name, b.first_name), b.number`,
+    [occs.map((o) => o.id), f.statusList]);
+  const STATUS = require('./bookings.service').STATUSES;
+  return rows.map((r) => {
+    const o = byId.get(r.occurrence_id);
+    const person = !!r.participant_id;
+    return {
+      id: r.participant_id || r.booking_id, booking_id: r.booking_id, participant_id: r.participant_id, occurrence_id: r.occurrence_id,
+      _href: `/admin/bookings/${r.booking_id}`,
+      last_name: person ? r.last_name : r.b_last, first_name: person ? r.first_name : r.b_first,
+      email: person ? r.email || '' : r.b_email, persons: person ? 1 : r.quantity,
+      title: o.title, first_date: o.first_date, number: r.number, status: STATUS[r.status] || r.status, company: r.company || '',
+      booker: person && r.is_booker ? '' : `${r.b_first} ${r.b_last}`, booker_email: r.b_email, phone: r.b_phone || '',
+      message: r.message || '', booked_at: r.created_at,
+    };
+  });
+}
+
+const participants = {
+  key: 'participants',
+  label: 'Teilnehmende',
+  description: 'Je Person: Termin, Buchung, Kontakt, Firma, Antworten auf Buchungsfragen. Bei Buchungen nach Anzahl eine Zeile je Buchung.',
+  module: MODULE,
+  order: 20,
+  filters: ['period', 'day', 'event', 'occurrence', 'location', 'category', 'status'],
+  async run(f, ctx) {
+    const occs = await reports.occurrences(f);
+    const rows = await participantRows(occs, f);
+    const columns = [
+      { key: 'last_name', label: 'Nachname' }, { key: 'first_name', label: 'Vorname' }, { key: 'email', label: 'E-Mail' },
+      { key: 'company', label: 'Firma' }, { key: 'persons', label: 'Personen', type: 'int' },
+      { key: 'title', label: 'Veranstaltung' }, { key: 'first_date', label: 'Beginn', type: 'date' },
+      { key: 'number', label: 'Buchung' }, { key: 'status', label: 'Status' },
+      { key: 'booker', label: 'Gebucht von' }, { key: 'booker_email', label: 'E-Mail Buchende' }, { key: 'phone', label: 'Telefon' },
+      { key: 'booked_at', label: 'Gebucht am', type: 'datetime' },
+    ];
+    columns.push(...await ctx.extendRows('participant', rows, ctx));
+    columns.push({ key: 'message', label: 'Nachricht', type: 'wrap' });
+    const persons = rows.reduce((n, r) => n + r.persons, 0);
+    return {
+      tables: [{ name: 'Teilnehmende', columns, rows, totals: rows.length ? { last_name: `${persons} Person(en)`, persons } : null }],
+    };
+  },
+};
+
+function register() {
+  reports.registerReport(occupancy);
+  reports.registerReport(participants);
+}
+
+module.exports = { register, participantRows };

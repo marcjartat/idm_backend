@@ -412,3 +412,14 @@ a.dnb:hover{background:var(--paper);outline:1px solid var(--line)}
 .ticket.revoked{opacity:.5}
 .att-table td.att-day{white-space:nowrap}
 .inline{display:inline}
+/* Berichte */
+.report-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem;margin:0 0 1.5rem}
+.report-card{display:flex;flex-direction:column;gap:.3rem;text-decoration:none;color:inherit}
+.report-card:hover{border-color:var(--accent,#2563eb)}
+.report-filters label{display:flex;gap:.4rem;align-items:center}
+.report-describe{margin:.5rem 0 1rem}
+.report-table{margin:0 0 1.5rem}
+table.report td,table.report th{white-space:nowrap}
+table.report td.wrapcell{white-space:normal;min-width:14rem}
+table.report tfoot th{border-top:2px solid var(--line)}
+@media print{.side-nav,.navtoggle,.filters{display:none!important}.shell,main.wrap{display:block;margin:0;padding:0;max-width:none}.scroll{overflow:visible}table.report{font-size:9pt}table.report td,table.report th{white-space:normal;padding:.15rem .3rem}.report-table{break-inside:auto}}

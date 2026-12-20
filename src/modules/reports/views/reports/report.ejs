@@ -1,0 +1,78 @@
+<%- include('partials/head') %>
+<% const has = (k) => r.filters.includes(k); const o = result.options; const sel = (v, x) => (v === x ? ' selected' : ''); %>
+<p class="crumb"><a href="/admin/reports">‹ Berichte</a></p>
+<div class="pagehead"><h1><%= r.label %></h1>
+  <span class="noprint">
+    <a class="btn sm" href="?<%= query %>&format=xlsx">Excel</a>
+    <a class="btn ghost sm" href="?<%= query %>&format=csv">CSV</a>
+    <button type="button" class="btn ghost sm" onclick="window.print()">Drucken</button>
+  </span></div>
+<% if (r.description) { %><p class="muted noprint"><%= r.description %></p><% } %>
+<% if (notice) { %><p class="notice ok noprint"><%= notice %></p><% } %>
+
+<form class="filters report-filters noprint" method="get">
+  <% if (has('period')) { %>
+  <label>Von <input type="date" name="from" value="<%= f.from || '' %>"></label>
+  <label>Bis <input type="date" name="to" value="<%= f.to || '' %>"></label>
+  <% } %>
+  <% if (has('day')) { %><label>Tag <input type="date" name="day" value="<%= f.day || '' %>"></label><% } %>
+  <% if (has('event')) { %>
+  <label>Veranstaltung <select name="event"><option value="">alle</option><% o.event.forEach((x) => { %><option value="<%= x.value %>"<%= sel(f.event, x.value) %>><%= x.label %></option><% }) %></select></label>
+  <% } %>
+  <% if (has('occurrence')) { %>
+  <label>Termin <select name="occurrence"><option value="">alle</option><% o.occurrence.filter((x) => !f.event || x.event === f.event).forEach((x) => { %><option value="<%= x.value %>"<%= sel(f.occurrence, x.value) %>><%= x.label %></option><% }) %></select></label>
+  <% } %>
+  <% if (has('location')) { %>
+  <label>Ort <select name="location"><option value="">alle</option><% o.location.forEach((x) => { %><option value="<%= x.value %>"<%= sel(f.location, x.value) %>><%= x.label %></option><% }) %></select></label>
+  <% } %>
+  <% if (has('category') && o.category) { %>
+  <label>Kategorie <select name="category"><option value="">alle</option><% o.category.forEach((x) => { %><option value="<%= x.value %>"<%= sel(f.category, x.value) %>><%= x.label %></option><% }) %></select></label>
+  <% } %>
+  <% if (has('status')) { %>
+  <label>Buchungen <select name="status"><% o.status.forEach((x) => { %><option value="<%= x.value %>"<%= sel(f.status, x.value) %>><%= x.label %></option><% }) %></select></label>
+  <% } %>
+  <% r.extra.forEach((x) => { %>
+  <label><%= x.label %> <select name="<%= x.key %>"><option value=""><%= x.required ? 'bitte wählen' : 'keine' %></option><% (o.extra[x.key] || []).forEach((y) => { %><option value="<%= y.value %>"<%= sel(f.extra[x.key], y.value) %>><%= y.label %></option><% }) %></select></label>
+  <% }) %>
+  <button class="btn sm">Anzeigen</button>
+  <a class="small" href="?from=">alle Termine</a>
+</form>
+
+<p class="report-describe"><b><%= r.label %></b> · <%= result.describe %> <span class="small muted">· Stand <%= formatDateTime(new Date()) %></span></p>
+<% result.notes.forEach((n) => { %><p class="notice warn"><%= n %></p><% }) %>
+
+<% result.tables.forEach((tb) => { %>
+<section class="report-table">
+  <% if (result.tables.length > 1 || tb.title) { %><h2 class="h3"><%= tb.title || tb.name %></h2><% } %>
+  <% if (!tb.rows.length) { %><p class="muted">Keine Einträge.</p><% } else { %>
+  <div class="scroll">
+  <table class="table report">
+    <thead><tr><% tb.columns.forEach((c) => { %><th class="<%= ['int', 'number', 'money', 'percent'].includes(c.type) ? 'num' : '' %>"><%= c.label %></th><% }) %></tr></thead>
+    <tbody>
+    <% tb.rows.forEach((row) => { %>
+    <tr><% tb.columns.forEach((c, i) => { const v = text(row[c.key], c.type); %><td class="<%= ['int', 'number', 'money', 'percent'].includes(c.type) ? 'num' : '' %><%= c.type === 'wrap' ? ' wrapcell' : '' %>"><% if (i === 0 && row._href) { %><a href="<%= row._href %>"><%= v %></a><% } else if (c.link && row[c.link]) { %><a href="<%= row[c.link] %>"><%= v %></a><% } else { %><%= v %><% } %></td><% }) %></tr>
+    <% }) %>
+    </tbody>
+    <% if (tb.totals) { %><tfoot><tr><% tb.columns.forEach((c) => { %><th class="<%= ['int', 'number', 'money', 'percent'].includes(c.type) ? 'num' : '' %>"><%= text(tb.totals[c.key], c.type) %></th><% }) %></tr></tfoot><% } %>
+  </table>
+  </div>
+  <p class="small muted noprint"><%= tb.rows.length %> Zeile(n)</p>
+  <% } %>
+</section>
+<% }) %>
+
+<% if (canWrite || views.length) { %>
+<section class="panel noprint">
+  <h2 class="h3">Ansichten</h2>
+  <% if (canWrite) { %>
+  <form method="post" action="/admin/reports/<%= r.key %>/views" class="filters">
+    <input type="hidden" name="query" value="<%= query %>">
+    <label>Name <input name="name" maxlength="100" size="30" placeholder="z. B. Küche Werk Matrei" required></label>
+    <button class="btn ghost sm">Speichern</button>
+  </form>
+  <p class="small muted">Speichert die gewählten Filter. Ist „Von“ bzw. „Bis“ das heutige Datum, gilt in der Ansicht immer der jeweilige Tag („ab heute“); andere Daten bleiben fest.</p>
+  <% } %>
+  <% if (views.length) { %><p class="small">Gespeichert: <% views.forEach((v, i) => { %><%= i ? ' · ' : '' %><a href="/admin/reports/<%= r.key %>?<%= v.query %>"><%= v.name %></a><% }) %></p><% } %>
+</section>
+<% } %>
+<%- include('partials/foot') %>

@@ -45,6 +45,8 @@ module.exports = {
       editSave: service.editSave,
       editJson: service.editJson,
     });
+    // Berichte (Modul reports): Tagesliste, Antworten, Spalten im Bericht Teilnehmende
+    require('./questions.reports').register();
     app.use('/admin/booking-questions', modules.gate('booking-questions', routes.admin));
     app.locals.nav.push({ href: '/admin/booking-questions', label: 'Buchungsfragen', order: 18, group: 'sales', module: 'booking-questions' });
   },

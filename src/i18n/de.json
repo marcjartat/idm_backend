@@ -321,6 +321,7 @@
   "bq.answers": "Ihre Angaben",
   "bq.yes": "Ja",
   "bq.no": "Nein",
+  "bq.night": "Nacht {from} auf {to}",
   "bq.err.required": "{label}: Bitte ausfüllen.",
   "bq.err.check": "{label}: Bitte bestätigen.",
   "bq.err.number": "{label}: Bitte eine Zahl angeben.",

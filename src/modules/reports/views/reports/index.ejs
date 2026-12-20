@@ -1,0 +1,30 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Berichte</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (!list.length) { %>
+<p class="panel muted">Keine Berichte verfügbar. Berichte bringen die Module mit, z. B. Buchungen, Buchungsfragen und Check-in.</p>
+<% } else { %>
+<div class="report-cards">
+  <% list.forEach((r) => { %>
+  <a class="panel report-card" href="/admin/reports/<%= r.key %>"><b><%= r.label %></b><span class="small muted"><%= r.description %></span></a>
+  <% }) %>
+</div>
+<% } %>
+<% if (views.length) { %>
+<h2 class="h3">Gespeicherte Ansichten</h2>
+<table class="table">
+  <thead><tr><th>Ansicht</th><th>Bericht</th><th>Angelegt von</th><th></th></tr></thead>
+  <tbody>
+  <% views.forEach((v) => { %>
+  <tr>
+    <td><a href="/admin/reports/<%= v.report_key %>?<%= v.query %>"><b><%= v.name %></b></a></td>
+    <td><%= labels[v.report_key] %></td>
+    <td class="small muted"><%= v.user_name || '–' %> · <%= formatDateTime(v.created_at) %></td>
+    <td class="num"><a class="btn ghost sm" href="/admin/reports/<%= v.report_key %>?<%= v.query %>&format=xlsx">Excel</a>
+      <% if (can('reports', 'write')) { %><form method="post" action="/admin/reports/views/<%= v.id %>/delete" class="inline" onsubmit="return confirm('Ansicht „<%= v.name.replace(/[\\'"]/g, '') %>“ löschen?')"><button class="linkish small">löschen</button></form><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+<% } %>
+<%- include('partials/foot') %>
