@@ -1,0 +1,58 @@
+<%- include('partials/head') %>
+<p class="crumb noprint"><a href="/admin/participants">‹ Teilnehmer</a> · <a href="/admin/bookings?occurrence=<%= o.id %>">Buchungen dieses Termins</a> · <a href="/admin/occurrences/<%= o.id %>">Termin</a></p>
+<div class="pagehead"><h1><%= o.title %></h1></div>
+<p class="muted"><%= formatDateRange(o.first_date, o.last_date) %><%= o.locations ? ' · ' + o.locations : '' %></p>
+<p><b><%= persons %></b> <%= persons === 1 ? 'Person' : 'Personen' %> (<%= statusSets[status].label %>)<% if (o.capacity != null) { %> · Plätze: <%= counts.taken %> von <%= o.capacity %> belegt<% } %><% if (counts.waitlisted) { %> · Warteliste <%= counts.waitlisted %><% } %></p>
+
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+<% panels.forEach((panel) => { %><%- include(panel.view, { panel, data: panel.data, occurrence: o, back }) %><% }) %>
+
+<% if (summaries.length) { %>
+<section class="panel pt-sums">
+  <% summaries.forEach((s) => { %>
+  <p><b><%= s.label %>:</b> <% s.values.forEach((v, i) => { %><%= i ? ' · ' : '' %><span class="<%= v.value === 'ohne Angabe' ? 'muted' : '' %>"><%= v.value %> <b><%= v.n %></b></span><% }) %></p>
+  <% }) %>
+</section>
+<% } %>
+
+<div class="pt-bar noprint">
+  <form method="get" class="inline-form">
+    <label>Buchungen <select name="status" onchange="this.form.submit()"><% Object.entries(statusSets).forEach(([k, s]) => { %><option value="<%= k %>"<%= k === status ? ' selected' : '' %>><%= s.label %></option><% }) %></select></label>
+    <label>Anzeige <select name="list" onchange="this.form.submit()"><option value="">Übersicht</option><% lists.forEach((l) => { %><option value="<%= l.id %>"<%= shown && shown.id === l.id ? ' selected' : '' %>><%= l.name %></option><% }) %></select></label>
+    <noscript><button class="btn sm">Anzeigen</button></noscript>
+  </form>
+  <span class="pt-exports">
+    <% lists.forEach((l) => { %><a class="btn ghost sm" href="/admin/participants/<%= o.id %>/lists/<%= l.id %>.xlsx<%= status === 'confirmed' ? '' : '?status=' + status %>"><%= l.name %> (Excel)</a><% }) %>
+    <button type="button" class="btn ghost sm" onclick="window.print()">Drucken</button>
+  </span>
+</div>
+
+<section class="panel">
+  <% if (!screen.rows.length) { %><p class="muted"><%= rows.length ? 'Keine Personen für diese Liste.' : 'Keine Personen in dieser Auswahl.' %></p><% } else { %>
+  <div class="scroll">
+  <table class="table pt-table">
+    <thead><tr>
+      <% if (screen.nameFirst) { %><th>Name</th><th>Firma</th><th>Buchung</th><% } %>
+      <% screen.columns.forEach((c) => { %><th class="<%= ['int', 'number', 'money', 'percent'].includes(c.type) ? 'num' : '' %>"><%= c.label %></th><% }) %>
+      <% panels.filter((p) => p.cell).forEach((p) => { %><th><%= p.cellLabel %></th><% }) %>
+    </tr></thead>
+    <tbody>
+    <% screen.rows.forEach((r) => { %>
+    <tr>
+      <% if (screen.nameFirst) { %>
+      <td><b><%= r.last_name %> <%= r.first_name %></b><%= r.persons > 1 ? ' (' + r.persons + ' Personen)' : '' %></td>
+      <td><%= r.company %></td>
+      <td class="small"><a href="/admin/bookings/<%= r.booking_id %>"><%= r.number %></a><%= status === 'confirmed' ? '' : ' · ' + r.status %></td>
+      <% } %>
+      <% screen.columns.forEach((c) => { %><td class="<%= ['int', 'number', 'money', 'percent'].includes(c.type) ? 'num' : '' %>"><%= text(r[c.key], c.type) %></td><% }) %>
+      <% panels.filter((p) => p.cell).forEach((p) => { %><td><%- include(p.cell, { panel: p, data: p.data, occurrence: o, back, row: r }) %></td><% }) %>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+  <% if (shownFilters.length) { %><p class="muted small">Liste „<%= shown.name %>“, nur Personen mit: <%= shownFilters.join(' und ') %>.</p><% } %>
+</section>
+<%- include('partials/foot') %>

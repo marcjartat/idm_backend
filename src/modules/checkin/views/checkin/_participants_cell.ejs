@@ -1,0 +1,11 @@
+<% const list = data.byRow[row.id] || []; const ci = `/admin/checkin/occurrences/${occurrence.id}`; %>
+<% if (!list.length) { %><span class="muted">–</span><% } %>
+<% list.forEach((c) => { %>
+<div class="pt-ci-cell" id="c-<%= c.id %>"><%= c.seat ? c.seat + ': ' : '' %>
+  <% if (c.scan) { %><span class="pill ok">✓ <%= c.scan.time %></span><%= c.scan.manual ? ' von Hand' : '' %>
+    <% if (data.canWrite && !data.closed) { %><form method="post" action="<%= ci %>/scans/<%= c.scan.id %>/undo" onsubmit="return confirm('Check-in zurücknehmen?')"><input type="hidden" name="back" value="<%= back %>"><button class="pt-link small">zurücknehmen</button></form><% } %>
+  <% } else if (data.canWrite && !data.closed) { %>
+    <form method="post" action="<%= ci %>/codes/<%= c.id %>"><input type="hidden" name="day" value="<%= data.day %>"><input type="hidden" name="back" value="<%= back %>"><button class="btn ghost sm">einchecken</button></form>
+  <% } else { %><span class="muted"><%= data.closed ? 'nicht anwesend' : 'offen' %></span><% } %>
+</div>
+<% }) %>

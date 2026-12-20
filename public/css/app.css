@@ -428,3 +428,23 @@ table.report tfoot th{border-top:2px solid var(--line)}
 .reset-parts{list-style:none;padding:0;margin:0 0 1rem}
 .reset-parts li{padding:.4rem 0;border-bottom:1px solid var(--line)}
 .reset-form .notice ul{margin:.3rem 0}
+/* Teilnehmer je Termin */
+.pt-bar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;margin:1rem 0 .6rem}
+.pt-bar label{font-size:.9rem}
+.pt-bar select{font:inherit;padding:.3rem .4rem;border:1px solid var(--line);border-radius:var(--r,6px);background:var(--paper);margin-left:.3rem}
+.pt-exports{display:flex;flex-wrap:wrap;gap:.4rem}
+.pt-sums p{margin:.3rem 0}
+.pt-table td{vertical-align:top}
+.pt-ci{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+.pt-ci .meter{flex:1 1 14rem;margin:0}
+.pt-ci-cell form{display:inline}
+.pl-list{padding-left:1.4rem;margin:.4rem 0}
+.pl-list li{margin:.25rem 0}
+.pl-list select,.pl-filter select,.pl-filter input{font:inherit;padding:.35rem .5rem;border:1px solid var(--line);border-radius:var(--r,6px);background:var(--paper)}
+.pl-list select{min-width:18rem}
+.pl-filter{display:flex;flex-wrap:wrap;gap:.4rem;margin:.35rem 0}
+.pl-cols.err select{border-color:var(--bad)}
+.pl-form h2{font-size:1.05rem;margin:1.4rem 0 .4rem}
+@media print{.pt-table form,.pt-table button{display:none}}
+.pt-link{background:none;border:0;padding:0;font:inherit;color:var(--accent,#0b5);text-decoration:underline;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:not-allowed}

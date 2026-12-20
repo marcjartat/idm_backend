@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const b = booking; const isReq = b.kind === 'request'; %>
-<p class="crumb"><a href="/admin/bookings">‹ Alle Buchungen</a> · <% if (b.occurrence_id) { %><a href="/admin/bookings?occurrence=<%= b.occurrence_id %>">Buchungen dieses Termins</a><% } else { %><a href="/admin/bookings?ohne_termin=1">Anfragen ohne Termin</a><% } %></p>
+<p class="crumb"><a href="/admin/bookings">‹ Alle Buchungen</a> · <% if (b.occurrence_id) { %><a href="/admin/bookings?occurrence=<%= b.occurrence_id %>">Buchungen dieses Termins</a> · <a href="/admin/participants/<%= b.occurrence_id %>">Teilnehmer</a><% } else { %><a href="/admin/bookings?ohne_termin=1">Anfragen ohne Termin</a><% } %></p>
 <div class="pagehead">
   <h1><%= isReq ? 'Anfrage' : 'Buchung' %> <%= b.number %></h1>
   <span class="pill bk-<%= b.status %>"><%= statuses[b.status] %></span>

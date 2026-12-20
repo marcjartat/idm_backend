@@ -21,6 +21,7 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'bookings', label: 'Buchungen', prefixes: ['/admin/bookings', '/admin/booking-systems'], module: 'bookings', hint: 'Bearbeiten: bestätigen, ablehnen, stornieren, Zahlung und Notiz, externe Buchungssysteme' });
+    require('../../lib/access').registerArea({ key: 'participants', label: 'Teilnehmer', prefixes: ['/admin/participants'], module: 'bookings', hint: 'Ansehen: Teilnehmer je Termin und Listen als Excel; Bearbeiten: Listenvorlagen' });
     // Arbeitsdaten löschen (lib/reset)
     const reset = require('../../lib/reset');
     reset.registerPart({
@@ -47,7 +48,10 @@ module.exports = {
     app.use('/api/events', modules.gate('bookings', routes.eventApi)); // Anfragen ohne Termin
     app.use('/admin/bookings', modules.gate('bookings', routes.admin));
     app.use('/admin/booking-systems', modules.gate('bookings', require('./booking-systems.routes').admin));
+    // Teilnehmer je Termin mit Listenvorlagen (Excel); andere Module hängen Bereiche an (lib/participants)
+    app.use('/admin/participants', modules.gate('bookings', require('./participants.routes').admin));
     app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, group: 'sales', module: 'bookings' },
+      { href: '/admin/participants', label: 'Teilnehmer', order: 15, group: 'sales', module: 'bookings' },
       { href: '/admin/booking-systems', label: 'Externe Buchungssysteme', order: 18, group: 'sales', module: 'bookings' });
     // Tickets mit Code (lib/codes): abgleichen bei Bestätigung, Änderung, Storno; Anzeige, PDF und API
     const tickets = require('./booking-tickets');

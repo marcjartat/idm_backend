@@ -40,6 +40,10 @@ async function answersOf(bookingIds, questionIds = null) {
 
 /* ---------- Spalten im Bericht „Teilnehmende“ ---------- */
 
+// Auf der Teilnehmerseite je Wert zählen (z. B. Essen, Zimmerart)
+const SUMMARY = ['select', 'boolean'];
+const optionsOf = (q) => (q.field_type === 'boolean' ? ['Ja', 'Nein'] : q.field_type === 'select' || q.field_type === 'multiselect' ? q.options.map((o) => o.label) : []);
+
 const columns = {
   key: 'booking-questions', target: 'participant', module: MODULE,
   async columns(ctx, rows) {
@@ -48,7 +52,14 @@ const columns = {
     // Fragen in der Reihenfolge des Katalogs; gelöschte Fragen hinten
     const order = (await catalog()).map((q) => q.question_key);
     const keys = [...new Set(all.map((a) => a.question_key))].sort((a, b) => (order.indexOf(a) + 1 || 1e6) - (order.indexOf(b) + 1 || 1e6));
-    return keys.map((k) => ({ key: `bq_${k}`, label: all.find((a) => a.question_key === k).label, type: 'wrap' }));
+    return keys.map((k) => {
+      const a = all.find((x) => x.question_key === k);
+      return { key: `bq_${k}`, label: a.label, type: 'wrap', summary: SUMMARY.includes(a.field_type) };
+    });
+  },
+  /** Alle Fragen des Katalogs, für Listenvorlagen */
+  async catalog() {
+    return (await catalog()).map((q) => ({ key: `bq_${q.question_key}`, label: qLabel(q), type: 'wrap', options: optionsOf(q), summary: SUMMARY.includes(q.field_type) }));
   },
   async values(rows, ctx) {
     const out = {};

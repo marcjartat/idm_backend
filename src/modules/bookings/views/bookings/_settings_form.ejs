@@ -7,7 +7,7 @@
 <% if (ext.child) { %>
   <% if (ext.summary) { const s = ext.summary; %>
   <p class="small">Bisher: <b><%= s.taken %></b> Teilnehmende gebucht<%= s.requested ? ', ' + s.requested + ' angefragt' : '' %><%= s.waitlisted ? ', ' + s.waitlisted + ' auf der Warteliste' : '' %>
-    <% if (s.total) { %> · <a href="/admin/bookings?occurrence=<%= ext.occurrenceId %>">Buchungen ansehen</a><% } %></p>
+    <% if (s.total) { %> · <a href="/admin/bookings?occurrence=<%= ext.occurrenceId %>">Buchungen ansehen</a> · <a href="/admin/participants/<%= ext.occurrenceId %>">Teilnehmer</a><% } %></p>
   <% } %>
   <% if (ext.occurrenceId && (!locals.can || can('bookings', 'write'))) { %><p><a class="btn ghost sm" href="/admin/bookings/neu?occurrence=<%= ext.occurrenceId %>">+ Buchung anlegen</a></p><% } %>
   <p class="small muted">Von der Veranstaltung: <%= ext.inherited %></p>

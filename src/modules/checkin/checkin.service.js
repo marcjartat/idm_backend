@@ -57,12 +57,40 @@ async function describe(code, { lang = i18n.MAIN, public: isPublic = false } = {
   return { title: name, subtitle: `${title} · ${subtitle}`, lines, links, context: { booking: b, tz, name } };
 }
 
+/* ---------- Abschluss ---------- */
+
+const CLOSED_MSG = 'Der Check-in dieses Termins ist abgeschlossen.';
+
+/** Abschluss eines Termins: { closed_at, user_name } oder null */
+async function closure(occurrenceId, conn = db) {
+  const [rows] = await conn.query(
+    'SELECT c.closed_at, u.name AS user_name FROM checkin_closures c LEFT JOIN users u ON u.id = c.closed_by_user_id WHERE c.occurrence_id = ?', [occurrenceId]);
+  return rows[0] || null;
+}
+
+async function assertOpen(conn, occurrenceId) {
+  if (await closure(occurrenceId, conn)) throw new ValidationError({ checkin: CLOSED_MSG });
+}
+
+/** Check-in abschließen: danach kein Einchecken und Zurücknehmen mehr (auch nicht per QR-Code) */
+async function close(occurrenceId, user) {
+  const [[o]] = await db.query('SELECT id FROM event_occurrences WHERE id = ?', [occurrenceId]);
+  if (!o) throw new HttpError(404, 'Termin nicht gefunden');
+  await db.query('INSERT IGNORE INTO checkin_closures (occurrence_id, closed_by_user_id) VALUES (?, ?)', [occurrenceId, user.id]);
+}
+
+/** Abschluss aufheben (nur Admins) */
+async function reopen(occurrenceId) {
+  await db.query('DELETE FROM checkin_closures WHERE occurrence_id = ?', [occurrenceId]);
+}
+
 /** Prüfung vor dem Einchecken: { status, message, day, repeat } */
 async function check(code, info, { conn = db } = {}) {
   const b = info.context && info.context.booking;
   if (!b) return { status: 'error', message: 'Zu diesem Code gibt es keine Buchung.' };
   if (b.status !== 'confirmed') return { status: 'error', message: `Die Buchung ist nicht bestätigt (${require('../bookings/bookings.service').STATUSES[b.status] || b.status}).` };
   if (!b.occurrence_id) return { status: 'error', message: 'Die Buchung hat keinen Termin.' };
+  if (await closure(b.occurrence_id, conn)) return { status: 'error', message: CLOSED_MSG };
   const tz = info.context.tz;
   const day = time.todayIn(tz);
   const [done] = await conn.query(
@@ -135,7 +163,7 @@ async function attendance(occurrenceId) {
   const extra = [...new Set(rows.flatMap((r) => Object.keys(r.byDay)))].filter((d) => !days.includes(d));
   const allDays = [...days, ...extra].sort();
   const counts = Object.fromEntries(allDays.map((d) => [d, rows.filter((r) => r.byDay[d]).length]));
-  return { occurrence: { ...o, tz }, days: allDays, today: time.todayIn(tz), rows, counts };
+  return { occurrence: { ...o, tz }, days: allDays, today: time.todayIn(tz), rows, counts, closed: await closure(o.id) };
 }
 
 /** Von Hand einchecken (Verwaltung) */
@@ -147,6 +175,7 @@ async function checkInManually(occurrenceId, codeId, day, user) {
   if (code.revoked_at || b.status !== 'confirmed') throw new ValidationError({ checkin: 'Dieses Ticket ist nicht gültig.' });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))) throw new ValidationError({ checkin: 'Ungültiger Tag.' });
   await require('../../db/pool').withTransaction(async (conn) => {
+    await assertOpen(conn, occurrenceId);
     const [done] = await conn.query("SELECT id FROM access_code_scans WHERE code_id = ? AND result = 'ok' AND day = ? AND undone_at IS NULL", [code.id, day]);
     if (done.length) return;
     await codes.log(conn, code, { result: 'ok', day, manual: true, userId: user.id, note: 'von Hand eingecheckt' });
@@ -157,7 +186,11 @@ async function checkInManually(occurrenceId, codeId, day, user) {
 async function undo(scanId, user) {
   const s = await codes.scanById(scanId);
   if (!s || s.action !== ACTION) throw new HttpError(404, 'Eintrag nicht gefunden');
-  await require('../../db/pool').withTransaction((conn) => codes.undo(conn, s.id, user.id));
+  await require('../../db/pool').withTransaction(async (conn) => {
+    const [[b]] = await conn.query("SELECT b.occurrence_id FROM access_codes c JOIN bookings b ON b.id = c.ref_id AND c.ref_type = 'booking' WHERE c.id = ?", [s.code_id]);
+    if (b && b.occurrence_id) await assertOpen(conn, b.occurrence_id);
+    await codes.undo(conn, s.id, user.id);
+  });
 }
 
 /** CSV (Semikolon, für Excel) */
@@ -168,4 +201,4 @@ function csv(a) {
   return '﻿' + [head, ...lines].map((l) => l.map(q).join(';')).join('\r\n') + '\r\n';
 }
 
-module.exports = { ACTION, action, occurrences, attendance, checkInManually, undo, csv };
+module.exports = { ACTION, action, occurrences, attendance, checkInManually, undo, csv, closure, close, reopen };

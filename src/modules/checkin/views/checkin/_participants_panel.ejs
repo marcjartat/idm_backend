@@ -1,0 +1,22 @@
+<% const d = data; const ci = `/admin/checkin/occurrences/${occurrence.id}`; %>
+<section class="panel">
+  <div class="pt-ci">
+    <div><b><%= d.present %> von <%= d.total %></b> eingecheckt<%= d.days.length > 1 ? ' am ' + formatDate(d.day) : '' %><%= d.isToday ? ' (heute)' : '' %></div>
+    <div class="meter" aria-hidden="true"><i class="ok" style="width:<%= d.total ? Math.round(d.present / d.total * 100) : 0 %>%"></i></div>
+    <span class="noprint">
+    <% if (d.closed) { %>
+      <% if (d.canReopen) { %><form method="post" action="<%= ci %>/reopen" class="inline" onsubmit="return confirm('Check-in wieder öffnen?')"><input type="hidden" name="back" value="<%= back %>"><button class="btn ghost sm">Wieder öffnen</button></form><% } %>
+    <% } else if (d.canWrite) { %>
+      <form method="post" action="<%= ci %>/close" class="inline" onsubmit="return confirm('Check-in abschließen? Danach ist kein Einchecken und Zurücknehmen mehr möglich, auch nicht per QR-Code.')"><input type="hidden" name="back" value="<%= back %>"><button class="btn sm"<%= Object.values(d.a.counts).some((n) => n) ? '' : ' disabled title="Es ist noch niemand eingecheckt."' %>>Check-in abschließen</button></form>
+    <% } %>
+      <a class="small" href="<%= ci %>">Anwesenheit je Tag</a>
+    </span>
+  </div>
+  <% if (d.days.length > 1) { %>
+  <nav class="chips noprint" aria-label="Tag" style="margin-top:.6rem">
+    <% d.days.forEach((x) => { %><a class="chip" href="<%= x.href %>" aria-current="<%= x.day === d.day %>"><%= formatDate(x.day) %><span class="cnt"><%= x.n %></span></a><% }) %>
+  </nav>
+  <% } %>
+  <% if (d.closed) { %><p class="notice ok" style="margin:.6rem 0 0">Check-in abgeschlossen am <%= formatDateTime(d.closed.closed_at) %><%= d.closed.user_name ? ' von ' + d.closed.user_name : '' %>. Einchecken und Zurücknehmen sind nicht mehr möglich<%= d.canReopen ? '; Admins können ihn wieder öffnen' : '' %>.</p>
+  <% } else { %><p class="muted small" style="margin:.6rem 0 0">Eingecheckt wird mit dem QR-Code des Tickets (Handykamera) oder hier von Hand. Nach der Veranstaltung den Check-in abschließen, dann steht die Anwesenheit fest.</p><% } %>
+</section>

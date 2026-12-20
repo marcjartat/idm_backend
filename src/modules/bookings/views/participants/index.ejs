@@ -1,0 +1,30 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Teilnehmer</h1>
+  <a class="btn ghost sm" href="/admin/participants/lists">Listenvorlagen</a></div>
+<p class="muted small">Je Termin die Personen mit ihren Angaben, Summen je Auswahl (z. B. Essen, Übernachtung) und Listen als Excel. Welche Listen es gibt, legen Sie unter „Listenvorlagen“ fest<% if (lists.length) { %> (zurzeit: <%= lists.map((l) => l.name).join(', ') %>)<% } %>.</p>
+<nav class="chips" aria-label="Zeitraum">
+  <a class="chip" href="?" aria-current="<%= !past %>">Aktuelle und kommende</a>
+  <a class="chip" href="?past=1" aria-current="<%= past %>">Vergangene</a>
+</nav>
+<section class="panel">
+  <% if (!list.length) { %><p class="muted">Keine Termine mit Buchungen.</p><% } else { %>
+  <div class="scroll">
+  <table class="table">
+    <thead><tr><th>Termin</th><th>Veranstaltung</th><th class="num">Bestätigt</th><th class="num">Offen</th><th class="num">Warteliste</th><th class="num">Plätze</th></tr></thead>
+    <tbody>
+    <% list.forEach((o) => { %>
+    <tr>
+      <td><a href="/admin/participants/<%= o.id %>"><%= formatDateRange(o.first_date, o.last_date) %></a></td>
+      <td><%= o.title %></td>
+      <td class="num"><%= Number(o.confirmed) %></td>
+      <td class="num"><%= Number(o.open) || '' %></td>
+      <td class="num"><%= Number(o.waitlisted) || '' %></td>
+      <td class="num"><%= o.capacity == null ? '' : o.capacity %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

@@ -87,29 +87,44 @@ async function participantRows(occs, f) {
   });
 }
 
+// Grundspalten je Person (auch für Listenvorlagen und die Teilnehmerseite)
+const BASE_COLUMNS = [
+  { key: 'last_name', label: 'Nachname' }, { key: 'first_name', label: 'Vorname' }, { key: 'email', label: 'E-Mail' },
+  { key: 'company', label: 'Firma' }, { key: 'persons', label: 'Personen', type: 'int' },
+  { key: 'title', label: 'Veranstaltung' }, { key: 'first_date', label: 'Beginn', type: 'date' },
+  { key: 'number', label: 'Buchung' }, { key: 'status', label: 'Status' },
+  { key: 'booker', label: 'Gebucht von' }, { key: 'booker_email', label: 'E-Mail Buchende' }, { key: 'phone', label: 'Telefon' },
+  { key: 'booked_at', label: 'Gebucht am', type: 'datetime' }, { key: 'message', label: 'Nachricht', type: 'wrap' },
+];
+
 const participants = {
   key: 'participants',
   label: 'Teilnehmende',
-  description: 'Je Person: Termin, Buchung, Kontakt, Firma, Antworten auf Buchungsfragen. Bei Buchungen nach Anzahl eine Zeile je Buchung.',
+  description: 'Je Person: Termin, Buchung, Kontakt, Firma, Antworten auf Buchungsfragen. Bei Buchungen nach Anzahl eine Zeile je Buchung. Mit „Liste“ nur Spalten und Zeilen einer Listenvorlage.',
   module: MODULE,
   order: 20,
   filters: ['period', 'day', 'event', 'occurrence', 'location', 'category', 'status'],
+  extra: [{
+    key: 'list', label: 'Liste',
+    options: async () => (await require('./participant-lists').all()).map((l) => ({ value: l.id, label: l.name })),
+  }],
   async run(f, ctx) {
     const occs = await reports.occurrences(f);
-    const rows = await participantRows(occs, f);
-    const columns = [
-      { key: 'last_name', label: 'Nachname' }, { key: 'first_name', label: 'Vorname' }, { key: 'email', label: 'E-Mail' },
-      { key: 'company', label: 'Firma' }, { key: 'persons', label: 'Personen', type: 'int' },
-      { key: 'title', label: 'Veranstaltung' }, { key: 'first_date', label: 'Beginn', type: 'date' },
-      { key: 'number', label: 'Buchung' }, { key: 'status', label: 'Status' },
-      { key: 'booker', label: 'Gebucht von' }, { key: 'booker_email', label: 'E-Mail Buchende' }, { key: 'phone', label: 'Telefon' },
-      { key: 'booked_at', label: 'Gebucht am', type: 'datetime' },
-    ];
+    let rows = await participantRows(occs, f);
+    let columns = BASE_COLUMNS.filter((c) => c.key !== 'message');
     columns.push(...await ctx.extendRows('participant', rows, ctx));
-    columns.push({ key: 'message', label: 'Nachricht', type: 'wrap' });
+    columns.push(BASE_COLUMNS.find((c) => c.key === 'message'));
+    const list = f.extra.list ? await require('./participant-lists').find(f.extra.list) : null;
+    if (list) {
+      // Veranstaltung und Beginn bleiben vorne, damit mehrere Termine unterscheidbar sind
+      const r = require('./participant-lists').apply(list, columns, rows);
+      rows = r.rows;
+      columns = [...columns.filter((c) => ['title', 'first_date'].includes(c.key)), ...r.columns.filter((c) => !['title', 'first_date'].includes(c.key))];
+    }
     const persons = rows.reduce((n, r) => n + r.persons, 0);
+    const first = columns[0].key;
     return {
-      tables: [{ name: 'Teilnehmende', columns, rows, totals: rows.length ? { last_name: `${persons} Person(en)`, persons } : null }],
+      tables: [{ name: list ? list.name.slice(0, 31) : 'Teilnehmende', columns, rows, totals: rows.length ? { [first]: `${persons} Person(en)`, ...(columns.some((c) => c.key === 'persons') ? { persons } : {}) } : null }],
     };
   },
 };
@@ -119,4 +134,4 @@ function register() {
   reports.registerReport(participants);
 }
 
-module.exports = { register, participantRows };
+module.exports = { register, participantRows, BASE_COLUMNS };

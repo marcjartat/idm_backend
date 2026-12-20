@@ -1,11 +1,13 @@
 <%- include('partials/head') %>
-<% const o = a.occurrence; const canWrite = can('checkin', 'write'); %>
+<% const o = a.occurrence; const canWrite = can('checkin', 'write') && !a.closed; %>
 <p><a href="/admin/checkin">‹ Check-in</a></p>
 <div class="pagehead"><h1><%= o.title %></h1>
-  <a class="btn ghost sm" href="/admin/checkin/occurrences/<%= o.id %>?format=csv">CSV</a></div>
+  <span><a class="btn ghost sm" href="/admin/participants/<%= o.id %>">Teilnehmer</a> <a class="btn ghost sm" href="/admin/checkin/occurrences/<%= o.id %>?format=csv">CSV</a></span></div>
 <p class="muted"><%= formatDate(o.first_date) %><%= o.last_date && o.last_date !== o.first_date ? ' – ' + formatDate(o.last_date) : '' %> · <a href="/admin/occurrences/<%= o.id %>">Termin</a></p>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+<% if (a.closed) { %><p class="notice ok">Check-in abgeschlossen am <%= formatDateTime(a.closed.closed_at) %><%= a.closed.user_name ? ' von ' + a.closed.user_name : '' %>. Einchecken und Zurücknehmen sind nicht mehr möglich.<% if (currentUser && currentUser.is_admin) { %> <form method="post" action="/admin/checkin/occurrences/<%= o.id %>/reopen" class="inline" onsubmit="return confirm('Check-in wieder öffnen?')"><button class="pt-link">Wieder öffnen</button></form><% } %></p>
+<% } else if (can('checkin', 'write') && a.rows.length) { %><form method="post" action="/admin/checkin/occurrences/<%= o.id %>/close" class="actions" onsubmit="return confirm('Check-in abschließen? Danach ist kein Einchecken und Zurücknehmen mehr möglich, auch nicht per QR-Code.')"><button class="btn sm">Check-in abschließen</button></form><% } %>
 <section class="panel">
   <% if (!a.rows.length) { %><p class="muted">Keine gültigen Tickets zu diesem Termin.</p><% } else { %>
   <div class="scroll">

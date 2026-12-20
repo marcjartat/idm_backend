@@ -1,0 +1,71 @@
+<%- include('partials/head') %>
+<% const opt = (sel) => cat.map((c) => `<option value="${c.key}"${c.key === sel ? ' selected' : ''}>${c.label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</option>`).join(''); %>
+<p class="crumb"><a href="/admin/participants/lists">‹ Listenvorlagen</a></p>
+<div class="pagehead"><h1><%= title %></h1></div>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<form method="post" action="/admin/participants/lists<%= list ? '/' + list.id : '' %>" class="panel pl-form">
+  <div class="cols">
+    <label class="field<%= errors.name ? ' err' : '' %>"><span class="lbl">Name</span><input name="name" value="<%= v.name %>" maxlength="100" required>
+      <span class="hint">Erscheint als Knopf, z. B. „Essensliste“.</span><% if (errors.name) { %><span class="errmsg"><%= errors.name %></span><% } %></label>
+    <label class="field"><span class="lbl">Reihenfolge der Knöpfe</span><input type="number" name="sort_order" value="<%= v.sort_order %>" min="-9999" max="9999"></label>
+  </div>
+
+  <h2>Spalten</h2>
+  <label class="check"><input type="checkbox" name="all_columns" value="1"<%= v.all_columns ? ' checked' : '' %> data-all> Alle Spalten (Gesamtübersicht)</label>
+  <div class="pl-cols<%= errors.column_keys ? ' err' : '' %>" data-cols<%= v.all_columns ? ' hidden' : '' %>>
+    <ol class="pl-list" data-list>
+      <% [...v.column_keys, '', ''].forEach((k) => { %>
+      <li><select name="column_keys"><option value="">–</option><%- opt(k) %></select>
+        <button type="button" class="btn ghost sm" data-up title="nach oben">↑</button><button type="button" class="btn ghost sm" data-del title="entfernen">×</button></li>
+      <% }) %>
+    </ol>
+    <button type="button" class="btn ghost sm" data-add>Weitere Spalte</button>
+    <% if (errors.column_keys) { %><span class="errmsg"><%= errors.column_keys %></span><% } %>
+    <span class="hint">Leere Zeilen werden ignoriert. Spalten, die es bei einem Termin nicht gibt (z. B. eine Buchungsfrage, die dort nicht gestellt wird), fallen weg.</span>
+  </div>
+
+  <h2>Nur Personen mit …</h2>
+  <p class="muted small">Optional. Alle Bedingungen müssen zutreffen. Verglichen wird der angezeigte Text, ohne Groß- und Kleinschreibung.</p>
+  <% const rows = [...v.row_filters]; while (rows.length < MAX) rows.push({ column: '', op: 'filled', value: '' }); %>
+  <div class="pl-filters">
+  <% rows.forEach((x) => { %>
+  <div class="pl-filter">
+    <select name="filter_column" data-fcol><option value="">–</option><%- opt(x.column) %></select>
+    <select name="filter_op" data-fop><% Object.entries(OPS).forEach(([k, l]) => { %><option value="<%= k %>"<%= x.op === k ? ' selected' : '' %>><%= l %></option><% }) %></select>
+    <input name="filter_value" value="<%= x.value %>" maxlength="200" placeholder="Wert" data-fval<%= WITH_VALUE.includes(x.op) ? '' : ' hidden' %><%= x.column ? ` list=opts-${x.column}` : '' %>>
+  </div>
+  <% }) %>
+  </div>
+  <% cat.filter((c) => c.options && c.options.length).forEach((c) => { %><datalist id="opts-<%= c.key %>"><% c.options.forEach((o) => { %><option value="<%= o %>"><% }) %></datalist><% }) %>
+
+  <h2>Sortierung</h2>
+  <label class="field"><span class="lbl">Sortieren nach</span><select name="sort_key"><option value="">Nachname, Vorname</option><%- opt(v.sort_key) %></select></label>
+
+  <div class="actions"><button class="btn">Speichern</button> <a class="btn ghost" href="/admin/participants/lists">Abbrechen</a></div>
+</form>
+<% if (list) { %>
+<form method="post" action="/admin/participants/lists/<%= list.id %>/delete" class="actions" onsubmit="return confirm('Vorlage „<%= list.name.replace(/'/g, '') %>“ löschen?')"><button class="btn ghost sm">Vorlage löschen</button></form>
+<% } %>
+<script>
+(function () {
+  var all = document.querySelector('[data-all]'), cols = document.querySelector('[data-cols]'), list = document.querySelector('[data-list]');
+  all.addEventListener('change', function () { cols.hidden = all.checked; });
+  document.querySelector('[data-add]').addEventListener('click', function () {
+    var li = list.lastElementChild.cloneNode(true); li.querySelector('select').value = ''; list.appendChild(li);
+  });
+  list.addEventListener('click', function (e) {
+    var li = e.target.closest('li'); if (!li) return;
+    if (e.target.matches('[data-up]') && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling);
+    if (e.target.matches('[data-del]')) { if (list.children.length > 1) li.remove(); else li.querySelector('select').value = ''; }
+  });
+  document.querySelectorAll('.pl-filter').forEach(function (row) {
+    var col = row.querySelector('[data-fcol]'), op = row.querySelector('[data-fop]'), val = row.querySelector('[data-fval]');
+    var sync = function () {
+      val.hidden = ['eq', 'ne', 'contains'].indexOf(op.value) < 0;
+      if (document.getElementById('opts-' + col.value)) val.setAttribute('list', 'opts-' + col.value); else val.removeAttribute('list');
+    };
+    col.addEventListener('change', sync); op.addEventListener('change', sync); sync();
+  });
+})();
+</script>
+<%- include('partials/foot') %>

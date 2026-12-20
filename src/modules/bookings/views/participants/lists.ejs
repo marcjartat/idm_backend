@@ -1,0 +1,24 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/participants">‹ Teilnehmer</a></p>
+<div class="pagehead"><h1>Listenvorlagen</h1>
+  <% if (can('participants', 'write')) { %><a class="btn sm" href="/admin/participants/lists/new">Neue Vorlage</a><% } %></div>
+<p class="muted small">Jede Vorlage erscheint auf der Teilnehmerseite eines Termins als Knopf „… (Excel)“ und im Bericht „Teilnehmende“ als Auswahl „Liste“. Eine Vorlage legt fest, welche Spalten in welcher Reihenfolge kommen und welche Personen in die Liste gehören, z. B. „Übernachtung ist nicht ‚Keine Übernachtung‘“ für die Hotelliste. Spalten gibt es für die Angaben der Buchung, die Buchungsfragen und, je nach Modul, Nachweise und Check-in.</p>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<section class="panel">
+  <% if (!lists.length) { %><p class="muted">Noch keine Vorlagen.</p><% } else { %>
+  <table class="table">
+    <thead><tr><th>Name</th><th>Spalten</th><th>Nur Personen mit</th><th class="num">Reihenfolge</th></tr></thead>
+    <tbody>
+    <% lists.forEach((l) => { %>
+    <tr>
+      <td><a href="/admin/participants/lists/<%= l.id %>"><%= l.name %></a></td>
+      <td class="small"><%= l.all_columns ? 'alle Spalten' : l.column_keys.map((k) => (cat.find((c) => c.key === k) || { label: k + ' (nicht verfügbar)' }).label).join(', ') %></td>
+      <td class="small"><%= l.row_filters.map((x) => describeFilter(x, cat)).join(' und ') || '–' %></td>
+      <td class="num"><%= l.sort_order %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

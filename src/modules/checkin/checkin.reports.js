@@ -6,6 +6,7 @@ const codes = require('../../lib/codes');
 const service = require('./checkin.service');
 
 const MODULE = 'checkin';
+const hhmm = (d, tz) => new Date(d).toLocaleTimeString('de-AT', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
 
 /** Termine (aus der Liste) mit Check-in-Tickets */
 async function withTickets(occIds) {
@@ -82,20 +83,56 @@ const columns = {
     ctx.ciScans = await codes.scans(list.map((c) => c.id), { results: ['ok'] });
     return [{ key: 'checked_in', label: 'Eingecheckt' }];
   },
+  async catalog() {
+    return [{ key: 'checked_in', label: 'Eingecheckt (Tage und Uhrzeit)' }];
+  },
   async values(rows, ctx) {
     const out = {};
     for (const r of rows) {
       const mine = ctx.ciCodes.filter((c) => c.ref_id === r.booking_id && (r.participant_id ? c.target_id === r.participant_id : true));
-      const days = [...new Set(ctx.ciScans.filter((s) => mine.some((c) => c.id === s.code_id) && !s.undone_at && s.day).map((s) => s.day))].sort();
-      out[r.id] = { checked_in: days.map((d) => time.formatDate(d).slice(0, 6)).join(', ') };
+      // je Tag der erste Check-in mit Uhrzeit, z. B. „11.11. 08:55“
+      const first = {};
+      for (const s of ctx.ciScans) {
+        if (s.undone_at || !s.day || !mine.some((c) => c.id === s.code_id)) continue;
+        if (!first[s.day] || new Date(s.created_at) < new Date(first[s.day])) first[s.day] = s.created_at;
+      }
+      out[r.id] = { checked_in: Object.keys(first).sort().map((d) => `${time.formatDate(d).slice(0, 6)} ${hhmm(first[d], ctx.tz)}`).join(', ') };
     }
     return out;
+  },
+};
+
+/* ---------- Teilnehmerseite je Termin (lib/participants) ---------- */
+
+const panel = {
+  key: 'checkin', module: MODULE, order: 10,
+  view: 'checkin/_participants_panel', cell: 'checkin/_participants_cell', cellLabel: 'Check-in', hideColumns: ['checked_in'],
+  notices: require('./checkin.routes').NOTICES,
+  async load(o, rows, { user, query }) {
+    const a = await service.attendance(o.id);
+    if (!a.rows.length) return null; // keine Tickets mit Check-in an diesem Termin
+    const days = a.days;
+    let day = days.includes(query.day) ? query.day : days.includes(a.today) ? a.today : a.today < days[0] ? days[0] : days[days.length - 1];
+    if (!day) day = a.today;
+    const byRow = {};
+    for (const r of rows) {
+      byRow[r.id] = a.rows.filter((c) => c.booking_id === r.booking_id && (r.participant_id ? c.target_id === r.participant_id : true))
+        .map((c) => ({ id: c.id, seat: c.target_type === 'participant' ? null : `Platz ${c.seq}`, scan: c.byDay[day] || null }));
+    }
+    const href = (d) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(query).filter(([k]) => !['notice', 'error'].includes(k))), day: d })}`;
+    const access = require('../../lib/access');
+    return {
+      a, day, days: days.map((d) => ({ day: d, href: href(d), n: a.counts[d] || 0 })), byRow,
+      present: a.counts[day] || 0, total: a.rows.length, closed: a.closed, isToday: day === a.today,
+      canWrite: access.can(user, 'checkin', 'write'), canReopen: !!user.is_admin,
+    };
   },
 };
 
 function register() {
   reports.registerReport(attendance);
   reports.registerColumns(columns);
+  require('../../lib/participants').registerPanel(panel);
 }
 
 module.exports = { register };

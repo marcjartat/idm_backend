@@ -12,6 +12,8 @@
 // registerColumns({ key, target: 'occurrence' | 'participant', module, async columns(ctx, rows) → [{ key, label, type }],
 //   async values(rows, ctx) → { [row.id]: { key: wert } } })   weitere Spalten für Berichte mit Zeilen dieser Art
 //   (Zeilen haben id; bei participant außerdem booking_id und participant_id, null bei Buchungen nach Anzahl).
+//   Optional: async catalog() → [{ key, label, type, options: [Text], summary }] alle möglichen Spalten ohne Zeilen
+//   (Auswahl in Listenvorlagen); summary: true = auf der Teilnehmerseite je Wert zählen.
 const db = require('../db/pool');
 const modules = require('./modules');
 const time = require('./time');
@@ -194,6 +196,13 @@ async function extendRows(target, rows, ctx) {
   return added;
 }
 
+/** Alle möglichen Spalten der Module (ohne Zeilen), z. B. für Listenvorlagen */
+async function columnCatalog(target) {
+  const out = [];
+  for (const c of columnSets.filter((x) => x.target === target && on(x) && typeof x.catalog === 'function')) out.push(...await c.catalog());
+  return out;
+}
+
 /** Bericht ausführen → { tables, notes, describe, options } */
 async function run(report, f) {
   const options = await filterOptions(report);
@@ -265,6 +274,6 @@ function sum(rows, columns, keys, first = 'Summe') {
 }
 
 module.exports = {
-  registerReport, registerColumns, list, get, readFilters, filterQuery, filterOptions, occurrences, extendRows, run, text, csv, xlsx, sum,
+  registerReport, registerColumns, list, get, readFilters, filterQuery, filterOptions, occurrences, extendRows, columnCatalog, run, text, csv, xlsx, sum,
   STATUS_SETS,
 };
