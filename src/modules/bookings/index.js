@@ -21,6 +21,20 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'bookings', label: 'Buchungen', prefixes: ['/admin/bookings', '/admin/booking-systems'], module: 'bookings', hint: 'Bearbeiten: bestätigen, ablehnen, stornieren, Zahlung und Notiz, externe Buchungssysteme' });
+    // Arbeitsdaten löschen (lib/reset)
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'bookings', label: 'Buchungen mit Teilnehmenden, Antworten und Tickets', order: 20, count: reset.count('SELECT COUNT(*) AS n FROM bookings'),
+      async run(conn) {
+        await conn.query("DELETE FROM access_codes WHERE ref_type = 'booking'"); // Tickets samt Check-ins
+        await conn.query('DELETE FROM bookings'); // Teilnehmende, Posten, Antworten, Rückwege aus dem Widget hängen daran
+      },
+    });
+    reset.registerPart({
+      key: 'numbers', label: 'Nummernkreise zurücksetzen', order: 90, optional: true, default: true,
+      hint: 'Die nächste Buchung bzw. Rechnung beginnt wieder bei 1.', count: reset.count('SELECT COUNT(*) AS n FROM number_sequences'),
+      async run(conn) { await conn.query('DELETE FROM number_sequences'); },
+    });
     const isEnabled = () => modules.isEnabled('bookings');
     const events = modules.all().find((m) => m.name === 'events');
     const ext = makeExtensions(isEnabled);

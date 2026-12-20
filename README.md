@@ -289,6 +289,15 @@ Drei Teile, damit es nicht an einem Anwendungsfall hängt (Migrationen 052, 053)
 - **API:** `GET /api/bookings/:token` → `tickets: { items: [{ id, participant_id, seq, label, action, url, qr_svg_url, qr_png_url }], pending, pdf_url }` (nur gültige Tickets). Noch nicht bestätigt, aber mit Tickets eingestellt: `{ pending: true, items: [], pdf_url: null }`; ohne Tickets fehlt der Schlüssel. Die Hinweistexte stehen in `/api/config` unter `texts`.
 - **Weitere Aktionen** (z. B. Einlass nur einmal gültig, Ausgabe mit Zähler, Gutschein an der Kasse) meldet ein Modul einfach an; sie erscheinen dann an der Buchungsart zur Auswahl, wenn sie `booking_ticket` als Ziel haben.
 
+## Daten zurücksetzen
+
+*Daten zurücksetzen* (`/admin/reset`, nur Admins, Kernmodul `system`) löscht die Arbeitsdaten, z. B. nach der Testphase vor dem Echtbetrieb. Vorher eine Sicherung von Datenbank und Upload-Ordner machen; die Seite fragt das Wort „LÖSCHEN“ ab und schreibt ins Log, wer was gelöscht hat.
+
+- **Aufbau:** `src/lib/reset.js`. Jedes Modul meldet mit `reset.registerPart({ key, label, hint, order, optional, default, count, run, always })` an, was zu seinen Arbeitsdaten gehört; alles läuft in einer Transaktion in der Reihenfolge `order`. `always` läuft auch, wenn ein optionaler Teil nicht gewählt ist (z. B. Einlösungen gelöschter Buchungen bei bleibenden Gutscheinen). Dateien, auf die danach nichts mehr verweist, löscht das Dateimodul samt Datei.
+- **Immer gelöscht:** Veranstaltungen und Termine mit allem, was daran hängt (Programm, Preise, Voraussetzungen, Buchungseinstellungen, Feldwerte samt Übersetzungen, Bilder), Buchungen mit Teilnehmenden, Antworten, Tickets und Check-ins, hochgeladene Nachweise, Rechnungen samt PDF und Zahlungen. Rechnungen und Zahlungen hängen an den Buchungen und lassen sich nicht getrennt behalten.
+- **Zur Wahl** (vorausgewählt): Gutscheine samt Kontobuch, Versandprotokoll, gespeicherte Ansichten der Berichte, Nummernkreise (nächste Buchung bzw. Rechnung wieder ab 1). **Zur Wahl** (nicht vorausgewählt): Reihen, Referent:innen.
+- **Bleibt:** Einstellungen, Texte und Links, Übersetzungen, Sprachen, Orte, Kategorien, Inhaltsfelder, Preisgruppen, Voraussetzungen, Buchungsfragen, Anreden, Nachrichtenvorlagen und Absender, externe Buchungssysteme, Widgets, Benutzer und Rechte, Module.
+
 ## Berichte
 
 Modul `reports` (optional, standardmäßig an), Menü *Ansichten › Berichte*. Die Berichte bringen die anderen Module mit; ist ein Modul aus, fehlen seine Berichte und Spalten (Migration 054).

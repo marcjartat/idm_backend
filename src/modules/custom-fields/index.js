@@ -18,6 +18,13 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'custom-fields', label: 'Inhaltsfelder', prefixes: ['/admin/fields'], module: 'custom-fields' });
+    // Arbeitsdaten löschen (lib/reset): übersetzte Feldwerte der gelöschten Veranstaltungen
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'event-field-translations', label: 'Übersetzte Werte der Inhaltsfelder von Veranstaltungen', order: 31,
+      count: reset.count("SELECT COUNT(*) AS n FROM field_value_translations WHERE entity_type = 'event'"),
+      async run(conn) { await conn.query("DELETE FROM field_value_translations WHERE entity_type = 'event'"); },
+    });
     for (const target of targets.collect()) {
       // Aus, wenn dieses Modul oder das Zielmodul ausgeschaltet ist. Werte bleiben gespeichert.
       const isEnabled = () => modules.isEnabled('custom-fields') && modules.isEnabled(target.module);

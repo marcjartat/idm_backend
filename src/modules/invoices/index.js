@@ -23,6 +23,17 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'invoices', label: 'Rechnungen', prefixes: ['/admin/invoices'], module: 'invoices', hint: 'Bearbeiten: erstellen, stornieren, senden, Einstellungen' });
+    // Arbeitsdaten löschen (lib/reset): Rechnungen hängen an den Buchungen und gehen mit ihnen
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'invoices', label: 'Rechnungen und Stornorechnungen samt PDF', order: 10, count: reset.count('SELECT COUNT(*) AS n FROM invoices'),
+      hint: 'Gehören zu den Buchungen. Echte Rechnungen müssen aufbewahrt werden: nur vor dem Echtbetrieb löschen.',
+      async run(conn, ctx) {
+        await reset.collectFiles(conn, ctx, 'SELECT pdf_file_id AS id FROM invoices WHERE pdf_file_id IS NOT NULL');
+        await conn.query('UPDATE invoices SET cancels_invoice_id = NULL, cancelled_by_id = NULL');
+        await conn.query('DELETE FROM invoices');
+      },
+    });
     const isEnabled = service.isEnabled;
     for (const [name, fn] of Object.entries(service.handlers)) events.on(name, fn);
     files.registerReference('invoices', 'pdf_file_id');

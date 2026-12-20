@@ -23,6 +23,16 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'payments', label: 'Online-Zahlungen', prefixes: ['/admin/payments'], module: 'payments', hint: 'Bearbeiten: Status abfragen, Erstattungen (Test/Produktiv umschalten nur Admins)' });
+    // Arbeitsdaten löschen (lib/reset): Zahlungen hängen an den Buchungen und gehen mit ihnen
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'payments', label: 'Zahlungen und Erstattungen', order: 12, count: reset.count('SELECT COUNT(*) AS n FROM payments'),
+      hint: 'Gehören zu den Buchungen. Beim Zahlungsanbieter bleiben sie erhalten.',
+      async run(conn) {
+        await conn.query('DELETE FROM payment_refunds');
+        await conn.query('DELETE FROM payments');
+      },
+    });
     const isEnabled = service.isEnabled;
     service.registerProvider(require('./test-provider'));
     modules.onLoad(service.loadModes);

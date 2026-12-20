@@ -23,6 +23,16 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'requirements', label: 'Voraussetzungen und Nachweise', prefixes: ['/admin/requirements'], module: 'requirements', hint: 'Bearbeiten: Nachweise prüfen' });
+    // Arbeitsdaten löschen (lib/reset): hochgeladene Nachweise gehen mit den Buchungen
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'requirement-files', label: 'Hochgeladene Nachweise', order: 18,
+      count: reset.count('SELECT COUNT(*) AS n FROM booking_participant_requirements WHERE file_id IS NOT NULL'),
+      async run(conn, ctx) {
+        await reset.collectFiles(conn, ctx, 'SELECT file_id AS id FROM booking_participant_requirements WHERE file_id IS NOT NULL');
+        await conn.query('DELETE FROM booking_participant_requirements');
+      },
+    });
     const isEnabled = () => modules.isEnabled('requirements');
     const events = modules.all().find((m) => m.name === 'events');
     events.extend({

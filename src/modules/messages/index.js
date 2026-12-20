@@ -24,6 +24,13 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'messages', label: 'Nachrichten (Vorlagen, Absender, Versand)', prefixes: ['/admin/messages'], module: 'messages' });
+    // Arbeitsdaten löschen (lib/reset): Versandprotokoll auf Wunsch
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'outbox', label: 'Versandprotokoll (gesendete und wartende Mails)', order: 50, optional: true, default: true,
+      hint: 'Wartende Mails werden dann nicht mehr verschickt.', count: reset.count('SELECT COUNT(*) AS n FROM outbox'),
+      async run(conn) { await conn.query('DELETE FROM outbox'); },
+    });
     const isEnabled = service.isEnabled;
     outbox.registerChannel('email', service.deliverEmail);
     for (const [name, fn] of Object.entries(service.handlers)) events.on(name, fn);

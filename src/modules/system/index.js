@@ -80,6 +80,32 @@ mailRouter.post('/env', asyncHandler(async (req, res) => {
   res.redirect('/admin/mail?notice=env');
 }));
 
+/* ---------- Daten zurücksetzen (nur Admins) ---------- */
+
+const reset = require('../../lib/reset');
+const resetRouter = express.Router();
+resetRouter.use((req, res, next) => next(req.user && req.user.is_admin ? undefined : new HttpError(403, 'Daten zurücksetzen dürfen nur Admins.')));
+
+async function renderReset(res, { result = null, error = null, checked = null, status = 200 } = {}) {
+  const parts = await reset.overview();
+  res.status(status).render('system/reset', {
+    title: 'Daten zurücksetzen', parts, result, error,
+    checked: checked || parts.filter((p) => p.optional && p.default).map((p) => p.key),
+  });
+}
+
+resetRouter.get('/', asyncHandler((req, res) => renderReset(res)));
+
+resetRouter.post('/', asyncHandler(async (req, res) => {
+  const keys = [].concat(req.body.parts || []).map(String);
+  if (String(req.body.confirm || '').trim() !== 'LÖSCHEN') {
+    return renderReset(res, { error: 'Bitte zum Bestätigen LÖSCHEN eingeben.', checked: keys, status: 422 });
+  }
+  const result = await reset.run(keys);
+  console.log(`Daten zurückgesetzt von ${req.user.email}: ${result.parts.map((p) => `${p.key}=${p.count}`).join(', ')}`);
+  return renderReset(res, { result });
+}));
+
 module.exports = {
   name: 'system',
   label: 'System',
@@ -89,7 +115,8 @@ module.exports = {
     app.use('/api/config', require('./config.routes'));
     app.use('/admin/modules', router);
     app.use('/admin/mail', mailRouter);
+    app.use('/admin/reset', resetRouter);
     modules.onLoad(() => mail.load());
-    app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70, group: 'settings' }, { href: '/admin/mail', label: 'Mailversand', order: 71, group: 'settings' });
+    app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70, group: 'settings' }, { href: '/admin/mail', label: 'Mailversand', order: 71, group: 'settings' }, { href: '/admin/reset', label: 'Daten zurücksetzen', order: 99, group: 'settings' });
   },
 };

@@ -19,6 +19,21 @@ module.exports = {
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
     require('../../lib/access').registerArea({ key: 'vouchers', label: 'Gutscheine', prefixes: ['/admin/vouchers'], module: 'vouchers', hint: 'Bearbeiten: anlegen, ändern, Guthaben korrigieren, sperren, versenden, Einstellungen' });
+    // Arbeitsdaten löschen (lib/reset)
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'vouchers', label: 'Gutscheine und Rabattcodes samt Kontobuch', order: 15, optional: true, default: true,
+      count: reset.count('SELECT COUNT(*) AS n FROM vouchers'),
+      async run(conn) {
+        await conn.query('UPDATE bookings SET voucher_id = NULL WHERE voucher_id IS NOT NULL');
+        await conn.query('DELETE FROM vouchers');
+      },
+      // Bleiben die Gutscheine: Einlösungen der gelöschten Buchungen und Bindung an gelöschte Veranstaltungen entfernen
+      async always(conn) {
+        await conn.query('DELETE FROM voucher_transactions WHERE booking_id IS NOT NULL');
+        await conn.query("DELETE FROM voucher_scopes WHERE target = 'event'");
+      },
+    });
     // Gutschein-PDF als Anhang einer Mail (Modul messages)
     require('../messages/messages.service').registerAttachment('voucher_pdf', (a) => require('./voucher-mail').pdfFile(a.voucher_id));
     app.use('/api/vouchers', modules.gate('vouchers', routes.api));

@@ -1,0 +1,33 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Daten zurücksetzen</h1></div>
+<p class="muted">Löscht die Arbeitsdaten, z. B. nach der Testphase vor dem Echtbetrieb: Veranstaltungen, Termine, Buchungen und was daran hängt. Erhalten bleiben Einstellungen, Texte und Links, Übersetzungen, Orte, Kategorien, Inhaltsfelder, Preisgruppen, Voraussetzungen, Buchungsfragen, Anreden, Nachrichtenvorlagen, Benutzer und Rechte. Nur Admins sehen diese Seite.</p>
+<% if (result) { %>
+<div class="notice ok" role="status">
+  <p><strong>Gelöscht.</strong></p>
+  <ul><% result.parts.forEach((p) => { %><li><%= p.label %><%= p.count != null ? `: ${p.count}` : '' %></li><% }) %></ul>
+  <% if (result.files) { %><p>Dazu <%= result.files %> nicht mehr verwendete Dateien.</p><% } %>
+</div>
+<% } %>
+<% if (error) { %><p class="notice bad" role="alert"><%= error %></p><% } %>
+<form class="panel reset-form" method="post" action="/admin/reset">
+  <h2>Was gelöscht wird</h2>
+  <ul class="reset-parts">
+    <% parts.forEach((p) => { %>
+    <li>
+      <% if (p.optional) { %>
+      <label><input type="checkbox" name="parts" value="<%= p.key %>"<%= checked.includes(p.key) ? ' checked' : '' %>> <%= p.label %></label>
+      <% } else { %>
+      <span><span aria-hidden="true">✓</span> <%= p.label %></span>
+      <% } %>
+      <% if (p.count != null) { %><span class="muted">(<%= p.count %>)</span><% } %>
+      <% if (p.hint) { %><br><small class="hint"><%= p.hint %></small><% } %>
+    </li>
+    <% }) %>
+  </ul>
+  <p class="notice bad">Das lässt sich nicht rückgängig machen. Machen Sie vorher eine Sicherung der Datenbank und des Ordners mit den hochgeladenen Dateien.</p>
+  <label class="field"><span class="lbl">Zum Bestätigen <strong>LÖSCHEN</strong> eingeben</span>
+    <input name="confirm" autocomplete="off" required pattern="LÖSCHEN" spellcheck="false">
+  </label>
+  <p><button class="btn danger" type="submit">Daten endgültig löschen</button></p>
+</form>
+<%- include('partials/foot') %>

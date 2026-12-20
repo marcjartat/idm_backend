@@ -13,6 +13,12 @@ module.exports = {
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
     require('../../lib/access').registerArea({ key: 'series', label: 'Reihen', prefixes: ['/admin/series'], module: 'series' });
+    // Arbeitsdaten löschen (lib/reset): Reihen nur auf Wunsch
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'series', label: 'Reihen', order: 40, optional: true, default: false, count: reset.count('SELECT COUNT(*) AS n FROM event_series'),
+      async run(conn) { await conn.query('DELETE FROM event_series'); },
+    });
     const events = modules.all().find((m) => m.name === 'events');
     events.extend(makeExtension(() => modules.isEnabled('series')));
     app.use('/admin/series', modules.gate('series', routes.admin));

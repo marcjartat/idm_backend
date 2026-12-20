@@ -14,6 +14,12 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'speakers', label: 'Referent:innen', prefixes: ['/admin/speakers'], module: 'speakers' });
+    // Arbeitsdaten löschen (lib/reset): Referent:innen nur auf Wunsch
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'speakers', label: 'Referent:innen', order: 41, optional: true, default: false, count: reset.count('SELECT COUNT(*) AS n FROM speakers'),
+      async run(conn) { await conn.query('DELETE FROM speakers'); },
+    });
     const events = modules.all().find((m) => m.name === 'events');
     events.extendOccurrence(makeOccurrenceExtension(() => modules.isEnabled('speakers')));
     app.use('/admin/speakers', modules.gate('speakers', routes.admin));

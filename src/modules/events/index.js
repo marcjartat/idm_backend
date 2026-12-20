@@ -71,6 +71,18 @@ module.exports = {
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'events', label: 'Veranstaltungen und Termine', prefixes: ['/admin/events', '/admin/occurrences'] });
+    // Arbeitsdaten löschen (lib/reset). Orte, Kategorien, Inhaltsfelder, Preisgruppen usw. bleiben.
+    const reset = require('../../lib/reset');
+    reset.registerPart({
+      key: 'events', label: 'Veranstaltungen und Termine samt Bildern', order: 30, count: reset.count('SELECT COUNT(*) AS n FROM events'),
+      hint: 'Mit Programm (Tage), Preisen, Voraussetzungen, Buchungseinstellungen und Werten der Inhaltsfelder.',
+      async run(conn, ctx) {
+        await reset.collectFiles(conn, ctx, 'SELECT DISTINCT file_id AS id FROM event_images');
+        await conn.query('DELETE FROM event_occurrences'); // Tage, Orte, Preise, Referent:innen, Einstellungen hängen daran
+        for (const t of ['event_images', 'event_requirement_notes', 'event_requirements', 'event_booking']) await conn.query(`DELETE FROM ${t}`);
+        await conn.query('DELETE FROM events'); // Übersetzungen, Kategorien, Preise, Feldwerte, Reihen-Zuordnung hängen daran
+      },
+    });
     // Damit das Dateimodul weiß, dass event_images auf Dateien verweist
     files.registerReference('event_images', 'file_id');
     // Orte in Verwendung lassen sich nicht löschen
