@@ -62,24 +62,45 @@ const columns = {
 
 /* ---------- Tagesliste ---------- */
 
+// Ohne Frage: jede Person zählt an allen Tagen bzw. in allen Nächten ihres Termins
+const ALL = {
+  all_days: { label: 'Alle Tage des Termins (jede Person)', field_type: 'days', all: true },
+  all_nights: { label: 'Alle Nächte des Termins (jede Person)', field_type: 'nights', all: true },
+};
+
 const dayList = {
   key: 'day-list',
   label: 'Tagesliste (Essen, Übernachtung …)',
-  description: 'Je Tag bzw. Nacht: wie viele Personen eine Frage der Art „Tage“ oder „Nächte“ angehakt haben, z. B. Mittagessen oder Übernachtung, optional aufgeteilt nach einer Auswahl (z. B. vegetarisch). Mit Namensliste.',
+  description: 'Je Tag bzw. Nacht des Termins die Personen, z. B. für Küche oder Hotel, aufgeteilt nach einer Auswahl (z. B. Essenspräferenz, Zimmerart). Grundlage: alle Tage bzw. Nächte des Termins oder eine Frage der Art „Tage“/„Nächte“ (nur angehakte). Mit Namensliste.',
   module: MODULE,
   order: 30,
   filters: ['period', 'day', 'event', 'occurrence', 'location', 'category', 'status'],
   extra: [
-    { key: 'question', label: 'Frage', required: true, options: async () => (await catalog(DAY_TYPES)).map((q) => ({ value: q.id, label: `${qLabel(q)} (${q.field_type === 'nights' ? 'Nächte' : 'Tage'})` })) },
+    {
+      key: 'question', label: 'Tage', required: true,
+      options: async () => [...Object.entries(ALL).map(([value, x]) => ({ value, label: x.label })),
+        ...(await catalog(DAY_TYPES)).map((q) => ({ value: q.id, label: `Frage: ${qLabel(q)} (${q.field_type === 'nights' ? 'angehakte Nächte' : 'angehakte Tage'})` }))],
+    },
     { key: 'split', label: 'Aufteilen nach', options: async () => (await catalog(['select', 'boolean'])).map((q) => ({ value: q.id, label: qLabel(q) })) },
+    // z. B. „keine Übernachtung“ bei einer Auswahl zur Zimmerart nicht mitzählen
+    {
+      key: 'exclude', label: 'Ohne',
+      options: async () => (await catalog(['select'])).flatMap((q) => q.options.map((o) => ({ value: `${q.id}:${o.key}`, label: `${q.label}: ${o.label}` }))),
+    },
   ],
   async run(f) {
-    const [q] = (await catalog(DAY_TYPES)).filter((x) => x.id === f.extra.question);
-    if (!q) return { tables: [], notes: ['Bitte eine Frage der Art „Tage“ oder „Nächte“ wählen.'] };
+    // Alle Tage bzw. Nächte des Termins (jede Person) oder eine Frage der Art Tage/Nächte (nur angehakte)
+    const q = ALL[f.extra.question] ? { id: null, ...ALL[f.extra.question] } : (await catalog(DAY_TYPES)).find((x) => x.id === f.extra.question);
+    if (!q) return { tables: [], notes: ['Bitte wählen, welche Tage zählen.'] };
     const split = f.extra.split ? (await catalog(['select', 'boolean'])).find((x) => x.id === f.extra.split) : null;
     const occs = await reports.occurrences(f);
     const people = await require('../bookings/booking-reports').participantRows(occs, f);
-    const answers = await answersOf([...new Set(people.map((p) => p.booking_id))], [q.id, ...(split ? [split.id] : [])]);
+    const qIds = [q.id, split && split.id].filter(Boolean);
+    const answers = qIds.length ? await answersOf([...new Set(people.map((p) => p.booking_id))], qIds) : [];
+    const [exQ, exKey] = String(f.extra.exclude || '').split(':');
+    const excluded = (key) => !!(split && exQ === split.id && key === exKey);
+    const datesOf = {};
+    for (const o of occs) datesOf[o.id] = await service.occurrenceDates(o.id);
     // Wahl der Aufteilung je Person (Antwort der Person, sonst der Buchung)
     const splitOpts = split ? (split.field_type === 'boolean' ? [{ key: 'true', label: 'Ja' }, { key: 'false', label: 'Nein' }] : split.options) : [];
     const splitOf = (p) => {
@@ -93,12 +114,19 @@ const dayList = {
     // Tage je Person: eigene Antwort, sonst die der Buchung (gilt für alle Personen der Buchung)
     const names = [];
     for (const p of people) {
-      const a = answers.find((x) => x.question_id === q.id && x.booking_id === p.booking_id && p.participant_id && x.participant_id === p.participant_id)
-        || answers.find((x) => x.question_id === q.id && x.booking_id === p.booking_id && !x.participant_id);
-      const keys = a ? parseJson(a.value, []) : [];
+      let keys;
+      if (q.all) {
+        const dates = datesOf[p.occurrence_id] || [];
+        keys = q.field_type === 'days' ? dates : service.dayKeys('nights', dates);
+      } else {
+        const a = answers.find((x) => x.question_id === q.id && x.booking_id === p.booking_id && p.participant_id && x.participant_id === p.participant_id)
+          || answers.find((x) => x.question_id === q.id && x.booking_id === p.booking_id && !x.participant_id);
+        keys = a ? parseJson(a.value, []) : [];
+      }
+      const s = splitOf(p);
+      if (excluded(s)) continue;
       for (const key of Array.isArray(keys) ? keys : []) {
         if (f.day && key !== f.day) continue;
-        const s = splitOf(p);
         names.push({
           id: `${p.id}-${key}`, _href: p._href, date: key, day: dayLabel(q.field_type, key), last_name: p.last_name, first_name: p.first_name,
           persons: p.persons, company: p.company, title: p.title, number: p.number,
@@ -121,7 +149,8 @@ const dayList = {
       { key: 'date', label: 'Datum', type: 'date' }, { key: 'day', label: unit }, { key: 'total', label: 'Personen', type: 'int' },
       ...splitOpts.map((o) => ({ key: `s_${o.key}`, label: o.label, type: 'int' })),
       ...(split ? [{ key: 's_none', label: 'ohne Angabe', type: 'int' }] : []),
-    ];
+    ].filter((c) => !(c.key.startsWith('s_') && excluded(c.key.slice(2))));
+    const head = q.all ? `${split ? split.label : 'Personen'} je ${unit}` : q.label;
     const sumKeys = ovCols.filter((c) => c.type === 'int').map((c) => c.key);
     const nameCols = [
       { key: 'date', label: 'Datum', type: 'date' }, { key: 'day', label: unit }, { key: 'last_name', label: 'Nachname' }, { key: 'first_name', label: 'Vorname' },
@@ -131,8 +160,8 @@ const dayList = {
     ];
     return {
       tables: [
-        { name: 'Übersicht', title: `${q.label}: Übersicht`, columns: ovCols, rows: overview, totals: overview.length ? reports.sum(overview, ovCols, sumKeys, 'Summe') : null },
-        { name: 'Namen', title: `${q.label}: Namen`, columns: nameCols, rows: names },
+        { name: 'Übersicht', title: `${head}: Übersicht`, columns: ovCols, rows: overview, totals: overview.length ? reports.sum(overview, ovCols, sumKeys, 'Summe') : null },
+        { name: 'Namen', title: `${head}: Namen`, columns: nameCols, rows: names },
       ],
       notes: q.field_type === 'nights' ? ['Nacht = Datum des Abends (Nacht vom angegebenen Tag auf den nächsten).'] : [],
     };

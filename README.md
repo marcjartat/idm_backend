@@ -301,10 +301,10 @@ Modul `reports` (optional, standardmäßig an), Menü *Ansichten › Berichte*. 
 - **Berichte:**
   - *Auslastung* (Buchungen): je Termin Plätze, bestätigt, offen (eingegangen, angefragt, Zahlung offen), Warteliste, frei, Auslastung, Buchungen, Umsatz der bestätigten; dazu die Inhaltsfelder der Veranstaltung als Spalten (außer Text mit Formatierung; Wert des Termins, wo er abweichen darf).
   - *Teilnehmende* (Buchungen): je Person Name, E-Mail, Firma, Termin, Buchung, Status, Buchende; dazu je Buchungsfrage eine Spalte und „Eingecheckt“ (Check-in). Bei Buchungen nach Anzahl eine Zeile je Buchung mit der Anzahl.
-  - *Tagesliste* (Buchungsfragen): für eine Frage der Art Tage oder Nächte je Tag bzw. Nacht die Anzahl, optional aufgeteilt nach einer Auswahl- oder Ja/Nein-Frage (z. B. Ernährung), und die Namensliste. Antworten je Buchung gelten für alle Personen der Buchung.
+  - *Tagesliste* (Buchungsfragen): je Tag bzw. Nacht die Personen und die Namensliste, z. B. für Küche oder Hotel. Grundlage *Tage*: „Alle Tage des Termins“ bzw. „Alle Nächte des Termins“ (jede Person zählt an jedem Tag bzw. in jeder Nacht ihres Termins, für Termine, die immer ganz gebucht werden) oder eine Frage der Art Tage/Nächte (nur angehakte). *Aufteilen nach* einer Auswahl- oder Ja/Nein-Frage, die einmal je Person gilt (z. B. Essenspräferenz, Zimmerart); *Ohne* lässt einen Wert weg (z. B. „Keine Übernachtung“). Antworten je Buchung gelten für alle Personen der Buchung.
   - *Antworten auf Buchungsfragen*: Auszählung je Frage und Antwort und alle Antworten als Liste.
   - *Anwesenheit* (Check-in): je Termin und Tag Tickets, anwesend, nicht erschienen und Quote (ab dem jeweiligen Tag), dazu je Person und Tag.
-- **Später:** Abruf einer Liste ohne Konto (z. B. Link für das Hotel), Versand per Mail nach Zeitplan.
+- **Später:** Abruf einer Liste ohne Konto (z. B. Link für das Hotel), Versand per Mail nach Zeitplan; Teilnahme an einzelnen Tagen als Einstellung der Buchungsart (bisher werden Termine immer ganz gebucht, einzelne Tage nur über Fragen der Art Tage/Nächte).
 
 ## Texte und Links
 
