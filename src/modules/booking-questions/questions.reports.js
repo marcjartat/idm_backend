@@ -49,12 +49,21 @@ const columns = {
   async columns(ctx, rows) {
     const all = await answersOf([...new Set(rows.map((r) => r.booking_id))]);
     ctx.bqAnswers = all;
-    // Fragen in der Reihenfolge des Katalogs; gelöschte Fragen hinten
-    const order = (await catalog()).map((q) => q.question_key);
-    const keys = [...new Set(all.map((a) => a.question_key))].sort((a, b) => (order.indexOf(a) + 1 || 1e6) - (order.indexOf(b) + 1 || 1e6));
+    // Alle Fragen, die an den Veranstaltungen der Termine gestellt werden (auch ohne Antwort, z. B. Partnernummer),
+    // dazu Fragen mit Antworten (z. B. inzwischen entfernte); in der Reihenfolge des Katalogs, gelöschte hinten
+    const occIds = [...new Set(rows.map((r) => r.occurrence_id).filter(Boolean))];
+    const [asked] = occIds.length ? await db.query(
+      `SELECT DISTINCT q.question_key, q.label, q.field_type FROM event_occurrences o
+         JOIN event_booking_questions e ON e.event_id = o.event_id JOIN booking_questions q ON q.id = e.question_id
+        WHERE o.id IN (?)`, [occIds]) : [[]];
+    const cat = await catalog();
+    const order = cat.map((q) => q.question_key);
+    const info = (k) => cat.find((q) => q.question_key === k) || asked.find((q) => q.question_key === k) || all.find((x) => x.question_key === k);
+    const keys = [...new Set([...asked.map((q) => q.question_key), ...all.map((x) => x.question_key)])]
+      .sort((x, y) => (order.indexOf(x) + 1 || 1e6) - (order.indexOf(y) + 1 || 1e6));
     return keys.map((k) => {
-      const a = all.find((x) => x.question_key === k);
-      return { key: `bq_${k}`, label: a.label, type: 'wrap', summary: SUMMARY.includes(a.field_type) };
+      const q = info(k);
+      return { key: `bq_${k}`, label: q.label, type: 'wrap', summary: SUMMARY.includes(q.field_type) };
     });
   },
   /** Alle Fragen des Katalogs, für Listenvorlagen */
