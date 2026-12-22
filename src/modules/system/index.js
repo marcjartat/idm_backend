@@ -48,7 +48,7 @@ async function renderMail(req, res, { form = null, errors = {}, result = null, t
   res.status(status).render('system/mail', {
     title: 'Mailversand', o, form: form || mail.toForm(o.row), errors, result,
     testTo: testTo != null ? testTo : (req.user && req.user.email) || '',
-    transports: mail.TRANSPORTS, security: mail.SECURITY, presets: mail.PRESETS,
+    transports: mail.TRANSPORTS, security: mail.SECURITY, presets: mail.PRESETS, expiryWarnDays: mail.EXPIRY_WARN_DAYS,
     notice: MAIL_NOTICES[req.query.notice] || null,
   });
 }
@@ -60,7 +60,7 @@ mailRouter.get('/', asyncHandler((req, res) => {
 
 mailRouter.post('/', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const form = { ...req.body, smtp_pass: '' }; // Passwort nie zurück ins Formular
+  const form = { ...req.body, smtp_pass: '', graph_secret: '' }; // Passwort und Geheimnis nie zurück ins Formular
   const action = ['verify', 'test'].includes(req.body.action) ? req.body.action : 'save';
   try {
     if (action === 'save') {
@@ -117,6 +117,7 @@ module.exports = {
     app.use('/admin/mail', mailRouter);
     app.use('/admin/reset', resetRouter);
     modules.onLoad(() => mail.load());
+    app.locals.adminNotices.push(mail.expiryNotice);
     app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70, group: 'settings' }, { href: '/admin/mail', label: 'Mailversand', order: 71, group: 'settings' }, { href: '/admin/reset', label: 'Daten zurücksetzen', order: 99, group: 'settings' });
   },
 };

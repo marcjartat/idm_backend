@@ -2,10 +2,12 @@ const fs = require('fs/promises');
 const path = require('path');
 const nodemailer = require('nodemailer');
 const config = require('../config');
+const mailGraph = require('./mail-graph');
 
-// E-Mail-Versand. Zwei Arten:
+// E-Mail-Versand. Drei Arten:
 //   file  schreibt jede Mail als .eml nach MAIL_DIR (nichts geht hinaus)
 //   smtp  verschickt über einen SMTP-Server
+//   graph verschickt über Microsoft Graph (Microsoft 365), nur in der Verwaltung einstellbar
 // Die Angaben kommen aus der Konfiguration (.env) oder, wenn ein Admin sie unter Verwaltung › Mailversand
 // festgelegt hat, von dort (configure()).
 //
@@ -17,8 +19,9 @@ const ADDRESS_RE = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z
 const isAddress = (a) => typeof a === 'string' && a.length <= 254 && ADDRESS_RE.test(a);
 
 /**
- * Versandart: { source: 'env'|'custom', transport: 'smtp'|'file', from,
- *   smtp: { host, port, security: 'starttls'|'tls'|'none'|'auto', user, pass } }
+ * Versandart: { source: 'env'|'custom', transport: 'smtp'|'graph'|'file', from,
+ *   smtp: { host, port, security: 'starttls'|'tls'|'none'|'auto', user, pass },
+ *   graph: { tenant, clientId, secret } }
  *   starttls = Verschlüsselung Pflicht (meist Port 587), tls = von Anfang an (meist 465),
  *   none = unverschlüsselt (nur für Server im eigenen Netz), auto = STARTTLS, wenn angeboten (alte .env-Angabe)
  */
@@ -45,7 +48,12 @@ function configure(settings) {
 const SAFE = { disableFileAccess: true, disableUrlAccess: true };
 
 function createTransport(s) {
-  if (s.transport !== 'smtp') return nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix', ...SAFE });
+  if (s.transport !== 'smtp') {
+    // Mail nur zusammenbauen (info.message); bei graph geht sie so an Microsoft, sonst in den Ordner
+    const t = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: s.transport === 'graph' ? 'windows' : 'unix', ...SAFE });
+    if (s.transport === 'graph') t.graph = mailGraph.create(s.graph);
+    return t;
+  }
   const m = s.smtp;
   return nodemailer.createTransport({
     host: m.host, port: m.port,
@@ -81,7 +89,8 @@ async function sendVia(t, s, m) {
     attachments: (m.attachments || []).map((a) => ({ filename: header(a.filename, 120), content: a.content, contentType: a.contentType, ...(a.cid ? { cid: a.cid } : {}) })),
   };
   const info = await t.sendMail(msg);
-  if (s.transport !== 'smtp') {
+  if (s.transport === 'graph') await t.graph.send(s.from, info.message);
+  if (s.transport === 'file') {
     await fs.mkdir(config.mail.dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const name = `${stamp}-${m.to.replace(/[^A-Za-z0-9@._-]/g, '_')}.eml`;
@@ -102,6 +111,7 @@ async function trySettings(s, m = null) {
   const t = createTransport(s);
   try {
     if (s.transport === 'smtp') await t.verify();
+    if (s.transport === 'graph') await t.graph.token();
     return m ? await sendVia(t, s, m) : null;
   } finally {
     if (t.close) t.close();
@@ -114,6 +124,7 @@ const SECURITY_TEXT = { starttls: 'STARTTLS', tls: 'TLS', none: 'unverschlüssel
 function describe() {
   const c = current();
   const src = c.source === 'custom' ? 'Verwaltung › Mailversand' : 'Konfiguration (.env)';
+  if (c.transport === 'graph') return { transport: 'graph', source: c.source, sourceText: src, text: 'Microsoft 365 (Graph)', from: c.from };
   return c.transport === 'smtp'
     ? { transport: 'smtp', source: c.source, sourceText: src, text: `SMTP ${c.smtp.host}:${c.smtp.port} (${SECURITY_TEXT[c.smtp.security]})`, from: c.from }
     : { transport: 'file', source: c.source, sourceText: src, text: `Nur in den Ordner ${path.relative(config.root, config.mail.dir)} (nichts wird verschickt)`, from: c.from };

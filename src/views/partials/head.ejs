@@ -59,4 +59,5 @@
 </nav>
 <% } %>
 <main class="wrap">
+<% if (me && me.is_admin) { (locals.adminNotices || []).map((fn) => fn()).filter(Boolean).forEach((n) => { %><p class="notice <%= n.level %> noprint"><%= n.text %><% if (n.href && n.href !== locals.currentPath) { %> <a href="<%= n.href %>">Ansehen</a><% } %></p><% }) } %>
 <% } %>

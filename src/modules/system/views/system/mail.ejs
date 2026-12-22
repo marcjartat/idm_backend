@@ -45,6 +45,23 @@
       <p class="small muted" data-security-none hidden>Unverschlüsselt gehen Passwort und Mails im Klartext über das Netz. Nur für einen Server im eigenen Netz verwenden.</p>
     </fieldset>
 
+    <fieldset class="mail-smtp" data-graph>
+      <legend>Microsoft 365 (Graph)</legend>
+      <p class="small muted">Verschickt aus dem Postfach der Absenderadresse, ohne dessen Passwort. Die Angaben kommen vom Betreiber des Microsoft-365-Kontos: Er registriert dafür in Microsoft Entra eine App und erlaubt ihr das Senden aus diesem Postfach.</p>
+      <div class="grid">
+        <%- include('partials/field', { name: 'graph_tenant_id', label: 'Mandanten-ID (Tenant ID)', value: f.graph_tenant_id, error: errors.graph_tenant_id, required: true, placeholder: '00000000-0000-0000-0000-000000000000' }) %>
+        <%- include('partials/field', { name: 'graph_client_id', label: 'Anwendungs-ID (Client ID)', value: f.graph_client_id, error: errors.graph_client_id, required: true, placeholder: '00000000-0000-0000-0000-000000000000' }) %>
+        <label class="field<%= errors.graph_secret ? ' err' : '' %>"><span class="lbl">Geheimnis (Client Secret)<%= o.hasSecret ? '' : ' *' %></span>
+          <input type="password" name="graph_secret" value="" autocomplete="new-password"<%= o.canStorePass ? '' : ' disabled' %>
+            placeholder="<%= o.hasSecret ? 'gespeichert, leer lassen zum Behalten' : '' %>">
+          <% if (!o.canStorePass) { %><small class="hint">Zum Speichern braucht die App einen Schlüssel: <code>SETTINGS_KEY</code> in der .env (mindestens 32 Zeichen, siehe .env.example), danach neu starten.</small>
+          <% } else { %><small class="hint">Der „Wert“, nicht die „Geheimnis-ID“. Wird verschlüsselt gespeichert und nie wieder angezeigt.</small><% } %>
+          <% if (errors.graph_secret) { %><small class="errmsg"><%= errors.graph_secret %></small><% } %>
+        </label>
+        <%- include('partials/field', { name: 'graph_secret_expires_on', label: 'Geheimnis läuft ab am', type: 'date', value: f.graph_secret_expires_on, error: errors.graph_secret_expires_on, hint: `Optional. Ab ${expiryWarnDays} Tagen vorher sehen Admins in der Verwaltung eine Warnung. Bei einem neuen Geheimnis bitte anpassen.` }) %>
+      </div>
+    </fieldset>
+
     <div class="actions">
       <button class="btn" name="action" value="save">Speichern</button>
       <button class="btn ghost" name="action" value="verify">Verbindung prüfen</button>
@@ -67,7 +84,7 @@
       <% } else { %>Nur speichern, nicht verschicken<% } %><br>Absender: <%= e.from %>
     </p>
     <% if (a.source === 'custom') { %>
-    <form method="post" action="/admin/mail/env" class="stack" onsubmit="return confirm('Wieder die Angaben aus der .env verwenden? Das hier gespeicherte Passwort wird gelöscht.')">
+    <form method="post" action="/admin/mail/env" class="stack" onsubmit="return confirm('Wieder die Angaben aus der .env verwenden? Hier gespeichertes Passwort und Geheimnis werden gelöscht.')">
       <button class="btn ghost sm">Wieder die .env verwenden</button>
     </form>
     <% } else { %>

@@ -51,6 +51,8 @@ Object.assign(app.locals, format, {
 // Mit module verschwindet der Punkt, wenn das Modul ausgeschaltet ist. group ordnet ihn in der Seitenleiste ein
 // (Schlüssel aus navGroups; unbekannt oder fehlend = „Weitere“).
 app.locals.nav = [];
+// Hinweise für Admins auf jeder Seite der Verwaltung: Funktionen → { level: 'warn'|'bad', text, href } oder null
+app.locals.adminNotices = [];
 app.locals.navGroups = [
   { key: 'content', label: 'Inhalte' },
   { key: 'sales', label: 'Buchung und Abrechnung' },
