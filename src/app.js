@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const format = require('./lib/format');
@@ -70,6 +71,12 @@ app.use((req, res, next) => {
 });
 
 app.use('/static', express.static(path.join(__dirname, '..', 'public')));
+// Adresse einer Datei aus public/ mit Version (Änderungszeit), damit Browser nach einem Update nicht die alte Fassung nehmen
+app.locals.asset = (p) => {
+  let v = '0';
+  try { v = Math.floor(fs.statSync(path.join(__dirname, '..', 'public', p)).mtimeMs).toString(36); } catch (err) { /* ohne Datei: feste Version */ }
+  return `/static/${p}?v=${v}`;
+};
 // Für den aktiven Menüpunkt
 app.use((req, res, next) => { res.locals.currentPath = req.path; next(); });
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));

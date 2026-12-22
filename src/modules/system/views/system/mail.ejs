@@ -14,7 +14,8 @@
       <%- include('partials/field', { name: 'from_address', label: 'Absenderadresse', type: 'email', value: f.from_address, error: errors.from_address, required: true, placeholder: 'veranstaltungen@firma.at', hint: 'Der Server muss von dieser Adresse aus senden dürfen. Den angezeigten Namen legen Sie unter Nachrichten › Absender und Layout fest.' }) %>
     </div>
 
-    <fieldset class="mail-smtp" data-smtp>
+    <%# Felder je Versandart: nur die gewählte sichtbar, umgeschaltet in mail-admin.js %>
+    <fieldset class="mail-smtp" data-smtp<%= f.transport === 'smtp' ? '' : ' hidden' %>>
       <legend>SMTP-Server</legend>
       <label class="field"><span class="lbl">Vorlage für bekannte Anbieter</span>
         <select data-preset>
@@ -45,7 +46,7 @@
       <p class="small muted" data-security-none hidden>Unverschlüsselt gehen Passwort und Mails im Klartext über das Netz. Nur für einen Server im eigenen Netz verwenden.</p>
     </fieldset>
 
-    <fieldset class="mail-smtp" data-graph>
+    <fieldset class="mail-smtp" data-graph<%= f.transport === 'graph' ? '' : ' hidden' %>>
       <legend>Microsoft 365 (Graph)</legend>
       <p class="small muted">Verschickt aus dem Postfach der Absenderadresse, ohne dessen Passwort. Die Angaben kommen vom Betreiber des Microsoft-365-Kontos: Er registriert dafür in Microsoft Entra eine App und erlaubt ihr das Senden aus diesem Postfach.</p>
       <div class="grid">
@@ -92,5 +93,5 @@
     <% } %>
   </aside>
 </div>
-<script src="/static/js/mail-admin.js" defer></script>
+<script src="<%= asset('js/mail-admin.js') %>" defer></script>
 <%- include('partials/foot') %>
