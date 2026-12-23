@@ -60,7 +60,11 @@
     <p><span class="pill occ-<%= st %>"><%= statuses[st] %></span></p>
     <div class="stack">
       <% if (st !== 'published') { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status"><input type="hidden" name="status" value="published"><button class="btn ok"><%= st === 'cancelled' ? 'Wieder veröffentlichen' : 'Veröffentlichen' %></button></form><% } %>
-      <% if (st === 'published') { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status" onsubmit="return confirm('Diesen Termin absagen? Er bleibt öffentlich sichtbar, als abgesagt markiert.')"><input type="hidden" name="status" value="cancelled"><button class="btn ghost danger">Absagen</button></form><% } %>
+      <% if (st === 'published') { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status" data-cancel-form="Diesen Termin absagen? Er bleibt öffentlich sichtbar, als abgesagt markiert."><input type="hidden" name="status" value="cancelled"><button class="btn ghost danger">Absagen</button>
+        <% (locals.cancelSections || []).forEach((s) => { %><%- include(s.view, { ext: s.data }) %><% }) %></form><% } %>
+      <% if (st === 'cancelled' && (locals.cancelSections || []).length) { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status" data-cancel-form="Offene Buchungen dieses abgesagten Termins jetzt stornieren?"><input type="hidden" name="status" value="cancelled">
+        <% if (cancelSections.some((s) => s.data.canCancel !== false)) { %><button class="btn ghost danger">Offene Buchungen stornieren</button><% } %>
+        <% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data }) %><% }) %></form><% } %>
       <% if (st !== 'draft') { %><form method="post" action="/admin/occurrences/<%= occurrence.id %>/status"><input type="hidden" name="status" value="draft"><button class="btn ghost">Zurück auf Entwurf</button></form><% } %>
     </div>
     <p class="small muted">Öffentlich sichtbar, wenn veröffentlicht oder abgesagt und die Veranstaltung veröffentlicht ist.</p>
@@ -87,5 +91,5 @@
     <% } %>
   </aside>
 </div>
-<script src="/static/js/occurrence.js" defer></script>
+<script src="<%= asset('js/occurrence.js') %>" defer></script>
 <%- include('partials/foot') %>

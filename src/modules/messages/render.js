@@ -93,7 +93,7 @@ const decimal = (n, lang) => (lang === 'en' ? String(n) : String(n).replace('.',
 
 // Werte, die der Auslöser mitbringt (nicht aus der Buchung): Text bzw. HTML-Blöcke
 const EXTRA_TEXT = ['nachweis', 'person', 'grund', 'rechnungsnummer', 'rechnungsbetrag', 'faellig_am', 'teilnehmer_vorname', 'teilnehmer_nachname'];
-const EXTRA_HTML = ['zahlungsinfo', 'aenderung', 'ticket'];
+const EXTRA_HTML = ['zahlungsinfo', 'aenderung', 'erstattung', 'ticket'];
 
 /**
  * Werte der Platzhalter. extra: { nachweis, person, grund, rechnungsnummer, …, html: { zahlungsinfo } }

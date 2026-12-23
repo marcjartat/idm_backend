@@ -12,6 +12,9 @@
 //   copy(conn, fromId, toId)      eigene Daten beim Duplizieren eines Eintrags mitkopieren
 //   publishErrors(entityId)       → string[]  Gründe, warum nicht veröffentlicht werden darf
 //   deleteErrors(entityId)        → string[]  Gründe, warum nicht gelöscht werden darf (z. B. Buchungen vorhanden)
+//   cancelView, cancelForm(entity, user)  EJS-Partial und Daten für das Formular „Absagen“ (null = kein Abschnitt); data-confirm an
+//                                 angehakten Feldern ergänzt die Rückfrage
+//   onCancelled(entityId, body, user) → string[]  nach dem Absagen; Meldungen, was nicht geklappt hat
 //   output(entityIds, { publicOnly }) → { [entityId]: Daten }  für öffentliche Ansicht und API
 //   isEnabled()                   → false blendet die Erweiterung aus (ausgeschaltetes Modul)
 //   publicView                    EJS-Partial für die öffentliche Detailseite, bekommt { ext: Daten }
@@ -76,6 +79,21 @@ function create({ reserved = [] } = {}) {
     return out;
   }
 
+  async function cancelSections(entity, user) {
+    const out = [];
+    for (const ext of active()) {
+      const data = ext.cancelForm ? await ext.cancelForm(entity, user) : null;
+      if (data) out.push({ name: ext.name, view: ext.cancelView, data });
+    }
+    return out;
+  }
+
+  async function onCancelled(id, body, user) {
+    const out = [];
+    for (const ext of active()) if (ext.onCancelled) out.push(...(await ext.onCancelled(id, body, user)));
+    return out;
+  }
+
   /** { [eventId]: { [Erweiterung]: Daten } } */
   async function output(eventIds, opts) {
     const out = Object.fromEntries(eventIds.map((id) => [id, {}]));
@@ -117,7 +135,7 @@ function create({ reserved = [] } = {}) {
       .map((ext) => ({ name: ext.name, view: ext.publicView, data: data[ext.name] }));
   }
 
-  return { extend, formSections, read, save, copy, publishErrors, deleteErrors, output, publicSections, filterIds, listBadges };
+  return { extend, formSections, read, save, copy, publishErrors, deleteErrors, cancelSections, onCancelled, output, publicSections, filterIds, listBadges };
 }
 
 module.exports = { create };

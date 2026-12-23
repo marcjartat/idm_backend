@@ -457,3 +457,7 @@ table.report tfoot th{border-top:2px solid var(--line)}
 .help{max-width:52rem}.help section{scroll-margin-top:1rem}.help section h2{margin-top:0}
 .help li{margin:.35rem 0}.help-toc{columns:2 16rem;margin:0;padding-left:1.1rem}.help-toc li{margin:.15rem 0;break-inside:avoid}
 .help-list dt{font-weight:600;margin-top:.8rem}.help-list dd{margin:.15rem 0 0}
+
+/* Termin absagen: Folgen für die Buchungen */
+.occ-cancel{margin-top:.5rem}.occ-cancel p{margin:.4rem 0}
+form:has([name=cancel_bookings][type=checkbox]:not(:checked)) .occ-cancel-on,form:has([name=cancel_bookings]:checked) .occ-cancel-off{display:none}

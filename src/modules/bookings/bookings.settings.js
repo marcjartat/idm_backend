@@ -6,6 +6,7 @@ const occService = require('../events/occurrences.service');
 const { text, int } = require('../../lib/input');
 const systems = require('./booking-systems');
 const codes = require('../../lib/codes');
+const occurrenceCancel = require('./occurrence-cancel');
 
 // Buchungsart: an der Veranstaltung, Termine erben sie oder haben eine eigene.
 
@@ -276,6 +277,11 @@ function makeExtensions(isEnabled) {
     async copy(conn, fromId, toId) {
       await repo.copySettings(conn, 'event_occurrence_booking', 'occurrence_id', fromId, toId);
     },
+
+    /** Absagen: auf Wunsch alle Buchungen stornieren und benachrichtigen */
+    cancelView: 'bookings/_occurrence_cancel',
+    cancelForm: occurrenceCancel.form,
+    onCancelled: occurrenceCancel.run,
 
     /** Termine mit Buchungen lassen sich nicht löschen */
     async deleteErrors(id) {

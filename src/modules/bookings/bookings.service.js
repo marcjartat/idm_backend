@@ -687,8 +687,9 @@ async function decline(id, user, { notify = true } = {}) {
 /**
  * opts.body: Formular (Felder der Erweiterungen, z. B. Stornogebühr).
  * opts.by: 'admin' oder 'booker' (selbst storniert über den Link, ohne user; Prüfung der Frist in booking-manage)
+ * opts.occurrenceCancelled: weil der Termin abgesagt ist (andere Mail, siehe occurrence-cancel)
  */
-async function cancel(id, user, { notify = true, body = {}, by = 'admin' } = {}) {
+async function cancel(id, user, { notify = true, body = {}, by = 'admin', occurrenceCancelled = false } = {}) {
   const b = await getOr404(id);
   if (['declined', 'cancelled'].includes(b.status)) throw new ValidationError({ action: i18n.t(by === 'booker' ? b.lang : i18n.MAIN, 'manage.err.ended') });
   const v = { status: 'cancelled', cancelled_at: new Date() };
@@ -709,7 +710,7 @@ async function cancel(id, user, { notify = true, body = {}, by = 'admin' } = {})
   // Schon bezahlt: online wird erstattet (Modul payments), per Überweisung erstattet das Team (ohne den Gutschein-Anteil)
   const paid = b.payment_status === 'paid' ? (dueOf(b) || 0) : 0;
   const refund = b.payment_method === 'online' ? { refundOnline: paid } : { refundManual: paid };
-  await events.emit('booking.cancelled', { id, notify, userId, by, from: b.status, ...refund });
+  await events.emit('booking.cancelled', { id, notify, userId, by, from: b.status, ...refund, occurrenceCancelled, refunded: (body || {}).refund === '1' });
 }
 
 async function setPayment(id, status, user) {

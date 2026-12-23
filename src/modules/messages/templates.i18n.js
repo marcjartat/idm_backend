@@ -92,6 +92,14 @@ const en = {
 <p>unfortunately we cannot confirm your request for <b>{{veranstaltung}}</b> on {{termin}}. We would be happy to advise you on other dates.</p>
 <p>Kind regards<br>{{absender}}</p>`,
   },
+  occurrence_cancelled: {
+    subject: 'Event cancelled: {{veranstaltung}}, {{termin}}',
+    body: `<p>Dear {{vorname}} {{nachname}},</p>
+<p>unfortunately we have to cancel <b>{{veranstaltung}}</b> on {{termin}}. We have therefore cancelled your booking or request {{buchungsnummer}}; you do not need to do anything.</p>
+<p>{{erstattung}}</p>
+<p>We apologise for the inconvenience and are happy to advise you on other dates.</p>
+<p>Kind regards<br>{{absender}}</p>`,
+  },
   booking_cancelled: {
     subject: 'Cancellation {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Dear {{vorname}} {{nachname}},</p>
@@ -227,6 +235,14 @@ const it = {
 <p>purtroppo non possiamo confermare la tua richiesta per <b>{{veranstaltung}}</b> del {{termin}}. Saremo lieti di consigliarti altre date.</p>
 <p>Cordiali saluti<br>{{absender}}</p>`,
   },
+  occurrence_cancelled: {
+    subject: 'Data annullata: {{veranstaltung}}, {{termin}}',
+    body: `<p>Gentile {{vorname}} {{nachname}},</p>
+<p>purtroppo dobbiamo annullare <b>{{veranstaltung}}</b> del {{termin}}. Abbiamo quindi annullato la tua prenotazione o richiesta {{buchungsnummer}}; non devi fare altro.</p>
+<p>{{erstattung}}</p>
+<p>Ci scusiamo per il disagio e siamo a disposizione per consigliarti altre date.</p>
+<p>Cordiali saluti<br>{{absender}}</p>`,
+  },
   booking_cancelled: {
     subject: 'Annullamento {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Gentile {{vorname}} {{nachname}},</p>
@@ -360,6 +376,14 @@ const es = {
     subject: 'Su solicitud {{buchungsnummer}}: {{veranstaltung}}',
     body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
 <p>lamentablemente no podemos confirmar su solicitud para <b>{{veranstaltung}}</b> el {{termin}}. Con gusto le asesoraremos sobre otras fechas.</p>
+<p>Un cordial saludo<br>{{absender}}</p>`,
+  },
+  occurrence_cancelled: {
+    subject: 'Fecha cancelada: {{veranstaltung}}, {{termin}}',
+    body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
+<p>lamentablemente tenemos que cancelar <b>{{veranstaltung}}</b> el {{termin}}. Por ello hemos cancelado su reserva o solicitud {{buchungsnummer}}; no tiene que hacer nada más.</p>
+<p>{{erstattung}}</p>
+<p>Disculpe las molestias. Con gusto le asesoramos sobre otras fechas.</p>
 <p>Un cordial saludo<br>{{absender}}</p>`,
   },
   booking_cancelled: {

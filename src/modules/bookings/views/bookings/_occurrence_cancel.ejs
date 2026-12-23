@@ -1,0 +1,23 @@
+<%# Unter „Absagen“ am Termin: Buchungen stornieren und benachrichtigen. ext: occurrence-cancel form() %>
+<% const one = ext.count === 1; const what = one ? 'die offene Buchung' : `alle ${ext.count} offenen Buchungen`; %>
+<div class="occ-cancel small">
+<% if (!ext.canCancel) { %>
+  <p class="notice warn small">Zu diesem Termin gibt es <%= one ? '1 offene Buchung' : ext.count + ' offene Buchungen' %>. Zum Stornieren fehlt Ihnen das Recht „Buchungen bearbeiten“; die Buchenden bekommen durch das Absagen <b>keine</b> E-Mail.</p>
+<% } else { %>
+  <% if (ext.again) { %>
+  <input type="hidden" name="cancel_bookings" value="1">
+  <% } else { %>
+  <label class="check"><input type="checkbox" name="cancel_bookings" value="1" data-confirm="<%= (one ? 'Die offene Buchung wird' : `Alle ${ext.count} offenen Buchungen werden`) + ' storniert' + (ext.mails ? ' und die Buchenden per E-Mail benachrichtigt.' : '.') %> Das lässt sich nicht rückgängig machen."<%= ext.past ? '' : ' checked' %>> Dabei <%= what %> stornieren</label>
+  <% } %>
+  <div class="occ-cancel-on">
+    <% if (ext.mails) { %><p><b><%= one ? 'Die buchende Person bekommt' : `Alle Buchenden (${ext.count} Buchungen) bekommen` %> eine E-Mail</b>, dass der Termin abgesagt ist.<% if (can('messages', 'read')) { %> <a href="/admin/messages/templates/occurrence_cancelled" target="_blank">Text ansehen</a><% } %></p>
+    <% } else { %><p class="bad">Es geht keine E-Mail hinaus: <%= isModuleEnabled('messages') ? 'Die Vorlage „Termin abgesagt“ ist ausgeschaltet.' : 'Das Modul Nachrichten ist aus.' %></p><% } %>
+    <% if (ext.online) { %>
+      <% if (ext.canRefund) { %><label class="check"><input type="checkbox" name="refund_online" value="1" data-confirm="Online-Zahlungen über <%= formatMoneyBooking(ext.onlineCents) %> werden erstattet."> Online-Zahlungen voll erstatten (<%= ext.online %>, zusammen <%= formatMoneyBooking(ext.onlineCents) %>)</label>
+      <% } else { %><p><%= ext.online %> online bezahlt: Für die Erstattung fehlt Ihnen das Recht „Online-Zahlungen bearbeiten“.</p><% } %>
+    <% } %>
+    <% if (ext.manual) { %><p><%= ext.manual %> per Überweisung bezahlt: Bitte selbst zurücküberweisen.</p><% } %>
+  </div>
+  <% if (!ext.again) { %><p class="occ-cancel-off">Die Buchungen bleiben bestehen und die Buchenden bekommen <b>keine</b> E-Mail.</p><% } %>
+<% } %>
+</div>

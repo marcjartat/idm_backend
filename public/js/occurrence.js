@@ -84,3 +84,13 @@
     });
   });
 })();
+
+// „Absagen“: Rückfrage samt Folgen der angehakten Felder; gegen doppeltes Abschicken Knopf sperren
+document.querySelectorAll('[data-cancel-form]').forEach((form) => {
+  form.addEventListener('submit', (e) => {
+    const off = (el) => el.closest('.occ-cancel-on') && form.querySelector('[name=cancel_bookings][type=checkbox]:not(:checked)');
+    const more = [...form.querySelectorAll('[data-confirm]:checked')].filter((el) => !off(el)).map((el) => el.dataset.confirm);
+    if (!window.confirm([form.dataset.cancelForm, ...more].join('\n\n'))) { e.preventDefault(); return; }
+    form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  });
+});

@@ -371,7 +371,7 @@ const SAMPLE_EXTRA = {
   nachweis: 'Kälteschein Kategorie A', person: 'Max Beispiel', grund: 'Die Datei ist nicht lesbar.',
   rechnungsnummer: 'R-2026-00042', rechnungsbetrag: '€ 480,00', faellig_am: '20.12.2026',
   teilnehmer_vorname: 'Max', teilnehmer_nachname: 'Beispiel',
-  html: { ticket: '<p>[QR-Code des Tickets]</p>', aenderung: '<p>Max Beispiel ist storniert. Den Betrag von € 240,00 erstatten wir auf Ihr Zahlungsmittel.</p>', zahlungsinfo: '<p>Bitte überweisen Sie <b>€ 480,00</b> bis <b>20.12.2026</b> auf das Konto IBAN AT00 0000 0000 0000 0000 (BIC XXXXATWW), Zahlungsreferenz <b>R-2026-00042</b>.</p>' },
+  html: { ticket: '<p>[QR-Code des Tickets]</p>', erstattung: '<p>Den Betrag von € 480,00 erstatten wir auf Ihr Zahlungsmittel.</p>', aenderung: '<p>Max Beispiel ist storniert. Den Betrag von € 240,00 erstatten wir auf Ihr Zahlungsmittel.</p>', zahlungsinfo: '<p>Bitte überweisen Sie <b>€ 480,00</b> bis <b>20.12.2026</b> auf das Konto IBAN AT00 0000 0000 0000 0000 (BIC XXXXATWW), Zahlungsreferenz <b>R-2026-00042</b>.</p>' },
 };
 
 /** Vorschau einer Vorlage (optional mit ungespeicherten Formularwerten) in einer Sprache → { subject, html, source } */
@@ -391,7 +391,7 @@ async function preview(key, form = null, lang = i18n.MAIN) {
 /** Vorlagen, die sich in der Buchung von Hand senden lassen (ohne die, die einen Anlass brauchen) */
 const manualKeys = (key) => {
   const def = byKey[key];
-  return !!def && def.recipient === 'booker' && key !== 'proof_rejected' && def.pdf !== 'invoice';
+  return !!def && def.recipient === 'booker' && !['proof_rejected', 'occurrence_cancelled'].includes(key) && def.pdf !== 'invoice';
 };
 
 /* ---------- Auslöser ---------- */
@@ -437,8 +437,12 @@ const handlers = {
   async 'booking.declined'({ id, from, notify, userId }) {
     if (notify !== false) await queueForBooking(from === 'received' ? 'booking_declined' : 'request_declined', id, { userId });
   },
-  async 'booking.cancelled'({ id, notify, userId, by, from, refundOnline, refundManual }) {
-    if (notify !== false) await queueForBooking('booking_cancelled', id, { userId });
+  async 'booking.cancelled'({ id, notify, userId, by, from, refundOnline, refundManual, occurrenceCancelled, refunded }) {
+    if (notify !== false && occurrenceCancelled) {
+      // Termin abgesagt: eigene Vorlage; Online-Erstattung nur nennen, wenn sie eingereiht ist
+      const b = await require('../bookings/bookings.repository').findById(id);
+      if (b) await queueForBooking('occurrence_cancelled', id, { userId, extra: { html: { erstattung: changeHtml({ refundOnline: refunded ? refundOnline : 0, refundManual }, i18n.pick(b.lang)) } } });
+    } else if (notify !== false) await queueForBooking('booking_cancelled', id, { userId });
     // Selbst storniert bzw. Anfrage zurückgezogen: Hinweis ans Team
     if (by === 'booker') {
       await queueForBooking('staff_booking_changed', id, { extra: { html: { aenderung: changeHtml({ type: 'booking_cancelled', withdrawn: from !== 'confirmed', refundOnline, refundManual }, i18n.MAIN, { staff: true, bookingLang: i18n.MAIN }) } } });

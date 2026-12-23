@@ -84,7 +84,9 @@
     <dt>Termin verschieben</dt>
     <dd>Datum im Termin ändern und speichern.<% if (on('bookings')) { %> Bestehende Buchungen bleiben erhalten, die Gebuchten bekommen aber <b>keine</b> automatische Nachricht. Bitte informieren Sie sie selbst.<% } %></dd>
     <dt>Termin absagen</dt>
-    <dd>Im Termin rechts „Absagen“ wählen. Er bleibt öffentlich sichtbar, als abgesagt markiert.<% if (on('bookings')) { %> Die Buchungen werden dabei <b>nicht</b> storniert und es geht keine Nachricht hinaus. Stornieren Sie die Buchungen danach einzeln<%= mails ? ', mit Häkchen bei „Person per E-Mail benachrichtigen“' : '' %>.<% } %></dd>
+    <dd>Im Termin rechts „Absagen“ wählen. Er bleibt öffentlich sichtbar, als abgesagt markiert.<% if (on('bookings')) { %>
+      Ist „Dabei alle offenen Buchungen stornieren“ angehakt, werden alle Buchungen und Anfragen des Termins storniert<% if (mails) { %> und <b>alle Buchenden bekommen eine E-Mail</b>, dass der Termin abgesagt ist<% } %>. Unter dem Knopf steht, wie viele Buchungen das betrifft.<% if (on('payments')) { %> Online-Zahlungen werden nur erstattet, wenn Sie das zusätzlich anhaken.<% } %> Per Überweisung Bezahltes bitte selbst zurücküberweisen.
+      Ohne Häkchen bleiben die Buchungen bestehen und niemand wird benachrichtigt. Das Stornieren lässt sich nicht rückgängig machen, auch nicht durch „Wieder veröffentlichen“.<% } %></dd>
     <dt>Termin löschen</dt>
     <dd>Nur für irrtümlich angelegte Termine.<% if (on('bookings')) { %> Gibt es schon Buchungen, geht nur Absagen.<% } %></dd>
     <dt>Veranstaltung nicht mehr anbieten</dt>

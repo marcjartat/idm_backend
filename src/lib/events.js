@@ -8,7 +8,8 @@
 //   booking.paid       { id }                         Online-Zahlung zu einer schon bestätigten Buchung
 //   booking.expired    { id }                         nicht bezahlt, Plätze wieder frei
 //   booking.declined   { id, notify, userId }
-//   booking.cancelled  { id, notify, userId }
+//   booking.cancelled  { id, notify, userId, by, from, refundOnline, refundManual, occurrenceCancelled, refunded }
+//                      occurrenceCancelled: weil der Termin abgesagt ist; refunded: Online-Erstattung ist eingereiht
 //   proof.rejected     { id, bookingId, notify, userId }  Nachweis abgelehnt
 const handlers = new Map();
 

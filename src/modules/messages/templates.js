@@ -100,6 +100,16 @@ const TEMPLATES = [
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
+    key: 'occurrence_cancelled', label: 'Termin abgesagt', recipient: 'booker', attachPdf: false,
+    when: 'Ein Termin wird abgesagt und seine Buchungen werden dabei storniert (statt „Buchung storniert“).',
+    subject: 'Termin abgesagt: {{veranstaltung}}, {{termin}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>leider müssen wir den Termin <b>{{veranstaltung}}</b> am {{termin}} absagen. Ihre Buchung bzw. Anfrage {{buchungsnummer}} haben wir deshalb storniert, Sie müssen nichts weiter tun.</p>
+<p>{{erstattung}}</p>
+<p>Wir bitten um Ihr Verständnis und beraten Sie gerne zu anderen Terminen.</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+  },
+  {
     key: 'booking_changed', label: 'Buchung geändert', recipient: 'booker', attachPdf: true,
     when: 'Eine Person wurde geändert, ausgetauscht oder einzeln storniert (von der buchenden Person über den Link oder in der Verwaltung).',
     subject: 'Änderung Ihrer Buchung {{buchungsnummer}}: {{veranstaltung}}',
@@ -223,6 +233,7 @@ const PLACEHOLDERS = [
   { key: 'faellig_am', label: 'Zahlbar bis (Datum)', only: ['invoice'] },
   { key: 'zahlungsinfo', label: 'Bitte um Überweisung mit Betrag, Frist, Bankverbindung und Zahlungsreferenz (leer, wenn nichts zu zahlen ist)', block: true, only: ['invoice', 'invoice_cancellation'] },
   { key: 'aenderung', label: 'Was geändert wurde (z. B. „Max Muster storniert“), mit Hinweis zur Erstattung', block: true, only: ['booking_changed', 'staff_booking_changed'] },
+  { key: 'erstattung', label: 'Hinweis zur Erstattung mit Betrag (leer, wenn nichts bezahlt ist)', block: true, only: ['occurrence_cancelled'] },
   { key: 'link_verwaltung', label: 'Link zur Buchung in der Verwaltung', block: true, only: ['staff_new_booking', 'staff_booking_changed'] },
   { key: 'tickets', label: 'Hinweis auf die Tickets mit QR-Code im Anhang (leer ohne Tickets)', block: true, only: ['booking_confirmed', 'request_confirmed', 'booking_changed'] },
   { key: 'teilnehmer_vorname', label: 'Vorname der teilnehmenden Person', only: ['participant_ticket'] },

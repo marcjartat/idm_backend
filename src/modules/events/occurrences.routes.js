@@ -13,6 +13,8 @@ const NOTICES = {
   duplicated: 'Kopie als Entwurf angelegt. Bitte prüfen und veröffentlichen.',
   deleted: 'Termin gelöscht.',
   status: 'Status geändert.',
+  cancelled: 'Termin abgesagt.',
+  cancelled_bookings: 'Termin abgesagt, offene Buchungen storniert.',
 };
 
 const WHEN = { upcoming: 'Kommend', past: 'Vergangen', all: 'Alle' };
@@ -100,6 +102,7 @@ async function renderForm(req, res, { occurrence = null, event, form, errors = {
     instanceTimezone: config.timezone,
     warnings: occurrence && status === 200 ? warningsFor(occurrence, event, tree) : [],
     sections: await service.extensions.formSections(entity, status === 200 ? null : req.body),
+    cancelSections: occurrence && ['published', 'cancelled'].includes(occurrence.status) ? await service.extensions.cancelSections(occurrence, req.user) : [],
     notice: NOTICES[req.query.notice] || null,
   });
 }
@@ -152,8 +155,12 @@ async function sideError(req, res, err) {
 
 admin.post('/:id/status', asyncHandler(async (req, res) => {
   try {
-    await service.changeStatus(req.params.id, String(req.body.status || ''), req.user);
-    res.redirect(`/admin/occurrences/${req.params.id}?notice=status`);
+    const status = String(req.body.status || '');
+    await service.changeStatus(req.params.id, status, req.user);
+    // Erst absagen, dann aufräumen: So kommen währenddessen keine neuen Buchungen dazu
+    const problems = status === 'cancelled' ? await service.extensions.onCancelled(req.params.id, req.body, req.user) : [];
+    if (problems.length) throw new ValidationError({ status: `Der Termin ist abgesagt. ${problems.join(' ')}` });
+    res.redirect(`/admin/occurrences/${req.params.id}?notice=${status !== 'cancelled' ? 'status' : req.body.cancel_bookings === '1' ? 'cancelled_bookings' : 'cancelled'}`);
   } catch (err) {
     await sideError(req, res, err);
   }
