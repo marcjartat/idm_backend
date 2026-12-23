@@ -1,0 +1,219 @@
+<%- include('partials/head') %>
+<%
+  // Leitfaden für die Redaktion. Kapitel erscheinen nur, wenn das Modul an ist und die Person den Bereich verwenden darf.
+  // Beschriftungen in „…“ entsprechen den Knöpfen und Feldern der Verwaltung: bei Änderungen dort hier mitziehen.
+  const on = isModuleEnabled;
+  const link = (href, label) => (canPath(href, 'GET') ? `<a href="${href}">${label}</a>` : `<b>${label}</b>`);
+  const has = {
+    edit: can('events', 'write'),
+    bookings: on('bookings') && can('bookings', 'write'),
+    participants: on('bookings') && can('participants', 'read'),
+    proofs: on('bookings') && on('requirements') && can('requirements', 'write'),
+    checkin: on('bookings') && on('checkin') && can('checkin', 'write'),
+    messages: on('messages') && can('messages', 'read'),
+    reports: on('reports') && can('reports', 'read'),
+  };
+  const mails = on('messages');
+  const chapters = [
+    has.edit && ['anlegen', 'Neue Veranstaltung anlegen'],
+    has.edit && ['termine', 'Termine anlegen und veröffentlichen'],
+    has.edit && ['aendern', 'Ändern, kopieren, absagen'],
+    has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
+    has.proofs && ['nachweise', 'Nachweise prüfen'],
+    has.participants && ['teilnehmer', 'Teilnehmerlisten'],
+    has.checkin && ['checkin', 'Check-in am Veranstaltungstag'],
+    has.messages && ['nachrichten', 'Nachrichten'],
+    has.reports && ['berichte', 'Berichte'],
+    ['routine', 'Regelmäßige Aufgaben'],
+    ['probleme', 'Wenn etwas nicht klappt'],
+  ].filter(Boolean);
+%>
+<div class="help">
+<div class="pagehead"><h1>Hilfe</h1></div>
+<p>Kurzer Leitfaden für die Arbeit in der Verwaltung. Sie sehen nur die Kapitel zu den Bereichen, die Sie verwenden dürfen.</p>
+<nav class="panel" aria-label="Inhalt">
+  <ul class="help-toc"><% chapters.forEach(([id, label]) => { %><li><a href="#<%= id %>"><%= label %></a></li><% }) %></ul>
+</nav>
+
+<% if (has.edit) { %>
+<section class="panel" id="anlegen">
+  <h2>Neue Veranstaltung anlegen</h2>
+  <p>Die <b>Veranstaltung</b> enthält alles Gleichbleibende, z. B. Texte, Bilder<%= on('pricing') ? ', Preise' : '' %><%= on('bookings') ? ' und Buchungsart' : '' %>. Wann und wo sie stattfindet, steht an ihren <b>Terminen</b>.</p>
+  <ol>
+    <li><%- link('/admin/events', 'Veranstaltungen') %> öffnen und „+ Neue Veranstaltung“ wählen. Gibt es schon eine ähnliche, geht es mit einer <a href="#aendern">Kopie</a> schneller.</li>
+    <li>Titel, Kurzbeschreibung und Beschreibung eintragen. Die Adresse (Slug) leer lassen, sie entsteht aus dem Titel.<% if (i18nOthers().length) { %> Übersetzungen stehen in den Reitern der Sprachen. Bleibt ein Feld leer, erscheint dort der deutsche Text.<% } %></li>
+    <% if (on('pricing')) { %><li>Unter „Preise“ die Preisart wählen und mit „+ Preis hinzufügen“ je Preisgruppe eine Zeile anlegen. Gelten mehrere Zeilen gleichzeitig, zählt die günstigste, z. B. ein Frühbucherpreis.</li><% } %>
+    <% if (on('bookings')) { %><li>Unter „Buchung“ die Buchungsart wählen:
+      <ul>
+        <li><b>Direkt buchen:</b> sofort bestätigt. Mit „Freigabe notwendig“ erst, wenn Sie die Buchung freigeben.</li>
+        <li><b>Nur Anfrage:</b> Sie bestätigen oder lehnen jede Anfrage ab.</li>
+        <li><b>Externes Buchungssystem:</b> Gebucht wird anderswo.</li>
+        <li><b>Keine Buchung:</b> Die Veranstaltung wird nur angezeigt.</li>
+      </ul></li><% } %>
+    <% if (on('requirements') || on('booking-questions')) { %><li>Anhaken, was beim Buchen abgefragt wird: <%= [on('requirements') && '„Voraussetzungen“ (Nachweise)', on('booking-questions') && '„Buchungsfragen“'].filter(Boolean).join(' und ') %>.</li><% } %>
+    <li>Unter „Vorgaben für Termine“ übliche Dauer, Uhrzeiten, Plätze und Anmeldefrist eintragen. Neue Termine sind damit vorausgefüllt.</li>
+    <li>„Veranstaltung anlegen“ wählen. Sie ist jetzt ein <b>Entwurf</b> und noch nicht öffentlich.</li>
+    <li>Weiter unten auf der Seite unter „Bilder“ ein Titelbild hochladen. Der <b>Alternativtext</b> ist Pflicht: Er beschreibt das Bild für Menschen, die es nicht sehen.</li>
+    <li>Rechts unter „Status“ auf „Veröffentlichen“ klicken. Fehlt noch etwas, steht oben auf der Seite, was.</li>
+  </ol>
+  <p class="notice warn small">Änderungen im Formular gelten erst nach „Änderungen speichern“. Speichern Sie, bevor Sie Bilder hochladen, Termine anlegen oder den Status ändern, sonst gehen Ihre Eingaben verloren.</p>
+</section>
+
+<section class="panel" id="termine">
+  <h2>Termine anlegen und veröffentlichen</h2>
+  <ol>
+    <li>In der Veranstaltung unter „Termine“ auf „+ Neuer Termin“ klicken.</li>
+    <li>Tage und Uhrzeiten eintragen, einen Tag je Zeile. Nach dem ersten Datum füllen sich leere Folgezeilen von selbst.</li>
+    <li>Ort wählen. Leer heißt: Der Ort wird noch bekannt gegeben. Fehlt ein Ort in der Auswahl, wird er unter <%- link('/admin/locations', 'Orte') %> angelegt.</li>
+    <li>Plätze und Anmeldefrist prüfen. Leere Plätze bedeuten: unbegrenzt.</li>
+    <li>„Termin anlegen“ und danach rechts „Veröffentlichen“ wählen.</li>
+  </ol>
+  <p class="notice warn small">Öffentlich sichtbar ist ein Termin nur, wenn <b>beide</b> veröffentlicht sind: der Termin und seine Veranstaltung.</p>
+  <% if (on('pricing') || on('bookings')) { %><p class="small muted">Der Termin übernimmt <%= [on('pricing') && 'Preise', on('bookings') && 'Buchungsart'].filter(Boolean).join(' und ') %> der Veranstaltung. Für Ausnahmen haken Sie am Termin <%= [on('pricing') && '„Eigene Preise für diesen Termin“', on('bookings') && '„Eigene Buchungsart für diesen Termin“'].filter(Boolean).join(' bzw. ') %> an.</p><% } %>
+</section>
+
+<section class="panel" id="aendern">
+  <h2>Ändern, kopieren, absagen</h2>
+  <dl class="help-list">
+    <dt>Texte, Preise oder Bilder ändern</dt>
+    <dd>Veranstaltung öffnen, ändern, speichern. Das ist sofort öffentlich. Ausnahme: „Vorgaben für Termine“ wirken nur auf neue Termine.</dd>
+    <dt>Ähnliche Veranstaltung anlegen</dt>
+    <dd>In der Veranstaltung rechts unter „Duplizieren“ auf „Als Entwurf kopieren“ klicken. Texte, Bilder und Einstellungen kommen mit, Termine und Buchungen nicht.</dd>
+    <dt>Termin wiederholen</dt>
+    <dd>Im Termin rechts unter „Duplizieren“ den ersten Tag der Kopie eintragen. Alle Tage verschieben sich mit.</dd>
+    <dt>Termin verschieben</dt>
+    <dd>Datum im Termin ändern und speichern.<% if (on('bookings')) { %> Bestehende Buchungen bleiben erhalten, die Gebuchten bekommen aber <b>keine</b> automatische Nachricht. Bitte informieren Sie sie selbst.<% } %></dd>
+    <dt>Termin absagen</dt>
+    <dd>Im Termin rechts „Absagen“ wählen. Er bleibt öffentlich sichtbar, als abgesagt markiert.<% if (on('bookings')) { %> Die Buchungen werden dabei <b>nicht</b> storniert und es geht keine Nachricht hinaus. Stornieren Sie die Buchungen danach einzeln<%= mails ? ', mit Häkchen bei „Person per E-Mail benachrichtigen“' : '' %>.<% } %></dd>
+    <dt>Termin löschen</dt>
+    <dd>Nur für irrtümlich angelegte Termine.<% if (on('bookings')) { %> Gibt es schon Buchungen, geht nur Absagen.<% } %></dd>
+    <dt>Veranstaltung nicht mehr anbieten</dt>
+    <dd>Rechts „Archivieren“ wählen. Sie ist nicht mehr öffentlich, alle Daten bleiben erhalten.</dd>
+  </dl>
+</section>
+<% } %>
+
+<% if (has.bookings) { %>
+<section class="panel" id="buchungen">
+  <h2>Buchungen und Anfragen bearbeiten</h2>
+  <p>Unter <%- link('/admin/bookings', 'Buchungen') %> zeigen die Filter oben, was zu tun ist:</p>
+  <div class="scroll"><table class="table">
+    <thead><tr><th>Status</th><th>Bedeutung</th><th>Was Sie tun</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill bk-received">Eingegangen</span></td><td>Direkte Buchung, die eine Freigabe braucht. Die Plätze sind gehalten.</td><td>„Freigeben“ oder „Ablehnen“</td></tr>
+      <tr><td><span class="pill bk-requested">Angefragt</span></td><td>Anfrage. Sie hält noch keinen Platz.</td><td>„Bestätigen“ oder „Ablehnen“. Ohne Termin zuerst einen zuweisen.</td></tr>
+      <tr><td><span class="pill bk-waitlisted">Warteliste</span></td><td>Der Termin war ausgebucht.</td><td>„Bestätigen“, sobald ein Platz frei ist</td></tr>
+      <% if (on('payments')) { %><tr><td><span class="pill bk-pending">Wartet auf Zahlung</span></td><td>Die Online-Zahlung ist noch offen.</td><td>Meist nichts: Ohne Zahlung verfällt die Buchung von selbst.</td></tr><% } %>
+      <tr><td><span class="pill bk-confirmed">Bestätigt</span></td><td>Alles erledigt.</td><td>Nichts</td></tr>
+    </tbody>
+  </table></div>
+  <dl class="help-list">
+    <dt>Buchung selbst eintragen, z. B. nach einem Anruf</dt>
+    <dd>„+ Buchung anlegen“, Termin wählen, „Weiter“. Die Buchung ist sofort bestätigt.</dd>
+    <dt>Person austauschen oder Namen korrigieren</dt>
+    <dd>In der Buchung unter „Teilnehmende“ neben dem Namen auf „Ändern“ klicken.</dd>
+    <dt>Eine Person oder die ganze Buchung stornieren</dt>
+    <dd>Einzelne Person: „Stornieren“ neben dem Namen. Ganze Buchung: „Stornieren“ rechts unter „Status“. Die Plätze werden frei.</dd>
+    <dt>Zahlung per Überweisung eintragen</dt>
+    <dd>In der Buchung rechts unter „Zahlung“ auf „Als bezahlt markieren“ klicken.</dd>
+    <dt>Etwas fürs Team festhalten</dt>
+    <dd>„Interne Notiz“ rechts in der Buchung. Buchende sehen sie nicht.</dd>
+  </dl>
+  <% if (mails) { %><p class="small muted">Beim Bestätigen, Ablehnen und Stornieren geht eine E-Mail an die Person, solange „Person per E-Mail benachrichtigen“ angehakt ist.</p><% } %>
+</section>
+<% } %>
+
+<% if (has.proofs) { %>
+<section class="panel" id="nachweise">
+  <h2>Nachweise prüfen</h2>
+  <ol>
+    <li><%- link('/admin/requirements/proofs', 'Nachweise') %> öffnen (Menü „Voraussetzungen“, dann „Nachweise bearbeiten“). Die Liste ist nach Frist sortiert.</li>
+    <li>Mit „Zu prüfen“ filtern und die Datei bzw. Angabe ansehen.</li>
+    <li>„Geprüft“ wählen oder mit einem Grund „Ablehnen“.<%= mails ? ' Bei einer Ablehnung bekommt die Person eine E-Mail mit dem Grund.' : '' %></li>
+  </ol>
+  <p>Kommt ein Nachweis per E-Mail oder Post, tragen Sie ihn mit „Selbst erfassen“ ein. Das geht hier und in der Buchung.</p>
+</section>
+<% } %>
+
+<% if (has.participants) { %>
+<section class="panel" id="teilnehmer">
+  <h2>Teilnehmerlisten</h2>
+  <p>Unter <%- link('/admin/participants', 'Teilnehmer') %> den Termin wählen. Dort stehen alle Personen mit ihren Angaben. Die Liste lässt sich drucken oder als Excel-Datei herunterladen.</p>
+  <% if (can('participants', 'write')) { %><p>Welche Excel-Listen es gibt und welche Spalten sie haben, legen Sie unter <%- link('/admin/participants/lists', 'Listenvorlagen') %> fest.</p><% } %>
+</section>
+<% } %>
+
+<% if (has.checkin) { %>
+<section class="panel" id="checkin">
+  <h2>Check-in am Veranstaltungstag</h2>
+  <ol>
+    <li><b>Vorher:</b> Im Browser des Handys einmal in der Verwaltung anmelden.</li>
+    <li><b>Am Eingang:</b> QR-Code des Tickets mit der Handykamera scannen und den Link öffnen.</li>
+    <li><b>Ohne Ticket:</b> Unter <%- link('/admin/checkin', 'Check-in') %> den Termin öffnen und neben dem Namen auf „einchecken“ klicken.</li>
+    <li><b>Danach:</b> „Check-in abschließen“ wählen. Damit steht die Anwesenheit fest.</li>
+  </ol>
+  <p class="small muted">Tickets gibt es nur, wenn bei der Buchungsart „Tickets mit QR-Code“ eingestellt ist.</p>
+</section>
+<% } %>
+
+<% if (has.messages) { %>
+<section class="panel" id="nachrichten">
+  <h2>Nachrichten</h2>
+  <p>Unter <%- link('/admin/messages', 'Nachrichten') %> sehen Sie, welche E-Mails verschickt wurden.<% if (can('messages', 'write')) { %> Ist eine fehlgeschlagen, öffnen Sie sie und wählen „Erneut versuchen“. Die Texte ändern Sie unter <%- link('/admin/messages/templates', 'Vorlagen') %>.<% } %></p>
+</section>
+<% } %>
+
+<% if (has.reports) { %>
+<section class="panel" id="berichte">
+  <h2>Berichte</h2>
+  <p>Unter <%- link('/admin/reports', 'Berichte') %> einen Bericht wählen, filtern und bei Bedarf als Excel-Datei herunterladen.<% if (can('reports', 'write')) { %> Filter, die Sie öfter brauchen, speichern Sie als Ansicht.<% } %></p>
+</section>
+<% } %>
+
+<section class="panel" id="routine">
+  <h2>Regelmäßige Aufgaben</h2>
+  <% const daily = [
+      has.bookings && link('/admin/bookings', 'Buchungen') + ': „Eingegangen“ und „Angefragt“ abarbeiten',
+      has.proofs && link('/admin/requirements/proofs', 'Nachweise') + ': neue prüfen',
+      has.messages && link('/admin/messages', 'Nachrichten') + ': Ist etwas fehlgeschlagen?',
+    ].filter(Boolean);
+    const before = [
+      has.edit && 'Stimmen Ort, Zeiten und Hinweise am Termin?',
+      has.bookings && 'Warteliste ansehen und freie Plätze vergeben',
+      has.proofs && 'Fehlende Nachweise einholen',
+      has.participants && link('/admin/participants', 'Teilnehmerliste') + ' drucken oder herunterladen',
+    ].filter(Boolean);
+    const after = [
+      has.checkin && link('/admin/checkin', 'Check-in') + ' abschließen',
+      has.bookings && 'Offene Zahlungen prüfen und eintragen',
+      has.edit && 'Nächsten Termin anlegen, am schnellsten als Kopie',
+    ].filter(Boolean);
+    const blocks = [['Täglich', daily], ['Vor einem Termin', before], ['Nach einem Termin', after]].filter(([, l]) => l.length); %>
+  <% blocks.forEach(([label, items]) => { %>
+  <h3><%= label %></h3>
+  <ul><% items.forEach((i) => { %><li><%- i %></li><% }) %></ul>
+  <% }) %>
+  <% if (!blocks.length) { %><p class="muted">Für Ihre Bereiche gibt es keine festen Aufgaben.</p><% } %>
+</section>
+
+<section class="panel" id="probleme">
+  <h2>Wenn etwas nicht klappt</h2>
+  <dl class="help-list">
+    <% if (has.edit) { %>
+    <dt>„Veröffentlichen“ geht nicht</dt>
+    <dd>Oben auf der Seite steht der Grund. Meist fehlt der Alternativtext eines Bildes<%= on('custom-fields') ? ' oder ein Pflichtfeld' : '' %>.</dd>
+    <dt>Ein Termin erscheint nicht auf der Website</dt>
+    <dd>Sind Termin <b>und</b> Veranstaltung veröffentlicht? Liegt der Termin in der Zukunft?</dd>
+    <% if (on('bookings')) { %><dt>Ein Termin lässt sich nicht buchen</dt>
+    <dd>Prüfen Sie Buchungsart, Anmeldefrist und freie Plätze am Termin.</dd><% } %>
+    <% } %>
+    <% if (has.bookings && mails) { %><dt>Jemand hat keine E-Mail bekommen</dt>
+    <dd>In der Buchung stehen unter „Nachrichten“ alle E-Mails mit ihrem Status. Stimmt die Adresse? Sonst bitte im Spam-Ordner nachsehen lassen.</dd><% } %>
+    <dt>Ein Menüpunkt fehlt oder Sie dürfen etwas nicht ändern</dt>
+    <dd>Dann fehlt Ihrem Konto das Recht dafür. Wenden Sie sich an eine Person mit Admin-Rechten.</dd>
+    <dt>Passwort ändern</dt>
+    <dd>Oben rechts auf <a href="/admin/profil">Ihren Namen</a> klicken.</dd>
+  </dl>
+</section>
+</div>
+<%- include('partials/foot') %>

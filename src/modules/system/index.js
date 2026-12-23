@@ -116,6 +116,8 @@ module.exports = {
     app.use('/admin/modules', router);
     app.use('/admin/mail', mailRouter);
     app.use('/admin/reset', resetRouter);
+    // Leitfaden für die Redaktion, für alle Angemeldeten (users/auth ALWAYS)
+    app.get('/admin/hilfe', (req, res) => res.render('system/help', { title: 'Hilfe' }));
     modules.onLoad(() => mail.load());
     app.locals.adminNotices.push(mail.expiryNotice);
     app.locals.nav.push({ href: '/admin/modules', label: 'Module', order: 70, group: 'settings' }, { href: '/admin/mail', label: 'Mailversand', order: 71, group: 'settings' }, { href: '/admin/reset', label: 'Daten zurücksetzen', order: 99, group: 'settings' });

@@ -33,7 +33,7 @@ main.wrap{padding-top:1.5rem;padding-bottom:3rem}
   .js-nav.nav-open .side-nav{display:grid}
 }
 .who{margin-left:auto;font-size:.85rem;color:#8b949e}
-.who a{color:#c9d1d9}.who .logout{display:inline;margin-left:.6rem}.linkish{background:none;border:0;padding:0;font:inherit;color:#c9d1d9;text-decoration:underline;cursor:pointer}
+.who a{color:#c9d1d9}.who .helplink{margin-right:.9rem}.who .logout{display:inline;margin-left:.6rem}.linkish{background:none;border:0;padding:0;font:inherit;color:#c9d1d9;text-decoration:underline;cursor:pointer}
 .perm-table td,.perm-table th{white-space:nowrap}.perm-table label{margin-right:.8rem}
 .auth-box{max-width:420px;margin:2rem auto}
 .pagehead{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
@@ -452,3 +452,8 @@ table.report tfoot th{border-top:2px solid var(--line)}
 @media print{.pt-table form,.pt-table button{display:none}}
 .pt-link{background:none;border:0;padding:0;font:inherit;color:var(--accent,#0b5);text-decoration:underline;cursor:pointer}
 .btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* Hilfe (Leitfaden) */
+.help{max-width:52rem}.help section{scroll-margin-top:1rem}.help section h2{margin-top:0}
+.help li{margin:.35rem 0}.help-toc{columns:2 16rem;margin:0;padding-left:1.1rem}.help-toc li{margin:.15rem 0;break-inside:avoid}
+.help-list dt{font-weight:600;margin-top:.8rem}.help-list dd{margin:.15rem 0 0}

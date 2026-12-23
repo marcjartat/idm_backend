@@ -30,7 +30,7 @@
     <% if (me) { %><button type="button" class="navtoggle" data-navtoggle aria-controls="sidenav" aria-expanded="false">Menü</button><% } %>
     <span class="brand"><%= !me && locals.t ? t('site.brand') : 'Verwaltung' %></span>
     <% if (me) { %>
-    <span class="who"><a href="/admin/profil"><%= me.name %></a><%= me.is_admin ? ' (Admin)' : '' %>
+    <span class="who"><a class="helplink" href="/admin/hilfe" target="_blank" title="Leitfaden (öffnet in neuem Tab)">Hilfe</a> <a href="/admin/profil"><%= me.name %></a><%= me.is_admin ? ' (Admin)' : '' %>
       <form method="post" action="/abmelden" class="logout"><button class="linkish">Abmelden</button></form></span>
     <% } %>
   </div>

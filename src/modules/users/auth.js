@@ -92,7 +92,7 @@ function sameOrigin(req, res, next) {
 }
 
 // Für alle Angemeldeten, ohne eigenen Bereich
-const ALWAYS = ['/admin/profil'];
+const ALWAYS = ['/admin/profil', '/admin/hilfe'];
 
 /** Schutz für /admin: anmelden, dann Recht des Bereichs prüfen (ansehen = GET, sonst bearbeiten) */
 function requireAccess(req, res, next) {
