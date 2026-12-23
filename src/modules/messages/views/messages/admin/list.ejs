@@ -1,13 +1,9 @@
 <%- include('partials/head') %>
+<p class="crumb"><a href="/admin/messages">‹ Versandprotokoll</a></p>
 <div class="pagehead">
-  <h1>Nachrichten</h1>
+  <h1>Vorlagen</h1>
   <a class="btn ghost" href="/admin/messages/settings">Absender und Layout</a>
 </div>
-<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
-<p class="panel small">
-  <b>Versand:</b> <%= transport.text %> · Absender <%= sender.sender_name ? sender.sender_name + ' ' : '' %>&lt;<%= transport.from %>&gt;<br>
-  <a href="/admin/messages/outbox"><b>Versandprotokoll</b></a>: <%= counts.sent || 0 %> gesendet<%= counts.pending ? ', ' + counts.pending + ' wartend' : '' %><% if (counts.failed) { %>, <a href="/admin/messages/outbox?status=failed" class="bad"><b><%= counts.failed %> fehlgeschlagen</b></a><% } %>
-</p>
 <p class="muted small">Diese Nachrichten verschickt die App von selbst. Betreff, Text und PDF-Anhang lassen sich je Vorlage ändern; „Zurücksetzen“ stellt den mitgelieferten Text wieder her.</p>
 <div class="scroll">
 <table class="table">

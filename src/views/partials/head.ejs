@@ -9,7 +9,7 @@
 <script src="/static/vendor/wysi/wysi.min.js" defer></script>
 <script src="/static/js/editor.js" defer></script>
 <% } %>
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="<%= asset('css/app.css') %>">
 <script src="/static/js/color.js" defer></script>
 <script src="/static/js/nav.js" defer></script>
 <% const embed = locals.embed; %>
@@ -52,7 +52,7 @@
   <% groups.forEach((g) => { %>
   <div class="navgroup">
     <span class="navhead"><%= g.label %></span>
-    <% g.items.forEach((n) => { %><a href="<%= n.href %>"<% if (n === active) { %> class="on" aria-current="page"<% } %>><%= n.label %></a>
+    <% g.items.forEach((n) => { %><a href="<%= n.href %>"<% const cls = [n.sub && 'navsub', n === active && 'on'].filter(Boolean).join(' '); if (cls) { %> class="<%= cls %>"<% } if (n === active) { %> aria-current="page"<% } %>><%= n.label %></a>
     <% }) %>
   </div>
   <% }) %>

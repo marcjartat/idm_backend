@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const f = form; const main = tpl.lang === 'de'; const q = main ? '' : '?sprache=' + tpl.lang; %>
-<p class="crumb"><a href="/admin/messages">‹ Nachrichten</a></p>
+<p class="crumb"><a href="/admin/messages/templates">‹ Vorlagen</a></p>
 <div class="pagehead"><h1><%= tpl.label %></h1><% if (tpl.edited) { %><span class="pill">geändert</span><% } %></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.placeholders) { %><br><%= errors.placeholders %><% } %></p><% } %>

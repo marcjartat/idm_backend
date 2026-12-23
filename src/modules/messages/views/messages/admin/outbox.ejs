@@ -1,7 +1,10 @@
 <%- include('partials/head') %>
-<p class="crumb"><a href="/admin/messages">‹ Nachrichten</a></p>
-<div class="pagehead"><h1>Versandprotokoll</h1></div>
+<div class="pagehead">
+  <h1>Versandprotokoll</h1>
+  <div class="actions"><a class="btn ghost" href="/admin/messages/templates">Vorlagen</a> <a class="btn ghost" href="/admin/messages/settings">Absender und Layout</a></div>
+</div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="small muted"><b>Versand:</b> <%= transport.text %> · Absender <%= sender.sender_name ? sender.sender_name + ' ' : '' %>&lt;<%= transport.from %>&gt;</p>
 <nav class="chips" aria-label="Status">
   <a class="chip" href="?" aria-current="<%= !status %>">Alle</a>
   <% Object.entries(statuses).forEach(([k, l]) => { %><a class="chip" href="?status=<%= k %>" aria-current="<%= status === k %>"><%= l %><span class="cnt"><%= counts[k] || 0 %></span></a><% }) %>

@@ -50,7 +50,8 @@ Object.assign(app.locals, format, {
 });
 // Menüpunkte tragen die Module selbst ein: { href, label, order, group, module? }.
 // Mit module verschwindet der Punkt, wenn das Modul ausgeschaltet ist. group ordnet ihn in der Seitenleiste ein
-// (Schlüssel aus navGroups; unbekannt oder fehlend = „Weitere“).
+// (Schlüssel aus navGroups; unbekannt oder fehlend = „Weitere“). sub: true = eingerückter Unterpunkt; steht über order
+// direkt hinter seinem Hauptpunkt (z. B. 15 → 15.1, 15.2).
 app.locals.nav = [];
 // Hinweise für Admins auf jeder Seite der Verwaltung: Funktionen → { level: 'warn'|'bad', text, href } oder null
 app.locals.adminNotices = [];

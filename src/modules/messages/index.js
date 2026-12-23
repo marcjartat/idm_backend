@@ -56,6 +56,8 @@ module.exports = {
     });
     app.use(modules.gate('messages', modules.gate('bookings', routes.makePublic(bookings))));
     app.use('/admin/messages', modules.gate('messages', routes.admin));
-    app.locals.nav.push({ href: '/admin/messages', label: 'Nachrichten', order: 15, group: 'sales', module: 'messages' });
+    app.locals.nav.push({ href: '/admin/messages', label: 'Nachrichten', order: 15, group: 'sales', module: 'messages' },
+      { href: '/admin/messages/templates', label: 'Vorlagen', order: 15.1, group: 'sales', module: 'messages', sub: true },
+      { href: '/admin/messages/settings', label: 'Absender und Layout', order: 15.2, group: 'sales', module: 'messages', sub: true });
   },
 };

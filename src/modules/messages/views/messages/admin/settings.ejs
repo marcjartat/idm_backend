@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const f = form; %>
-<p class="crumb"><a href="/admin/messages">‹ Nachrichten</a></p>
+<p class="crumb"><a href="/admin/messages">‹ Versandprotokoll</a></p>
 <div class="pagehead"><h1>Absender und Layout</h1></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% ['logo', 'test_to'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>

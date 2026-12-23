@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% const p = entry.payload; %>
-<p class="crumb"><a href="/admin/messages/outbox">‹ Versandprotokoll</a></p>
+<p class="crumb"><a href="/admin/messages">‹ Versandprotokoll</a></p>
 <div class="pagehead"><h1><%= p.subject %></h1><span class="pill ob-<%= entry.status %>"><%= statuses[entry.status] %></span></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <div class="layout">

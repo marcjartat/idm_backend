@@ -38,6 +38,6 @@ module.exports = {
     require('../messages/messages.service').registerAttachment('voucher_pdf', (a) => require('./voucher-mail').pdfFile(a.voucher_id));
     app.use('/api/vouchers', modules.gate('vouchers', routes.api));
     app.use('/admin/vouchers', modules.gate('vouchers', routes.admin));
-    app.locals.nav.push({ href: '/admin/vouchers', label: 'Gutscheine', order: 15, group: 'sales', module: 'vouchers' });
+    app.locals.nav.push({ href: '/admin/vouchers', label: 'Gutscheine', order: 15.5, group: 'sales', module: 'vouchers' });
   },
 };

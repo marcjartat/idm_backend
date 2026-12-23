@@ -31,10 +31,19 @@ const NOTICES = {
   test: 'Testnachricht verschickt.', retry: 'Wird erneut versucht.', resent: 'Nachricht erneut eingereiht.', sent: 'Nachricht eingereiht.',
 };
 
+/* Startseite: Versandprotokoll */
 admin.get('/', asyncHandler(async (req, res) => {
-  res.render('messages/admin/list', {
-    title: 'Nachrichten', templates: await service.listTemplates(), trStates: await service.translationStates(), counts: await outbox.countByStatus(),
+  const status = outbox.STATUSES[req.query.status] ? req.query.status : null;
+  res.render('messages/admin/outbox', {
+    title: 'Versandprotokoll', entries: await outbox.list({ status, channel: 'email' }), counts: await outbox.countByStatus(),
+    status, statuses: outbox.STATUSES, labels: Object.fromEntries(Object.values(byKey).map((t) => [t.key, t.label])),
     transport: mailer.describe(), sender: await service.getSettings(), notice: NOTICES[req.query.notice] || null,
+  });
+}));
+
+admin.get('/templates', asyncHandler(async (req, res) => {
+  res.render('messages/admin/list', {
+    title: 'Vorlagen', templates: await service.listTemplates(), trStates: await service.translationStates(), sender: await service.getSettings(),
   });
 }));
 
@@ -108,14 +117,8 @@ admin.post('/settings/test', asyncHandler(async (req, res) => {
   res.redirect('/admin/messages/settings?notice=test');
 }));
 
-admin.get('/outbox', asyncHandler(async (req, res) => {
-  const status = outbox.STATUSES[req.query.status] ? req.query.status : null;
-  res.render('messages/admin/outbox', {
-    title: 'Versandprotokoll', entries: await outbox.list({ status, channel: 'email' }), counts: await outbox.countByStatus(),
-    status, statuses: outbox.STATUSES, labels: Object.fromEntries(Object.values(byKey).map((t) => [t.key, t.label])),
-    notice: NOTICES[req.query.notice] || null,
-  });
-}));
+// Frühere Adresse des Versandprotokolls (Lesezeichen)
+admin.get('/outbox', (req, res) => res.redirect(`/admin/messages${outbox.STATUSES[req.query.status] ? `?status=${req.query.status}` : ''}`));
 
 admin.get('/outbox/:id', asyncHandler(async (req, res) => {
   const entry = await outbox.findById(req.params.id);
