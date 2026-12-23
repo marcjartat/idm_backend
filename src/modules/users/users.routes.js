@@ -117,6 +117,21 @@ profile.post('/sitzungen', asyncHandler(async (req, res) => {
   res.redirect(303, '/admin/profil?notice=sessions');
 }));
 
+/* Merkzettel in der Seitenleiste (public/js/note.js): nur der eigene */
+const NOTE_MAX = 10000;
+
+profile.get('/notiz', asyncHandler(async (req, res) => {
+  noStore(res);
+  res.json({ note: await require('./users.repository').noteOf(req.user.id) });
+}));
+
+profile.post('/notiz', asyncHandler(async (req, res) => {
+  const note = String(req.body.note == null ? '' : req.body.note).replace(/\r\n?/g, '\n');
+  if (note.length > NOTE_MAX) return res.status(422).json({ error: `Höchstens ${NOTE_MAX} Zeichen.` });
+  await require('./users.repository').saveNote(req.user.id, note);
+  res.json({ ok: true });
+}));
+
 /* ---------- Benutzer:innen verwalten (nur Admins, siehe requireAccess) ---------- */
 
 const admin = express.Router();

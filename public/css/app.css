@@ -461,3 +461,19 @@ table.report tfoot th{border-top:2px solid var(--line)}
 /* Termin absagen: Folgen für die Buchungen */
 .occ-cancel{margin-top:.5rem}.occ-cancel p{margin:.4rem 0}
 form:has([name=cancel_bookings][type=checkbox]:not(:checked)) .occ-cancel-on,form:has([name=cancel_bookings]:checked) .occ-cancel-off{display:none}
+
+/* Merkzettel: fest unten in der Seitenleiste, das Menü darüber scrollt für sich */
+.note{background:#fffbe6;border:1px solid #eadf9f;box-sizing:border-box}
+.note-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:.4rem .75rem .1rem;font-size:.8rem}
+.note-head label{font-weight:600}.note-state{color:var(--muted);font-size:.72rem;text-align:right}.note-state.bad{font-weight:600}
+.note textarea{display:block;box-sizing:border-box;width:100%;border:0;background:none;resize:none;padding:.2rem .75rem .5rem;font:inherit;font-size:.86rem;line-height:1.4;color:var(--ink)}
+.note:focus-within{outline:2px solid var(--accent);outline-offset:-2px}.note textarea:focus{outline:0}
+@media(min-width:901px){
+  .shell{--note:9rem;min-height:calc(100vh - 3rem);background:linear-gradient(90deg,var(--paper) 229px,var(--line) 229px 230px,transparent 230px)}
+  .side-nav{border-right:0;background:none;min-height:0;height:calc(100vh - 3rem - var(--note));padding-bottom:1rem;box-sizing:border-box;width:229px}
+  .note{position:fixed;left:0;bottom:0;width:230px;z-index:5;border-width:1px 1px 0 0}
+  .note textarea{height:calc(var(--note) - 1.9rem)}
+  .note textarea:focus{height:min(18rem,50vh)}
+}
+@media(max-width:900px){.note{border-width:0 0 1px}.note textarea{height:3.2rem}.note textarea:focus{height:9rem}}
+@media print{.note{display:none!important}}

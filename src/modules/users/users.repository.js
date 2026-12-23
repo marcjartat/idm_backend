@@ -56,6 +56,17 @@ async function activeAdminCount(conn = db) {
   return Number(r.n);
 }
 
+/* ---------- Merkzettel ---------- */
+
+async function noteOf(userId) {
+  const [rows] = await db.query('SELECT note FROM user_notes WHERE user_id = ?', [userId]);
+  return rows[0] ? rows[0].note : '';
+}
+
+async function saveNote(userId, note) {
+  await db.query('INSERT INTO user_notes (user_id, note) VALUES (?, ?) ON DUPLICATE KEY UPDATE note = VALUES(note)', [userId, note]);
+}
+
 /* ---------- Rechte ---------- */
 
 /** → { area: level } */
@@ -127,6 +138,7 @@ async function openInvite(userId) {
 }
 
 module.exports = {
+  noteOf, saveNote,
   findById, findForLogin, findByEmail, passwordHash, list, insert, update, countFailure, activeAdminCount,
   permissions, setPermissions,
   insertSession, findSession, touchSession, deleteSession, deleteSessionsOf, sessionsOf, purgeSessions,

@@ -57,6 +57,13 @@
   </div>
   <% }) %>
 </nav>
+<aside class="note" data-note="/admin/profil/notiz" data-user="<%= me.id %>" aria-label="Merkzettel">
+  <div class="note-head"><label for="my-note">Merkzettel</label><span class="note-state" data-note-state role="status"></span></div>
+  <%# Zeilenumbruch nach <textarea>: HTML verschluckt den ersten, sonst ginge eine führende Leerzeile verloren %>
+  <textarea id="my-note" maxlength="10000" autocomplete="off" placeholder="Nur für Sie sichtbar. Wird automatisch gespeichert.">
+<%= locals.myNote || '' %></textarea>
+</aside>
+<script src="<%= asset('js/note.js') %>" defer></script>
 <% } %>
 <main class="wrap">
 <% if (me && me.is_admin) { (locals.adminNotices || []).map((fn) => fn()).filter(Boolean).forEach((n) => { %><p class="notice <%= n.level %> noprint"><%= n.text %><% if (n.href && n.href !== locals.currentPath) { %> <a href="<%= n.href %>">Ansehen</a><% } %></p><% }) } %>

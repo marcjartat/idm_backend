@@ -61,6 +61,8 @@ const loadSession = asyncHandler(async (req, res, next) => {
         req.user = user;
         req.sessionId = id;
         res.locals.currentUser = user;
+        // Merkzettel in der Seitenleiste, nur für Seiten
+        if (req.method === 'GET' || req.method === 'POST') res.locals.myNote = req.path.startsWith('/api/') ? '' : await repo.noteOf(user.id);
         // Aktivität höchstens einmal pro Minute schreiben
         if (now - new Date(s.last_seen_at) > 60000) await repo.touchSession(id);
       } else if (s) await repo.deleteSession(id);
