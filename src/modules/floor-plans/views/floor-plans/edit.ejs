@@ -24,6 +24,15 @@
       <div class="actions"><button class="btn sm" type="submit">Speichern</button> <button class="btn ghost sm" type="button" data-cancel>Abbrechen</button></div>
       <p data-existing hidden><button class="btn ghost sm" type="button" data-reshape>Form ersetzen</button> <button class="btn ghost danger sm" type="button" data-remove>Fläche entfernen</button><br><span class="small muted">Der Ort selbst bleibt bestehen.</span></p>
     </form>
+    <div data-access hidden>
+      <h2>Zugänge</h2>
+      <ul class="plain" data-access-list></ul>
+      <label class="field"><span class="lbl">Verbinden mit</span><select data-access-add></select>
+        <small class="hint">Auch Räume auf anderen Plänen, z. B. über eine Stiege.</small></label>
+      <label class="check"><input type="checkbox" data-passage> Darf immer durchquert werden</label>
+      <p class="small muted">Für Räume wie ein Foyer: Der Weg bleibt frei, auch wenn der Raum belegt ist.</p>
+      <p class="small fp-warn" data-noway hidden>Noch kein Weg von einem Eingang hierher. Der Raum wird bei der Erreichbarkeit nicht berücksichtigt.</p>
+    </div>
     <h2>Eingezeichnet</h2>
     <ul class="plain fp-list" data-list></ul>
     <h2>Noch nicht eingezeichnet</h2>

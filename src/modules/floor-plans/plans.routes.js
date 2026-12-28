@@ -3,6 +3,7 @@ const multer = require('multer');
 const config = require('../../config');
 const files = require('../files');
 const service = require('./plans.service');
+const links = require('./links.service');
 const locations = require('../locations/locations.service');
 const locationsRepo = require('../locations/locations.repository');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
@@ -94,5 +95,17 @@ const json = (run) => asyncHandler(async (req, res) => {
 admin.post('/:id/areas', json((req) => service.addArea(req.params.id, req.body, req.user)));
 admin.post('/:id/areas/:areaId', json((req) => service.updateArea(req.params.id, req.params.areaId, req.body, req.user)));
 admin.post('/:id/areas/:areaId/delete', json((req) => service.removeArea(req.params.id, req.params.areaId, req.user)));
+
+/* Zugänge und Durchgangsräume */
+const linkJson = (run) => json(async (req) => { await run(await service.getOr404(req.params.id), req); });
+admin.post('/:id/links', linkJson((plan, req) => links.add(plan, req.body, req.user)));
+admin.post('/:id/links/:linkId', linkJson((plan, req) => links.place(plan, req.params.linkId, req.body)));
+admin.post('/:id/links/:linkId/delete', linkJson((plan, req) => links.remove(req.params.linkId)));
+admin.post('/:id/passages', linkJson((plan, req) => links.setPassage(req.body)));
+
+/** Probe: Was fällt weg, wenn diese Orte gemeinsam belegt sind? */
+admin.get('/:id/effects', asyncHandler(async (req, res) => {
+  res.json(await links.effects(String(req.query.ids || '').split(',').filter(Boolean).slice(0, 200)));
+}));
 
 module.exports = { admin };

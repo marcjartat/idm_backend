@@ -27,7 +27,10 @@
   const overlay = make('svg', { viewBox: `${vx} ${vy} ${vw} ${vh}`, class: 'fp-overlay' });
   const shapes = make('g', {}, overlay);
   const names = make('g', { class: 'fp-names' }, overlay);
+  const doors = make('g', { class: 'fp-doors' }, overlay);
   const draft = make('g', { class: 'fp-draft' }, overlay);
+  let tool = null; // Werkzeug des Editors; in der Ansicht immer null
+  let probe = null; // Ansicht: Belegung durchspielen → Menge gewählter Orte
 
   async function loadImage() {
     const src = `${url}/image?v=${data.plan.version}`;
@@ -61,6 +64,7 @@
     scroll.scrollLeft = left;
     scroll.scrollTop = top;
     drawNames();
+    drawDoors();
   }
   root.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
     const d = Number(b.dataset.zoom);
@@ -89,9 +93,10 @@
       else {
         wrap.setAttribute('tabindex', '0');
         wrap.setAttribute('role', 'button');
-        wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(a.id); } });
-        wrap.addEventListener('click', () => { if (!tool) select(a.id); });
+        wrap.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !probe) { e.preventDefault(); select(a.id); } });
+        wrap.addEventListener('click', () => { if (!tool && !probe) select(a.id); });
       }
+      wrap.dataset.place = a.location_id;
       make('title', {}, wrap).textContent = target ? `${l.name} – Plan öffnen` : l.name;
       const p = make('path', { d: a.path, ...transform(a) }, wrap);
       if (l.badge) p.style.setProperty('--area', l.badge.bg);
@@ -111,8 +116,52 @@
     }
   }
   $('[data-names]').addEventListener('change', drawNames);
-  window.addEventListener('resize', drawNames);
+  window.addEventListener('resize', () => { drawNames(); drawDoors(); });
   const boxOf = (el) => el.getBBox();
+
+  /* ---------- Zugänge ---------- */
+
+  const place = (id) => data.access.places.find((p) => p.id === id) || byId(id) || { name: '?', path: '?' };
+  /** Punkte am Rand aller Flächen eines Orts, im Koordinatensystem des Plans */
+  function outline(id) {
+    const out = [];
+    for (const a of data.areas.filter((x) => x.location_id === id)) {
+      const p = areaEls.get(a.id).querySelector('path');
+      const m = a.matrix ? new DOMMatrix(a.matrix.split(' ').map(Number)) : new DOMMatrix();
+      const length = p.getTotalLength();
+      for (let i = 0; i < 160; i += 1) { const q = p.getPointAtLength((length * i) / 160); out.push(new DOMPoint(q.x, q.y).matrixTransform(m)); }
+    }
+    return out;
+  }
+  const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const nearest = (p, list) => list.reduce((best, q) => (gap(p, q) < gap(p, best) ? q : best), list[0]);
+  const mean = (list) => ({ x: list.reduce((s, p) => s + p.x, 0) / list.length, y: list.reduce((s, p) => s + p.y, 0) / list.length });
+  /** Lage einer Tür: gespeichert, sonst die Mitte der gemeinsamen Wand */
+  function doorAt(l) {
+    if (l.x != null && l.plan_id === data.plan.id) return { x: l.x, y: l.y };
+    const a = outline(l.a);
+    if (!l.b) return a.length ? a.reduce((low, p) => (p.y > low.y ? p : low), a[0]) : null;
+    const b = outline(l.b);
+    if (!a.length || !b.length) return null; // der andere Ort liegt auf einem anderen Plan
+    const pairs = a.map((p) => { const q = nearest(p, b); return { d: gap(p, q), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; });
+    const min = Math.min(...pairs.map((p) => p.d));
+    return mean(pairs.filter((p) => p.d <= min + vw * 0.004));
+  }
+  const doorText = (l) => (l.b ? `Zugang: ${place(l.a).name} – ${place(l.b).name}` : `Eingang: ${place(l.a).name}`);
+  function drawDoors() {
+    doors.replaceChildren();
+    if ((!editing && !probe) || !stage.clientWidth) return;
+    const r = (8 * vw) / stage.clientWidth;
+    for (const l of data.access.links) {
+      const p = doorAt(l);
+      if (!p) continue;
+      const g = make('g', { class: l.b ? 'door' : 'door entry', transform: `translate(${p.x} ${p.y}) scale(${r})` }, doors);
+      make('title', {}, g).textContent = doorText(l);
+      make('circle', { r: 1 }, g);
+      make('path', { d: l.b ? 'M-.55 0H.55M-.55 0l.3-.3M-.55 0l.3 .3M.55 0l-.3-.3M.55 0l-.3 .3' : 'M0 .55V-.5M-.4-.1L0-.5L.4-.1' }, g);
+      if (editing) dragDoor(g, l);
+    }
+  }
 
   function listItem(l, onClick, extra) {
     const b = html('button', { type: 'button', className: 'linklike', textContent: l.path });
@@ -142,6 +191,7 @@
     if (editing) { openExisting(id); } else { selected = id; showDetail(); }
     drawAreas();
     drawLists();
+    if (probe) showProbe();
     if (reveal && areaEls.get(id)) areaEls.get(id).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -156,7 +206,67 @@
         ...(l.plan ? [' · ', html('a', { href: `/admin/floor-plans/${l.plan.id}`, textContent: 'Plan öffnen' })] : [])));
   }
 
-  const redraw = () => { drawAreas(); drawLists(); };
+  const redraw = () => { drawAreas(); drawLists(); drawDoors(); };
+
+  /* ---------- Ansicht: Belegung durchspielen ---------- */
+
+  let effects = { cut: [], needed: [] };
+  function showProbe() {
+    const cut = new Set(effects.cut.map((x) => x.id)); const needed = new Set(effects.needed.map((x) => x.id));
+    for (const el of areaEls.values()) {
+      const id = el.dataset.place;
+      el.classList.toggle('p-own', probe.has(id));
+      el.classList.toggle('p-cut', cut.has(id));
+      el.classList.toggle('p-needed', needed.has(id));
+    }
+    const list = (cls, title, items, none) => [html('h3', {}, html('i', { className: `fp-key ${cls}` }), title),
+      items.length ? html('ul', { className: 'plain small' }, ...items.map((x) => html('li', { textContent: x.name }))) : html('p', { className: 'small muted', textContent: none })];
+    const unknown = data.access.noWay.map((id) => place(id).name);
+    const out = [html('h2', { textContent: 'Belegung durchspielen' })];
+    if (!probe.size) out.push(html('p', { className: 'small', textContent: 'Einen oder mehrere Räume anklicken: Welche fallen weg, wenn diese gemeinsam gebucht sind?' }));
+    else out.push(...list('p-own', 'Gebucht', [...probe].map(place), ''),
+      ...list('p-cut', 'Nicht mehr erreichbar', effects.cut, 'Keiner.'),
+      ...list('p-needed', 'Als Zugang gebraucht, einzeln nicht mehr buchbar', effects.needed, 'Keiner.'));
+    if (unknown.length) out.push(html('p', { className: 'small muted', textContent: `Ohne erfassten Weg von einem Eingang, daher nicht berücksichtigt: ${unknown.join(', ')}.` }));
+    $('[data-detail]').replaceChildren(...out);
+  }
+  let asked = 0;
+  async function toggleProbe(id) {
+    if (probe.has(id)) probe.delete(id); else probe.add(id);
+    asked += 1;
+    const mine = asked;
+    let next = { cut: [], needed: [] };
+    if (probe.size) {
+      try { const res = await fetch(`${url}/effects?ids=${[...probe].join(',')}`); if (!res.ok) throw new Error(); next = await res.json(); } catch (err) {
+        if (mine === asked && probe) { effects = next; showProbe(); $('[data-detail]').append(html('p', { className: 'errmsg', textContent: 'Die Folgen konnten nicht geladen werden.' })); }
+        return;
+      }
+    }
+    if (mine !== asked || !probe) return;
+    effects = next;
+    showProbe();
+  }
+  if (!editing) {
+    const button = $('[data-probe]');
+    button.addEventListener('click', () => {
+      probe = probe ? null : new Set();
+      asked += 1;
+      effects = { cut: [], needed: [] };
+      selected = null;
+      button.setAttribute('aria-pressed', String(!!probe));
+      redraw();
+      if (probe) showProbe(); else $('[data-detail]').replaceChildren();
+    });
+    // Vor den Links der Flächen: beim Durchspielen führt ein Klick nicht eine Ebene tiefer
+    const pick = (e) => {
+      const el = probe && e.target.closest('.fp-area');
+      if (!el || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      toggleProbe(el.dataset.place);
+    };
+    overlay.addEventListener('click', pick);
+    overlay.addEventListener('keydown', pick);
+  }
 
   if (!editing) {
     loadImage().catch(() => {});
@@ -169,7 +279,7 @@
   const form = $('[data-assign]');
   const field = (n) => form.elements[n];
   const firstTool = data.plan.svg ? 'pick' : 'rect';
-  let tool = null;
+  let doorFrom = null; // erster Raum beim Verbinden
   let wanted = null; // Ort, der als Nächstes eingezeichnet wird
   let current = null; // { path, matrix, id?, replace? }: im Formular offen
   let stack = []; // Formen unter dem Mauszeiger, kleinste zuerst
@@ -181,15 +291,19 @@
     pick: 'Auf eine Form im Plan klicken. Liegt etwas darüber, lässt sich danach die nächstgrößere Form wählen.',
     rect: 'Mit gedrückter Maustaste ein Rechteck aufziehen.',
     polygon: 'Ecken nacheinander anklicken. Fertig: ersten Punkt oder Eingabetaste. Rücktaste: ein Punkt zurück. Esc: abbrechen.',
+    door: 'Zwei Räume nacheinander anklicken, zwischen denen man direkt gehen kann.',
+    entry: 'Den Raum dort anklicken, wo man von außen oder von einem frei zugänglichen Gang hineinkommt.',
   };
   function setTool(t) {
     tool = t;
+    doorFrom = null;
     points = []; start = null;
     draft.replaceChildren();
     root.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
     overlay.classList.toggle('drawing', !!tool);
     const who = wanted ? `„${byId(wanted).name}“ einzeichnen: ` : '';
-    $('[data-help]').textContent = tool ? who + HELP[tool] : 'Eine Fläche anklicken, um sie zu ändern, oder oben ein Werkzeug wählen.';
+    help(tool ? who + HELP[tool] : 'Eine Fläche anklicken, um sie zu ändern, oder oben ein Werkzeug wählen.');
+    markFrom();
     drawLists();
   }
   root.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => {
@@ -301,6 +415,7 @@
     overlay.setPointerCapture(e.pointerId);
   });
   overlay.addEventListener('pointermove', (e) => {
+    if (tool === 'door' || tool === 'entry') { const a = areaAt(e); areaEls.forEach((el, id) => el.classList.toggle('hover', !!a && a.id === id)); return; }
     if (tool === 'rect' && start) showDraft({ path: rectPath(start, toPlan(e)) });
     else if (tool === 'polygon' && points.length) drawPoints(toPlan(e));
     else if (tool === 'pick' && (!current || current.replace) && planSvg) { const el = shapesAt(e)[0]; showDraft(el ? shapeOf(el) : null); }
@@ -316,6 +431,7 @@
     take({ path: rectPath(a, b), matrix: null });
   });
   overlay.addEventListener('click', (e) => {
+    if (tool === 'door' || tool === 'entry') { clickDoor(e); return; }
     if (tool === 'pick' && planSvg) {
       stack = shapesAt(e);
       // Schon eingezeichnet: bearbeiten statt doppelt anlegen
@@ -342,6 +458,95 @@
       if (e.key === 'Backspace') { e.preventDefault(); points.pop(); drawPoints(); }
     }
   });
+
+  /* ---------- Zugänge erfassen ---------- */
+
+  /** Kleinste eingezeichnete Fläche unter dem Mauszeiger */
+  function areaAt(e) {
+    const hits = data.areas.filter((a) => {
+      const p = areaEls.get(a.id).querySelector('path');
+      return p.isPointInFill(new DOMPoint(e.clientX, e.clientY).matrixTransform(p.getScreenCTM().inverse()));
+    });
+    const size = (a) => { const b = boxOf(areaEls.get(a.id)); return b.width * b.height; };
+    return hits.sort((a, b) => size(a) - size(b))[0] || null;
+  }
+  const help = (text, bad) => { const h = $('[data-help]'); h.textContent = text; h.classList.toggle('bad', !!bad); };
+  async function clickDoor(e) {
+    const a = areaAt(e);
+    if (!a) { help('Hier ist kein Raum eingezeichnet. Bitte zuerst die Räume einzeichnen.', true); return; }
+    const id = a.location_id;
+    if (tool === 'entry') {
+      const [x, y] = toPlan(e);
+      const p = nearest({ x, y }, outline(id));
+      if (await sendAccess('/links', { location_id: id, x: round(p.x), y: round(p.y) })) help(`Eingang bei „${place(id).name}“ gespeichert. ${HELP.entry}`);
+      return;
+    }
+    if (!doorFrom || doorFrom === id) {
+      doorFrom = doorFrom ? null : id;
+      markFrom();
+      help(doorFrom ? `„${place(id).name}“ gewählt. Jetzt den Raum anklicken, in den man von dort kommt.` : HELP.door);
+      return;
+    }
+    const from = doorFrom;
+    doorFrom = null;
+    if (await sendAccess('/links', { location_id: from, other_id: id })) help(`„${place(from).name}“ und „${place(id).name}“ verbunden. ${HELP.door}`);
+    markFrom();
+  }
+  const markFrom = () => areaEls.forEach((el) => el.classList.toggle('from', !!doorFrom && el.dataset.place === doorFrom));
+
+  /** Tür im Plan an die richtige Stelle ziehen (nur Darstellung) */
+  function dragDoor(g, l) {
+    let moved = false;
+    g.addEventListener('pointerdown', (e) => { if (tool || e.button !== 0) return; e.preventDefault(); moved = false; g.setPointerCapture(e.pointerId); });
+    g.addEventListener('pointermove', (e) => {
+      if (!g.hasPointerCapture(e.pointerId)) return;
+      moved = true;
+      g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${toPlan(e).join(' ')})`));
+    });
+    g.addEventListener('pointerup', (e) => { if (g.hasPointerCapture(e.pointerId) && moved) { const [x, y] = toPlan(e); sendAccess(`/links/${l.id}`, { x, y }); } });
+  }
+
+  const accessBox = $('[data-access]');
+  /** Zugänge des gewählten Raums */
+  function showAccess(id) {
+    accessBox.hidden = !id;
+    if (!id) return;
+    accessBox.dataset.place = id;
+    const mine = data.access.links.filter((l) => l.a === id || l.b === id);
+    const other = (l) => (l.a === id ? l.b : l.a);
+    $('[data-access-list]').replaceChildren(...(mine.length ? mine.map((l) => {
+      const text = l.b ? place(other(l)).path : 'Eingang (von außen oder vom Gang)';
+      const b = html('button', { type: 'button', className: 'linklike small', textContent: 'entfernen' });
+      b.setAttribute('aria-label', `${text}: Zugang entfernen`);
+      b.addEventListener('click', () => sendAccess(`/links/${l.id}/delete`, {}));
+      return html('li', {}, text, ' ', b);
+    }) : [html('li', { className: 'small muted', textContent: 'Noch keine erfasst.' })]));
+    const joined = new Set(mine.map(other));
+    const select = $('[data-access-add]');
+    select.replaceChildren(option('', 'Zugang hinzufügen …'), ...(mine.some((l) => !l.b) ? [] : [option('entry', 'Eingang (von außen oder vom Gang)')]),
+      ...data.access.places.filter((p) => p.active && p.id !== id && p.id !== data.home && !joined.has(p.id)).map((p) => option(p.id, p.path)));
+    $('[data-passage]').checked = data.access.passages.includes(id);
+    $('[data-noway]').hidden = !data.access.noWay.includes(id);
+  }
+  $('[data-access-add]').addEventListener('change', (e) => { if (e.target.value) sendAccess('/links', { location_id: accessBox.dataset.place, other_id: e.target.value === 'entry' ? null : e.target.value }); });
+  $('[data-passage]').addEventListener('change', (e) => sendAccess('/passages', { location_id: accessBox.dataset.place, passage: e.target.checked ? '1' : '0' }));
+
+  /** Speichern, ohne die Auswahl zu verlieren → true, wenn es geklappt hat */
+  async function sendAccess(path, values) {
+    if (busy) return false;
+    busy = true;
+    let error = '';
+    try {
+      const { status, out } = await post(path, values);
+      if (status === 200 && out.areas) data = { ...out, plan: data.plan };
+      else error = status === 422 ? Object.values(out.errors).join(' ') : status === 401 ? 'Bitte neu anmelden.' : 'Nicht gespeichert.';
+    } catch (err) { error = 'Nicht gespeichert: keine Verbindung.'; }
+    busy = false;
+    redraw();
+    if (!accessBox.hidden) showAccess(accessBox.dataset.place);
+    if (error) help(error, true); else help(tool ? HELP[tool] : 'Gespeichert.');
+    return !error;
+  }
 
   /* ---------- Zuordnen ---------- */
 
@@ -376,6 +581,7 @@
     if (current && current.replace) { showDraft(shape); send(`/areas/${current.id}`, shape); return; }
     selected = null;
     current = shape;
+    showAccess(null);
     drawAreas();
     fillSelects(true);
     const s = suggest(shape);
@@ -416,9 +622,11 @@
     fail('');
     form.hidden = false;
     toggleNew();
+    showAccess(a.location_id);
   }
 
   function close() {
+    showAccess(null);
     current = null;
     stack = [];
     form.hidden = true;
@@ -429,18 +637,22 @@
   $('[data-reshape]').addEventListener('click', () => { current.replace = true; const { name } = byId(field('location_id').value) || {}; setTool(firstTool); $('[data-help]').textContent = `Neue Form für „${name}“: ${HELP[tool]}`; });
   $('[data-remove]').addEventListener('click', () => send(`/areas/${current.id}/delete`, {}));
 
+  async function post(path, values) {
+    const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(values)) if (v != null) body.set(k, v);
+    const res = await fetch(url + path, { method: 'POST', body, headers: { Accept: 'application/json' } });
+    return { status: res.status, out: await res.json().catch(() => ({})) };
+  }
+
   async function send(path, values) {
     if (busy) return;
     busy = true;
     fail('');
     try {
-      const body = new URLSearchParams();
-      for (const [k, v] of Object.entries(values)) if (v != null) body.set(k, v);
-      const res = await fetch(url + path, { method: 'POST', body, headers: { Accept: 'application/json' } });
-      const out = await res.json().catch(() => ({}));
-      if (res.status === 422) { fail(Object.values(out.errors).join(' ')); return; }
-      if (res.status === 401) { fail('Bitte neu anmelden.'); return; }
-      if (!res.ok || !out.areas) { fail('Nicht gespeichert.'); return; }
+      const { status, out } = await post(path, values);
+      if (status === 422) { fail(Object.values(out.errors).join(' ')); return; }
+      if (status === 401) { fail('Bitte neu anmelden.'); return; }
+      if (status !== 200 || !out.areas) { fail('Nicht gespeichert.'); return; }
       const keep = tool;
       const replaced = current && current.replace;
       data = { ...out, plan: data.plan };

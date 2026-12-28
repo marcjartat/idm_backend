@@ -522,3 +522,20 @@ main:has(.fp){max-width:none!important}
 @media(pointer:coarse){[data-move-hint]{display:none}}
 .tree td:first-child{white-space:nowrap}
 .tree .pill.gallery{display:inline-block;margin:0;white-space:nowrap}
+
+/* Raumpläne: Zugänge und Probe */
+.fp-group .fp-single{border-radius:6px!important}
+.fp-help.bad,.fp-warn{color:var(--bad)}
+.fp-doors .door circle{fill:#fff;stroke:var(--ok);stroke-width:2px;vector-effect:non-scaling-stroke}
+.fp-doors .door path{fill:none;stroke:var(--ok);stroke-width:2px;stroke-linecap:round;stroke-linejoin:round}
+.fp-doors .entry circle{fill:var(--ok)}.fp-doors .entry path{stroke:#fff}
+[data-floor-plan=edit] .fp-doors .door{cursor:move;touch-action:none}
+[data-floor-plan=view] .fp-doors,.fp-overlay.drawing .fp-doors{pointer-events:none}
+.fp-area.from path{fill:var(--ok);stroke:var(--ok);fill-opacity:.45;stroke-width:3px}
+.fp-area.p-own path{fill:#1f6feb;stroke:#0550ae;fill-opacity:.6;stroke-width:3px}
+.fp-area.p-cut path{fill:#cf222e;stroke:#cf222e;fill-opacity:.5;stroke-width:3px}
+.fp-area.p-needed path{fill:#f59e0b;stroke:#b45309;fill-opacity:.55;stroke-width:3px;stroke-dasharray:7 4}
+.fp-key{display:inline-block;width:.8em;height:.8em;border-radius:3px;margin-right:.45em;vertical-align:-.05em}
+.fp-key.p-own{background:#1f6feb}.fp-key.p-cut{background:#cf222e}.fp-key.p-needed{background:#f59e0b}
+.fp [data-access]{border-bottom:1px solid var(--line);margin-bottom:1rem;padding-bottom:.8rem}.fp [data-access] select{width:100%}
+.fp [data-detail] h3{margin:.8rem 0 .2rem}

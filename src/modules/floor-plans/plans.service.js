@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const db = require('../../db/pool');
 const files = require('../files');
 const locations = require('../locations/locations.service');
+const links = require('./links.service');
 const { text, lengthErrors } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
@@ -159,12 +160,13 @@ async function load(id) {
     siblings: plans.filter((p) => p.location_id === node.id && p.id !== id),
     areas: rows.filter((r) => tree.byId.has(r.location_id)).map((r) => ({ id: r.id, location_id: r.location_id, path: r.path, matrix: r.matrix })),
     // Auch Orte zeigen, die eingezeichnet sind, inzwischen aber woanders liegen
+    access: await links.forPlan(tree, node, new Set([...marked].filter((x) => tree.byId.has(x)))),
     locations: tree.flat.filter((n) => !n.is_online && (marked.has(n.id) || (inside.has(n.id) && n.is_active))).map(info),
   };
 }
 
 /** Nur was der Browser braucht */
-const clientData = (d) => ({ plan: d.plan, areas: d.areas, locations: d.locations, home: d.node.id });
+const clientData = (d) => ({ plan: d.plan, areas: d.areas, locations: d.locations, access: d.access, home: d.node.id });
 
 /* ---------- Formular eines Orts ---------- */
 

@@ -6,7 +6,11 @@
       <button type="button" data-tool="rect" aria-pressed="false">Rechteck</button>
       <button type="button" data-tool="polygon" aria-pressed="false">Vieleck</button>
     </span>
-    <% } %>
+    <span class="fp-group" role="group" aria-label="Zugänge">
+      <button type="button" data-tool="door" aria-pressed="false">Zugang</button>
+      <button type="button" data-tool="entry" aria-pressed="false">Eingang</button>
+    </span>
+    <% } else { %><span class="fp-group"><button type="button" class="fp-single" data-probe aria-pressed="false">Belegung durchspielen</button></span><% } %>
     <label class="check small"><input type="checkbox" data-names> Namen anzeigen</label>
     <span class="fp-group fp-zoom" role="group" aria-label="Vergrößerung">
       <button type="button" data-zoom="-1" aria-label="Kleiner">−</button>
