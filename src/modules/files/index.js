@@ -159,17 +159,24 @@ async function createGraphic(upload, userId) {
   return { id, viewBox };
 }
 
-/** Datei an die Antwort schicken (nach der Zugriffsprüfung des Moduls). Private Dateien als Download. */
-async function sendFile(res, id) {
+/** Datei an die Antwort schicken (nach der Zugriffsprüfung des Moduls). maxAge (Sekunden): öffentlich zwischenspeichern, auch wenn die Datei als privat abgelegt ist. */
+async function sendFile(res, id, { maxAge = null } = {}) {
   const file = await findById(id);
   if (!file) throw new HttpError(404, 'Datei nicht gefunden');
   res.type(file.mime_type);
   res.set('X-Content-Type-Options', 'nosniff');
-  if (file.is_private) {
+  if (maxAge) res.set('Cache-Control', `public, max-age=${maxAge}`);
+  else if (file.is_private) {
     res.set('Cache-Control', 'private, no-store');
     res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(file.original_name)}`);
   }
   res.sendFile(storage.absolutePath(file.storage_key));
+}
+
+/** Grafik aus createGraphic ausliefern. Die Richtlinie sperrt alles, was in einem SVG ausgeführt oder nachgeladen werden könnte. */
+async function sendGraphic(res, id, options) {
+  res.set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'");
+  await sendFile(res, id, options);
 }
 
 /** Ändert die Metadaten an der Datei. Sie gelten überall, wo die Datei verwendet wird. */
@@ -225,6 +232,7 @@ module.exports = {
   createGraphic,
   detectDocumentType,
   sendFile,
+  sendGraphic,
   updateMeta,
   deleteIfUnreferenced,
 };

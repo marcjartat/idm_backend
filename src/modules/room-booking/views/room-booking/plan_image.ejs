@@ -1,0 +1,20 @@
+<%- include('partials/head') %>
+<p class="small"><a href="/admin/locations/<%= node.id %>">‹ <%= node.path.join(' · ') %></a></p>
+<div class="pagehead"><h1>Planbild: <%= node.name %></h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<div class="panel">
+  <p class="small muted"><%- include('_plan_state', { s: state }) %></p>
+  <% if (state.image) { %><p><img class="plan-image" src="/admin/rooms/plan-images/<%= node.id %>/image?v=<%= state.image.file_id %>" alt="Planbild <%= node.name %>"></p><% } %>
+  <% if (can('rooms', 'write')) { %>
+  <form method="post" action="/admin/rooms/plan-images/<%= node.id %>" enctype="multipart/form-data">
+    <label class="field<%= errors.upload ? ' err' : '' %>"><span class="lbl"><%= state.image ? 'Neues Bild' : 'Bild' %> *</span>
+      <input type="file" name="image" accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp,image/gif" required>
+      <small class="hint">SVG, PNG, JPG, WebP oder GIF. Das Bild ist öffentlich zu sehen.</small>
+      <% if (errors.upload) { %><small class="errmsg"><%= errors.upload %></small><% } %></label>
+    <div class="actions"><button class="btn" type="submit"><%= state.image ? 'Bild austauschen' : 'Hochladen' %></button></div>
+  </form>
+  <% if (state.image) { %>
+  <form method="post" action="/admin/rooms/plan-images/<%= node.id %>/delete" onsubmit="return confirm('Dieses Planbild entfernen?')"><button class="btn ghost danger sm">Planbild entfernen</button></form>
+  <% } } %>
+</div>
+<%- include('partials/foot') %>

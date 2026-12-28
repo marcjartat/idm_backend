@@ -451,5 +451,7 @@
   "room.err.too_long": "Höchstens ein Jahr je Anfrage.",
   "room.on_request": "auf Anfrage",
   "dim.about": "ca. {value}",
-  "dim.height": "Höhe {value}"
+  "dim.height": "Höhe {value}",
+  "room.plan_alt": "Raumplan {name}",
+  "room.plan_hint": "Klicken Sie im Plan auf einen Raum, um ihn anzufragen."
 }

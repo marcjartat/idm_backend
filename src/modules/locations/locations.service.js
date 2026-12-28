@@ -22,6 +22,9 @@ const tr = require('../../lib/translations').create({
 // Wie beim Dateimodul: Module melden, welche Spalten auf locations.id zeigen.
 // Ein Ort lässt sich nur löschen, solange ihn niemand verwendet.
 const references = [];
+/** Ist der Ort selbst oder einer seiner Unterorte in ids (Set)? */
+const holdsAny = (node, ids) => ids.has(node.id) || [...descendantIds(node)].some((id) => ids.has(id));
+
 function registerReference(table, column, label) {
   references.push({ table, column, label });
 }
@@ -409,7 +412,7 @@ function toApi(n, ext = {}) {
 }
 
 module.exports = {
-  tr, addressApi, extensions, registerReference, loadTree, getOr404, descendantIds, rootOf, siteApi, idsInCities, readInput, toForm,
+  tr, addressApi, extensions, registerReference, loadTree, getOr404, descendantIds, holdsAny, rootOf, siteApi, idsInCities, readInput, toForm,
   create, update, move, remove, usage, pathText, toApi,
   readTypeInput, typeToForm, getTypeOr404, createType, updateType, deleteType,
 };

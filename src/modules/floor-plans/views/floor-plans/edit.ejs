@@ -57,6 +57,7 @@
   </aside>
 </div>
 
+<% if (isModuleEnabled('room-booking')) { %><p class="small muted">Die Webseite zeigt diesen Plan bei „Räume anfragen“, sobald ein eingezeichneter Raum unter <a href="/admin/rooms">Buchbare Räume</a> freigegeben ist. Das ganze Bild ist dann öffentlich, anklickbar sind nur freigegebene Räume.</p><% } %>
 <details class="panel"<%= Object.keys(errors).length ? ' open' : '' %>>
   <summary>Name, Bild austauschen, löschen</summary>
   <form method="post" action="/admin/floor-plans/<%= plan.id %>">

@@ -1,6 +1,4 @@
 const express = require('express');
-const multer = require('multer');
-const config = require('../../config');
 const files = require('../files');
 const service = require('./plans.service');
 const links = require('./links.service');
@@ -9,12 +7,7 @@ const locations = require('../locations/locations.service');
 const locationsRepo = require('../locations/locations.repository');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
 
-const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: config.maxUploadBytes, files: 1 } });
-const uploadPlan = (req, res, next) => upload.single('image')(req, res, (err) => {
-  if (err) req.uploadError = err.code === 'LIMIT_FILE_SIZE' ? `Die Datei ist größer als ${Math.round(config.maxUploadBytes / 1024 / 1024)} MB.` : 'Der Upload ist fehlgeschlagen.';
-  req.body = req.body || {};
-  next();
-});
+const uploadPlan = require('../../lib/upload').single('image');
 
 const NOTICES = {
   created: 'Plan angelegt. Zeichnen Sie jetzt die Räume ein.', saved: 'Gespeichert.', deleted: 'Plan gelöscht. Die Orte sind noch da.',
@@ -63,9 +56,7 @@ admin.get('/:id/edit', asyncHandler(async (req, res) => {
 
 /** Bild des Plans. SVG ist beim Hochladen bereinigt; der Header verhindert zusätzlich Skripte beim direkten Öffnen. */
 admin.get('/:id/image', asyncHandler(async (req, res) => {
-  const plan = await service.getOr404(req.params.id);
-  res.set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'");
-  await files.sendFile(res, plan.file_id);
+  await files.sendGraphic(res, (await service.getOr404(req.params.id)).file_id);
 }));
 
 const action = (run, target) => asyncHandler(async (req, res) => {

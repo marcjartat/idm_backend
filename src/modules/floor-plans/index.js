@@ -15,6 +15,8 @@ module.exports = {
   viewsDir: path.join(__dirname, 'views'),
   /** Für andere Module: Folgen je Gruppe gemeinsam belegter Orte, siehe links.service */
   effectsFor: (groups) => require('./links.service').effectsFor(groups),
+  /** Für „Räume anfragen“ auf der Webseite: Pläne mit eingezeichneten anfragbaren Räumen, siehe public.service */
+  publicPlans: (roomIds, lang) => require('./public.service').list(roomIds, lang),
   register(app) {
     require('../../lib/access').addPrefix('locations', '/admin/floor-plans');
     files.registerReference('floor_plans', 'file_id');

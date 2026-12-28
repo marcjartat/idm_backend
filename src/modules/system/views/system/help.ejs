@@ -151,6 +151,12 @@
     <li>Mit „+ Neue Kombination“ mehrere Räume zusammenfassen, z. B. zwei Säle mit offener Trennwand, und einen eigenen Namen und die Platzzahl angeben.</li>
     <li>Wenn Sie möchten, je Raum und Kombination einen Richtpreis pro Tag und pro Stunde eintragen. Ohne Preis steht „auf Anfrage“. Der Stundenpreis gilt an einem Tag mit Uhrzeit, höchstens aber der Tagespreis; über mehrere Tage zählt der Tagespreis.</li>
   </ol>
+  <h3>Plan auf der Webseite zeigen</h3>
+  <ul>
+    <% if (on('floor-plans')) { %><li><b>Mit anklickbaren Räumen:</b> Räume im <%- link('/admin/floor-plans', 'Raumplan') %> einzeichnen. Ist mindestens einer davon freigegeben, erscheint der Plan von selbst. Anklickbar sind nur freigegebene Räume.</li><% } %>
+    <li><b>Nur als Bild:</b> Unter <%- link('/admin/locations', 'Orte') %> den Ort öffnen und bei „Planbild für die Webseite“ ein Bild hochladen, meist am Stockwerk, bei einem Übersichtsplan am Standort.<% if (on('floor-plans')) { %> Hat derselbe Ort einen Raumplan mit freigegebenen Räumen, wird nur dieser gezeigt.<% } %></li>
+  </ul>
+  <p class="small muted">In beiden Fällen ist das ganze Bild öffentlich zu sehen, sobald der Ort selbst oder ein Raum darin freigegeben ist.</p>
   <p class="small muted">Ist eine Kombination gebucht, sind alle ihre Räume belegt. Ist einer ihrer Räume belegt, ist die Kombination nicht mehr verfügbar.<% if (on('floor-plans')) { %> Sind im Raumplan Zugänge erfasst, sehen Sie zusätzlich, durch welche Räume der Weg führt und welche Räume abgeschnitten wären. In „Belegung durchspielen“ lassen sich mehrere angeklickte Räume gleich „Als Kombination anlegen“.<% } %></p>
 </section>
 <% } %>

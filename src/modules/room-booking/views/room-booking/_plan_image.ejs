@@ -1,0 +1,6 @@
+<% if (ext && ext.id && can('rooms')) { %>
+<h2>Planbild für die Webseite</h2>
+<% if (ext.image) { %><p><img class="plan-image sm" src="/admin/rooms/plan-images/<%= ext.id %>/image?v=<%= ext.image.file_id %>" alt="Planbild"></p><% } %>
+<p class="small muted"><%- include('_plan_state', { s: ext }) %></p>
+<% if (can('rooms', 'write')) { %><p class="small"><a href="/admin/rooms/plan-images/<%= ext.id %>"><%= ext.image ? 'Planbild ändern oder entfernen' : '+ Planbild hochladen' %></a></p><% } %>
+<% } %>

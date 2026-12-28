@@ -244,7 +244,7 @@ async function confirmNew(id, body, user) {
 const pageUrl = (token) => (config.roomRequestPageUrl ? config.roomRequestPageUrl.replace('{token}', encodeURIComponent(token)) : `${config.publicUrl}/raumanfrage/${token}`);
 
 const targetToApi = (t, lang) => ({
-  id: t.id, kind: t.kind, name: t.name, site: t.site, capacity: t.capacity, rooms: t.rooms,
+  id: t.id, kind: t.kind, name: t.name, site: t.site, capacity: t.capacity, rooms: t.rooms, location_ids: t.ids,
   price: { currency: config.currency, day_cents: t.price_day_cents, hour_cents: t.price_hour_cents, text: priceText(t, lang) },
 });
 

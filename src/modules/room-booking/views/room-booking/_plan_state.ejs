@@ -1,0 +1,4 @@
+<% if (s.plan) { %>Die Webseite zeigt für diesen Ort den Raumplan „<%= s.plan.name %>“ mit anklickbaren Räumen. <%= s.image ? 'Das Planbild wird deshalb nicht verwendet.' : 'Ein Planbild ist nicht nötig.' %>
+<% } else if (s.visible) { %>Wird auf der Webseite bei „Räume anfragen“ gezeigt.
+<% } else if (s.image) { %>Noch nicht auf der Webseite: Weder dieser Ort noch ein Raum darin ist unter „Buchbare Räume“ freigegeben, oder der Ort ist deaktiviert.
+<% } else { %>Zur Orientierung auf der Webseite bei „Räume anfragen“, ohne anklickbare Räume. Meist passt das Bild am Stockwerk, bei nur einer Ebene oder einem Übersichtsplan am Standort.<% } %>

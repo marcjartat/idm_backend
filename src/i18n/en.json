@@ -451,5 +451,7 @@
   "room.err.too_long": "At most one year per request.",
   "room.on_request": "on request",
   "dim.about": "approx. {value}",
-  "dim.height": "height {value}"
+  "dim.height": "height {value}",
+  "room.plan_alt": "Floor plan {name}",
+  "room.plan_hint": "Click a room on the plan to request it."
 }

@@ -451,5 +451,7 @@
   "room.err.too_long": "Al massimo un anno per richiesta.",
   "room.on_request": "su richiesta",
   "dim.about": "circa {value}",
-  "dim.height": "altezza {value}"
+  "dim.height": "altezza {value}",
+  "room.plan_alt": "Pianta {name}",
+  "room.plan_hint": "Clicchi su una sala nella pianta per richiederla."
 }
