@@ -139,4 +139,4 @@ async function choices(selected) {
     .map((n) => ({ id: n.id, name: n.name, depth: n.depth, type: n.type_label, capacity: n.capacity, checked: chosen.has(n.id) }));
 }
 
-module.exports = { tr, list, overview, setBookable, combinations, getOr404, create, update, remove, toForm, choices };
+module.exports = { tr, reach, list, overview, setBookable, combinations, getOr404, create, update, remove, toForm, choices };

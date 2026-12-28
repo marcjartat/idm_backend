@@ -100,7 +100,7 @@ async function renderForm(req, res, { occurrence = null, event, form, errors = {
     modes: service.MODES,
     locationOptions: locationOptions(tree, current),
     instanceTimezone: config.timezone,
-    warnings: occurrence && status === 200 ? warningsFor(occurrence, event, tree) : [],
+    warnings: occurrence && status === 200 ? [...warningsFor(occurrence, event, tree), ...(await service.extensions.warnings(occurrence))] : [],
     sections: await service.extensions.formSections(entity, status === 200 ? null : req.body),
     cancelSections: occurrence && ['published', 'cancelled'].includes(occurrence.status) ? await service.extensions.cancelSections(occurrence, req.user) : [],
     notice: NOTICES[req.query.notice] || null,

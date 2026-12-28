@@ -21,6 +21,7 @@
     has.edit && ['termine', 'Termine anlegen und veröffentlichen'],
     has.edit && ['aendern', 'Ändern, kopieren, absagen'],
     has.plans && ['raumplaene', 'Räume im Plan einzeichnen'],
+    has.rooms && ['belegung', 'Belegung der Räume'],
     has.rooms && ['buchbare-raeume', 'Räume zur Buchung freigeben'],
     has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
     has.proofs && ['nachweise', 'Nachweise prüfen'],
@@ -121,9 +122,21 @@
 <% } %>
 
 <% if (has.rooms) { %>
+<section class="panel" id="belegung">
+  <h2>Belegung der Räume</h2>
+  <p><%- link('/admin/rooms/occupancy', 'Belegung') %> zeigt eine Woche lang, welcher Raum wann belegt ist. Termine erscheinen von selbst, auch Entwürfe. Abgesagte zählen nicht.</p>
+  <ul>
+    <li><b>Hinweise:</b> Ist ein Raum doppelt belegt, steht das hier und oben beim Termin. Speichern und Veröffentlichen geht trotzdem.</li>
+    <li><b>Raum statt Gebäude wählen:</b> Ein Termin, der nur beim Standort oder Gebäude eingetragen ist, belegt alle Räume darin. Wählen Sie beim Termin den genauen Raum, sonst gibt es unnötige Hinweise.</li>
+    <li><b>Räume sperren:</b> Mit „+ Räume sperren“ z. B. für Umbau oder Auf- und Abbau.</li>
+    <li><b>Laute Nachbarräume:</b> Unter <%- link('/admin/rooms', 'Buchbare Räume') %> zwei Räume wählen, in denen man einander hört. Sind beide gleichzeitig belegt, erscheint ein Hinweis.</li>
+    <% if (on('floor-plans')) { %><li><b>Im Raumplan:</b> „Belegung am“ anhaken und ein Datum wählen. Der Plan zeigt freie und belegte Räume in Farbe, auch solche, die gerade nicht erreichbar sind.</li><% } %>
+  </ul>
+</section>
+
 <section class="panel" id="buchbare-raeume">
   <h2>Räume zur Buchung freigeben</h2>
-  <p>Unter <%- link('/admin/rooms', 'Buchbare Räume') %> legen Sie fest, was später gebucht werden kann. Belegung und Buchung folgen noch, öffentlich ist nichts zu sehen.</p>
+  <p>Unter <%- link('/admin/rooms', 'Buchbare Räume') %> legen Sie fest, was später gebucht werden kann. Die Buchung selbst folgt noch, öffentlich ist nichts zu sehen.</p>
   <ol>
     <li>Unter „Einzeln buchbar“ alle Räume anhaken, die man allein buchen kann. Räume, die es nur gemeinsam mit anderen gibt, bleiben ohne Häkchen.</li>
     <li>Mit „+ Neue Kombination“ mehrere Räume zusammenfassen, z. B. zwei Säle mit offener Trennwand, und einen eigenen Namen und die Platzzahl angeben.</li>

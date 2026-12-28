@@ -10,7 +10,8 @@
       <button type="button" data-tool="door" aria-pressed="false">Zugang</button>
       <button type="button" data-tool="entry" aria-pressed="false">Eingang</button>
     </span>
-    <% } else { %><span class="fp-group"><button type="button" class="fp-single" data-probe<%- isModuleEnabled('room-booking') && can('rooms', 'write') ? ' data-combine="/admin/rooms/combinations/new"' : '' %> aria-pressed="false">Belegung durchspielen</button></span><% } %>
+    <% } else { %><span class="fp-group"><button type="button" class="fp-single" data-probe<%- isModuleEnabled('room-booking') && can('rooms', 'write') ? ' data-combine="/admin/rooms/combinations/new"' : '' %> aria-pressed="false">Belegung durchspielen</button></span>
+    <% if (isModuleEnabled('room-booking') && can('rooms', 'read')) { %><span class="fp-day" data-occupancy="/admin/rooms/occupancy.json"><label class="check small"><input type="checkbox" data-day-on> Belegung am</label> <input type="date" data-day aria-label="Datum der Belegung"></span><% } %><% } %>
     <label class="check small"><input type="checkbox" data-names> Namen anzeigen</label>
     <span class="fp-group fp-zoom" role="group" aria-label="Vergrößerung">
       <button type="button" data-zoom="-1" aria-label="Kleiner">−</button>

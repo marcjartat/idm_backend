@@ -1,0 +1,19 @@
+<%- include('partials/head') %>
+<% const f = form; const isNew = !item; %>
+<p class="crumb"><a href="/admin/rooms/occupancy<%= f.first_date ? '?datum=' + encodeURIComponent(f.first_date) : '' %>">‹ Belegung</a></p>
+<div class="pagehead"><h1><%= isNew ? 'Räume sperren' : 'Sperre: ' + item.reason %></h1></div>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<form class="panel" method="post" action="/admin/rooms/occupancy/blocks<%= isNew ? '' : '/' + item.id %>">
+  <div class="grid">
+    <%- include('partials/field', { name: 'reason', label: 'Grund', value: f.reason, error: errors.reason, required: true, wide: true, placeholder: 'z. B. Umbau, Reinigung, interne Veranstaltung', hint: 'Nur in der Verwaltung sichtbar.' }) %>
+    <%- include('partials/field', { name: 'first_date', label: 'Erster Tag', type: 'date', value: f.first_date, error: errors.first_date, required: true }) %>
+    <%- include('partials/field', { name: 'start_time', label: 'Ab', type: 'time', value: f.start_time, error: errors.start_time, hint: 'Leer = ab Tagesbeginn' }) %>
+    <%- include('partials/field', { name: 'last_date', label: 'Letzter Tag', type: 'date', value: f.last_date, error: errors.last_date, hint: 'Leer = nur ein Tag' }) %>
+    <%- include('partials/field', { name: 'end_time', label: 'Bis', type: 'time', value: f.end_time, error: errors.end_time, hint: 'Leer = bis Tagesende' }) %>
+  </div>
+  <p class="small muted">Die Sperre gilt durchgehend von Beginn bis Ende. Ein Stockwerk oder Gebäude sperrt alle Räume darin.</p>
+  <%- include('room-booking/_pick', { rooms, label: 'Orte', error: errors.rooms }) %>
+  <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Sperren' : 'Änderungen speichern' %></button></div>
+</form>
+<% if (!isNew) { %><form method="post" action="/admin/rooms/occupancy/blocks/<%= item.id %>/delete" onsubmit="return confirm('Diese Sperre aufheben?')"><button class="btn ghost danger sm">Sperre aufheben</button></form><% } %>
+<%- include('partials/foot') %>

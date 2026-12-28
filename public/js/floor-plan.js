@@ -192,6 +192,7 @@
     drawAreas();
     drawLists();
     if (probe) showProbe();
+    if (day) showDay();
     if (reveal && areaEls.get(id)) areaEls.get(id).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -232,6 +233,56 @@
     if (unknown.length) out.push(html('p', { className: 'small muted', textContent: `Ohne erfassten Weg von einem Eingang, daher nicht berücksichtigt: ${unknown.join(', ')}.` }));
     $('[data-detail]').replaceChildren(...out);
   }
+
+  /* ---------- Ansicht: Belegung an einem Tag (Modul Raumbuchung) ---------- */
+
+  const DAY = [['busy', 'p-own', 'Belegt'], ['part', 'p-part', 'Teilweise belegt'], ['cut', 'p-cut', 'Zeitweise nicht erreichbar'], ['needed', 'p-needed', 'Als Zugang gebraucht'], ['free', 'p-free', 'Frei']];
+  const dayBox = $('[data-occupancy]');
+  let day = null; // { date, label, places }
+  let dayAsked = 0;
+  function paintDay() {
+    for (const el of areaEls.values()) {
+      const s = day && day.places[el.dataset.place];
+      for (const [key, cls] of DAY) el.classList.toggle(cls, !!s && s.state === key);
+    }
+  }
+  function showDay() {
+    paintDay();
+    const ids = [...new Set(data.areas.map((a) => a.location_id))].filter((id) => day.places[id]).sort((a, b) => place(a).name.localeCompare(place(b).name, 'de'));
+    const out = [html('h2', { textContent: `Belegung am ${day.label}` })];
+    for (const [key, cls, title] of DAY) {
+      const list = ids.filter((id) => day.places[id].state === key);
+      if (!list.length) continue;
+      out.push(html('h3', {}, html('i', { className: `fp-key ${cls}` }), title), html('ul', { className: 'plain small' }, ...list.map((id) => html('li', {}, html('b', { textContent: place(id).name }),
+        ...day.places[id].entries.flatMap((e) => [html('br'), `${e.time} `, html('a', { href: e.href, textContent: e.title }), e.kind === 'block' ? ' (gesperrt)' : e.draft ? ' (Entwurf)' : ''])))));
+    }
+    out.push(html('p', { className: 'small' }, html('a', { href: `/admin/rooms/occupancy?datum=${day.date}`, textContent: 'Zur Übersicht der Belegung' })));
+    $('[data-detail]').replaceChildren(...out);
+  }
+  function endDay() {
+    dayAsked += 1;
+    if (dayBox) $('[data-day-on]').checked = false;
+    if (day) { day = null; paintDay(); $('[data-detail]').replaceChildren(); }
+  }
+  async function loadDay() {
+    dayAsked += 1;
+    const mine = dayAsked;
+    let next;
+    try { const res = await fetch(`${dayBox.dataset.occupancy}?datum=${$('[data-day]').value}`, { headers: { Accept: 'application/json' } }); if (!res.ok) throw new Error(); next = await res.json(); } catch (err) {
+      if (mine === dayAsked) { endDay(); $('[data-detail]').replaceChildren(html('p', { className: 'errmsg', textContent: 'Die Belegung konnte nicht geladen werden.' })); }
+      return;
+    }
+    if (mine !== dayAsked) return;
+    day = next;
+    $('[data-day]').value = day.date;
+    showDay();
+  }
+  if (dayBox) {
+    const start = () => { if (probe) $('[data-probe]').click(); selected = null; redraw(); $('[data-day-on]').checked = true; loadDay(); };
+    $('[data-day-on]').addEventListener('change', (e) => { if (e.target.checked) start(); else endDay(); });
+    $('[data-day]').addEventListener('change', (e) => { if (e.target.value) start(); });
+  }
+
   let asked = 0;
   async function toggleProbe(id) {
     if (probe.has(id)) probe.delete(id); else probe.add(id);
@@ -251,6 +302,7 @@
   if (!editing) {
     const button = $('[data-probe]');
     button.addEventListener('click', () => {
+      endDay();
       probe = probe ? null : new Set();
       asked += 1;
       effects = { cut: [], needed: [] };

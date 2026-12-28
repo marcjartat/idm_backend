@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <div class="pagehead"><h1>Buchbare Räume</h1></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
-<p class="muted small">Im Aufbau: Hier legen Sie fest, was später gebucht werden kann. Belegung und Buchung folgen, öffentlich ist noch nichts zu sehen.</p>
+<p class="muted small">Im Aufbau: Hier legen Sie fest, was später gebucht werden kann. Die Buchung selbst folgt, öffentlich ist noch nichts zu sehen.</p>
 
 <section class="panel">
   <div class="pagehead"><h2>Kombinationen</h2><a class="btn sm" href="/admin/rooms/combinations/new">+ Neue Kombination</a></div>
@@ -43,4 +43,17 @@
   <div class="actions"><button class="btn" type="submit">Freigaben speichern</button></div>
   <% } %>
 </form>
+
+<section class="panel" id="laut">
+  <h2>Laute Nachbarräume</h2>
+  <p class="small muted">Zwei Räume, in denen man einander hört. Sind beide gleichzeitig belegt, erscheint ein Hinweis beim Termin und in der <a href="/admin/rooms/occupancy">Belegung</a>. Gesperrt wird nichts.</p>
+  <% if (noise.length) { %><ul class="plain"><% noise.forEach((p) => { %><li><form method="post" action="/admin/rooms/noise/delete" class="inline"><input type="hidden" name="a" value="<%= p.a.id %>"><input type="hidden" name="b" value="<%= p.b.id %>"><b><%= p.a.name %></b> und <b><%= p.b.name %></b> <% if (can('rooms', 'write')) { %><button class="btn ghost sm" type="submit">Entfernen</button><% } %></form></li><% }) %></ul><% } %>
+  <% if (can('rooms', 'write')) { const active = rooms.filter((r) => r.active); %>
+  <form method="post" action="/admin/rooms/noise#laut" class="occ-bar">
+    <% ['a', 'b'].forEach((n, i) => { %><select name="<%= n %>" aria-label="<%= i ? 'Zweiter' : 'Erster' %> Raum" required><option value="">– Raum wählen –</option><% active.forEach((r) => { %><option value="<%= r.id %>"<%= form[n] === r.id ? ' selected' : '' %>><%= '\u2003'.repeat(r.depth) + r.name %></option><% }) %></select><%= i ? '' : ' und ' %><% }) %>
+    <button class="btn sm" type="submit">Hinzufügen</button>
+  </form>
+  <% if (errors.noise) { %><p class="errmsg"><%= errors.noise %></p><% } %>
+  <% } %>
+</section>
 <%- include('partials/foot') %>

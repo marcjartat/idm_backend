@@ -1,0 +1,15 @@
+<%# Orte zum Ankreuzen. rooms: aus service.choices, label, error %>
+<div data-room-pick>
+<p class="small" aria-live="polite">Ausgewählt: <b data-chosen><%= rooms.filter((r) => r.checked).map((r) => r.name).join(', ') || 'noch nichts' %></b></p>
+<fieldset class="field room-pick<%= error ? ' err' : '' %>">
+  <legend class="lbl"><%= label %> *</legend>
+  <% rooms.forEach((r) => { %><label class="check" style="--depth: <%= r.depth %>"><input type="checkbox" name="rooms" value="<%= r.id %>" data-name="<%= r.name %>"<%= r.checked ? ' checked' : '' %>> <span><%= r.name %> <span class="muted small"><%= r.type %><%= r.capacity ? ' · ' + r.capacity + ' Plätze' : '' %></span></span></label><% }) %>
+  <% if (error) { %><small class="errmsg"><%= error %></small><% } %>
+</fieldset>
+</div>
+<script>
+document.querySelector('[data-room-pick]').addEventListener('change', (e) => {
+  const names = [...e.currentTarget.querySelectorAll(':checked')].map((c) => c.dataset.name);
+  e.currentTarget.querySelector('[data-chosen]').textContent = names.join(', ') || 'noch nichts';
+});
+</script>

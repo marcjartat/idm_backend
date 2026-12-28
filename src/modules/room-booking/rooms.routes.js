@@ -1,21 +1,24 @@
-// Verwaltung der Raumbuchung (/admin/rooms): Freigaben und Kombinationen
+// Verwaltung der Raumbuchung (/admin/rooms): Freigaben, Kombinationen, Belegung, Sperren, laute Nachbarn
 const express = require('express');
 const service = require('./rooms.service');
+const occupancy = require('./occupancy.service');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
 
-const NOTICES = { released: 'Freigaben gespeichert.', created: 'Kombination angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Kombination gelöscht. Die Räume sind noch da.' };
+const NOTICES = { released: 'Freigaben gespeichert.', created: 'Kombination angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Kombination gelöscht. Die Räume sind noch da.',
+  blocked: 'Räume gesperrt.', block_saved: 'Sperre gespeichert.', unblocked: 'Sperre aufgehoben.', noise: 'Gespeichert.' };
 const BASE = '/admin/rooms/combinations';
 
 const admin = express.Router();
 
-admin.get('/', asyncHandler(async (req, res) => {
-  const [rooms, combinations] = await Promise.all([service.overview(), service.combinations()]);
+async function renderList(req, res, { errors = {}, form = {}, status = 200 } = {}) {
+  const [rooms, combinations, noise] = await Promise.all([service.overview(), service.combinations(), occupancy.noiseList()]);
   const trs = await service.tr.allFor(combinations.map((c) => c.id));
-  res.render('room-booking/list', {
-    title: 'Buchbare Räume', rooms, notice: NOTICES[req.query.notice] || null,
+  res.status(status).render('room-booking/list', {
+    title: 'Buchbare Räume', rooms, noise, errors, form, notice: NOTICES[req.query.notice] || null,
     combinations: combinations.map((c) => ({ ...c, langs: service.tr.status(c, trs[c.id]) })),
   });
-}));
+}
+admin.get('/', asyncHandler((req, res) => renderList(req, res)));
 
 admin.post('/', asyncHandler(async (req, res) => {
   await service.setBookable(req.body, req.user);
@@ -60,6 +63,63 @@ admin.post('/combinations/:id', asyncHandler(async (req, res) => {
 admin.post('/combinations/:id/delete', asyncHandler(async (req, res) => {
   await service.remove(req.params.id);
   res.redirect(303, '/admin/rooms?notice=deleted');
+}));
+
+/* ---------- Laute Nachbarräume ---------- */
+
+admin.post('/noise', asyncHandler(async (req, res) => {
+  try {
+    await occupancy.addNoise(req.body);
+    res.redirect(303, '/admin/rooms?notice=noise#laut');
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    await renderList(req, res, { errors: err.errors, form: req.body, status: 422 });
+  }
+}));
+
+admin.post('/noise/delete', asyncHandler(async (req, res) => {
+  await occupancy.removeNoise(req.body);
+  res.redirect(303, '/admin/rooms?notice=noise#laut');
+}));
+
+/* ---------- Belegung und Sperren ---------- */
+
+admin.get('/occupancy', asyncHandler(async (req, res) => {
+  res.render('room-booking/occupancy', { title: 'Belegung', o: await occupancy.overview(req.query), notice: NOTICES[req.query.notice] || null });
+}));
+
+/** Stand eines Tags für die Farben im Raumplan */
+admin.get('/occupancy.json', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(await occupancy.dayForPlan(req.query.datum));
+}));
+
+async function renderBlock(res, { item = null, form, errors = {}, status = 200 }) {
+  res.status(status).render('room-booking/block', { title: item ? `Sperre: ${item.reason}` : 'Räume sperren', item, form, errors, rooms: await service.choices(form.rooms) });
+}
+
+admin.get('/occupancy/blocks/new', asyncHandler((req, res) => renderBlock(res, { form: { first_date: String(req.query.datum || ''), rooms: String(req.query.rooms || '').split(',').filter(Boolean) } })));
+
+const saveBlock = (notice) => asyncHandler(async (req, res) => {
+  try {
+    const id = await occupancy.saveBlock(req.params.id || null, req.body, req.user);
+    res.redirect(303, `/admin/rooms/occupancy?datum=${(await occupancy.blockOr404(id)).first_date}&notice=${notice}`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    await renderBlock(res, { item: req.params.id ? await occupancy.blockOr404(req.params.id) : null, form: req.body, errors: err.errors, status: 422 });
+  }
+});
+admin.post('/occupancy/blocks', saveBlock('blocked'));
+
+admin.get('/occupancy/blocks/:id', asyncHandler(async (req, res) => {
+  const item = await occupancy.blockOr404(req.params.id);
+  await renderBlock(res, { item, form: occupancy.blockForm(item) });
+}));
+admin.post('/occupancy/blocks/:id', saveBlock('block_saved'));
+
+admin.post('/occupancy/blocks/:id/delete', asyncHandler(async (req, res) => {
+  const { first_date: date } = await occupancy.blockOr404(req.params.id);
+  await occupancy.removeBlock(req.params.id);
+  res.redirect(303, `/admin/rooms/occupancy?datum=${date}&notice=unblocked`);
 }));
 
 module.exports = { admin };

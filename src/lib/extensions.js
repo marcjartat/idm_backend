@@ -11,6 +11,7 @@
 //   save(conn, entityId, values)  gelesene Werte in der Transaktion der Entität speichern
 //   copy(conn, fromId, toId)      eigene Daten beim Duplizieren eines Eintrags mitkopieren
 //   publishErrors(entityId)       → string[]  Gründe, warum nicht veröffentlicht werden darf
+//   warnings(entity)              → [{ text, href }]  Hinweise oben im Formular eines gespeicherten Eintrags; verhindern nichts
 //   deleteErrors(entityId)        → string[]  Gründe, warum nicht gelöscht werden darf (z. B. Buchungen vorhanden)
 //   cancelView, cancelForm(entity, user)  EJS-Partial und Daten für das Formular „Absagen“ (null = kein Abschnitt); data-confirm an
 //                                 angehakten Feldern ergänzt die Rückfrage
@@ -70,6 +71,12 @@ function create({ reserved = [] } = {}) {
   async function publishErrors(eventId) {
     const out = [];
     for (const ext of active()) if (ext.publishErrors) out.push(...(await ext.publishErrors(eventId)));
+    return out;
+  }
+
+  async function warnings(entity) {
+    const out = [];
+    for (const ext of active()) if (ext.warnings) out.push(...(await ext.warnings(entity)));
     return out;
   }
 
@@ -135,7 +142,7 @@ function create({ reserved = [] } = {}) {
       .map((ext) => ({ name: ext.name, view: ext.publicView, data: data[ext.name] }));
   }
 
-  return { extend, formSections, read, save, copy, publishErrors, deleteErrors, cancelSections, onCancelled, output, publicSections, filterIds, listBadges };
+  return { extend, formSections, read, save, copy, publishErrors, warnings, deleteErrors, cancelSections, onCancelled, output, publicSections, filterIds, listBadges };
 }
 
 module.exports = { create };

@@ -1,0 +1,49 @@
+<%- include('partials/head') %>
+<% const q = (date) => '/admin/rooms/occupancy?datum=' + date + (o.site ? '&standort=' + o.site : ''); const write = can('rooms', 'write'); %>
+<div class="pagehead"><h1>Belegung</h1><% if (write) { %><a class="btn" href="/admin/rooms/occupancy/blocks/new?datum=<%= o.from %>">+ Räume sperren</a><% } %></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<form class="occ-bar" method="get" action="/admin/rooms/occupancy">
+  <a class="btn ghost sm" href="<%= q(o.prev) %>" aria-label="Eine Woche zurück">‹</a>
+  <a class="btn ghost sm" href="<%= q(o.today) %>">Heute</a>
+  <a class="btn ghost sm" href="<%= q(o.next) %>" aria-label="Eine Woche weiter">›</a>
+  <label class="small">Ab <input type="date" name="datum" value="<%= o.from %>"></label>
+  <label class="small">Standort <select name="standort"><option value="">Alle</option><% o.sites.forEach((s) => { %><option value="<%= s.value %>"<%= s.value === o.site ? ' selected' : '' %>><%= s.label %></option><% }) %></select></label>
+  <button class="btn sm" type="submit">Anzeigen</button>
+</form>
+
+<% if (o.issues.length) { %>
+<section class="notice warn"><b>Das sollten Sie prüfen</b>
+  <ul class="occ-issues"><% o.issues.forEach((i) => { %><li><a href="<%= i.href %>"><%= i.text %></a></li><% }) %></ul>
+</section>
+<% } %>
+
+<p class="small occ-legend"><span class="occ-chip">Termin</span> <span class="occ-chip draft">Entwurf</span> <span class="occ-chip block">Gesperrt</span> <span class="muted">Leer = frei. Wer ein Stockwerk oder Gebäude belegt, belegt alle Räume darin.</span></p>
+<% if (!o.count) { %><p class="muted">In diesen Tagen ist nichts belegt.</p><% } %>
+<div class="scroll"><table class="table occ-table">
+  <thead><tr><th scope="col">Ort</th><% o.days.forEach((d) => { %><th scope="col"<%= d.date === o.today ? ' class="today"' : '' %>><%= d.label %></th><% }) %></tr></thead>
+  <tbody>
+  <% o.rows.forEach((r) => { %>
+  <tr>
+    <th scope="row"><span class="indent" style="--depth: <%= r.depth %>"></span><%= r.name %></th>
+    <% r.cells.forEach((c) => { %><td>
+      <% c.entries.forEach((e) => { %><a class="occ-chip<%= e.kind === 'block' ? ' block' : e.draft ? ' draft' : '' %>" href="<%= e.href %>" title="<%= e.title %>"><b><%= e.time %></b> <%= e.title %></a><% }) %>
+      <% if (!c.entries.length && c.part) { %><span class="muted small">teilweise belegt</span><% } %>
+      <% if (!c.entries.length && c.cut) { %><span class="small fp-warn">zeitweise nicht erreichbar</span><% } else if (!c.entries.length && c.needed) { %><span class="muted small">als Zugang gebraucht</span><% } %>
+    </td><% }) %>
+  </tr>
+  <% }) %>
+  </tbody>
+</table></div>
+
+<section class="panel">
+  <h2>Von Hand gesperrt</h2>
+  <% if (!o.blocks.length) { %><p class="muted small">Keine aktuellen oder kommenden Sperren.</p><% } else { %>
+  <div class="scroll"><table class="table">
+    <thead><tr><th>Grund</th><th>Zeitraum</th><th>Orte</th></tr></thead>
+    <tbody><% o.blocks.forEach((b) => { %><tr>
+      <td><a href="/admin/rooms/occupancy/blocks/<%= b.id %>"><%= b.reason %></a></td><td class="small"><%= b.when %></td><td class="small"><%= b.rooms.map((n) => n.name).join(', ') %></td>
+    </tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

@@ -13,12 +13,7 @@
       <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, placeholder: 'z. B. Saal 1 und 2' }) %>
       <%- include('partials/field', { name: 'capacity', label: 'Plätze (Richtwert)', type: 'number', min: 1, value: f.capacity, error: errors.capacity, hint: 'Eigene Angabe, sie wird nicht aus den Räumen berechnet.' }) %>
     </div>
-    <p class="small" id="room-chosen" aria-live="polite">Ausgewählt: <b><%= rooms.filter((r) => r.checked).map((r) => r.name).join(', ') || 'noch nichts' %></b></p>
-    <fieldset class="field room-pick<%= errors.rooms ? ' err' : '' %>">
-      <legend class="lbl">Räume *</legend>
-      <% rooms.forEach((r) => { %><label class="check" style="--depth: <%= r.depth %>"><input type="checkbox" name="rooms" value="<%= r.id %>" data-name="<%= r.name %>"<%= r.checked ? ' checked' : '' %>> <span><%= r.name %> <span class="muted small"><%= r.type %><%= r.capacity ? ' · ' + r.capacity + ' Plätze' : '' %></span></span></label><% }) %>
-      <% if (errors.rooms) { %><small class="errmsg"><%= errors.rooms %></small><% } %>
-    </fieldset>
+    <%- include('room-booking/_pick', { rooms, label: 'Räume', error: errors.rooms }) %>
     <%- include('partials/trfields', { fields: [{ name: 'name', label: 'Name' }], tr: trForm, de: f, errors }) %>
     <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: kann gebucht werden</label><% } %>
     <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Kombination anlegen' : 'Änderungen speichern' %></button></div>
@@ -37,10 +32,4 @@
   </aside>
   <% } %>
 </div>
-<script>
-document.querySelector('.room-pick').addEventListener('change', (e) => {
-  const names = [...e.currentTarget.querySelectorAll(':checked')].map((c) => c.dataset.name);
-  document.querySelector('#room-chosen b').textContent = names.join(', ') || 'noch nichts';
-});
-</script>
 <%- include('partials/foot') %>

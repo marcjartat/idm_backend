@@ -6,7 +6,7 @@
   <% if (!isNew) { %><span class="pill occ-<%= occurrence.status %>"><%= statuses[occurrence.status] %></span><% } %>
 </div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
-<% warnings.forEach((w) => { %><p class="notice warn"><%= w %></p><% }) %>
+<% warnings.forEach((w) => { %><p class="notice warn"><%= w.text || w %><% if (w.href && canPath(w.href, 'GET')) { %> <a href="<%= w.href %>">Ansehen</a><% } %></p><% }) %>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% ['sessions', 'duplicate', 'status'].forEach((k) => { if (errors[k]) { %><br><%= errors[k] %><% } }) %></p><% } %>
 
 <div class="layout">
