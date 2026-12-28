@@ -1,0 +1,21 @@
+<div class="fp-main">
+  <div class="fp-tools">
+    <% if (edit) { %>
+    <span class="fp-group" role="group" aria-label="Werkzeug">
+      <% if (plan.svg) { %><button type="button" data-tool="pick" aria-pressed="false">Form anklicken</button><% } %>
+      <button type="button" data-tool="rect" aria-pressed="false">Rechteck</button>
+      <button type="button" data-tool="polygon" aria-pressed="false">Vieleck</button>
+    </span>
+    <% } %>
+    <label class="check small"><input type="checkbox" data-names> Namen anzeigen</label>
+    <span class="fp-group fp-zoom" role="group" aria-label="Vergrößerung">
+      <button type="button" data-zoom="-1" aria-label="Kleiner">−</button>
+      <button type="button" data-zoom="0">Ganzer Plan</button>
+      <button type="button" data-zoom="1" aria-label="Größer">+</button>
+    </span>
+  </div>
+  <% if (edit) { %><p class="small muted fp-help" data-help role="status"></p><% } %>
+  <div class="fp-scroll" data-scroll tabindex="-1"><div class="fp-stage" data-stage></div></div>
+</div>
+<script type="application/json" id="fp-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
+<script src="<%= asset('js/floor-plan.js') %>" defer></script>

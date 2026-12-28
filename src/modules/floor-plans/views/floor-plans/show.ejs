@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<%- include('floor-plans/_crumb') %>
+<div class="pagehead">
+  <h1><%= plan.name %></h1>
+  <% if (can('locations', 'write')) { %><a class="btn" href="/admin/floor-plans/<%= plan.id %>/edit">Bearbeiten</a><% } %>
+</div>
+<% if (siblings.length) { %><p class="small">Weitere Pläne dieses Orts: <% siblings.forEach((s, i) => { %><%= i ? ' · ' : '' %><a href="/admin/floor-plans/<%= s.id %>"><%= s.name %></a><% }) %></p><% } %>
+<div class="fp" data-floor-plan="view">
+  <%- include('floor-plans/_stage', { edit: false }) %>
+  <aside class="panel side">
+    <div data-detail></div>
+    <h2>Auf diesem Plan</h2>
+    <ul class="plain fp-list" data-list></ul>
+    <% if (!areas.length) { %><p class="muted small">Noch nichts eingezeichnet.</p><% } %>
+  </aside>
+</div>
+<%- include('partials/foot') %>

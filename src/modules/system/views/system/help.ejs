@@ -6,6 +6,7 @@
   const link = (href, label) => (canPath(href, 'GET') ? `<a href="${href}">${label}</a>` : `<b>${label}</b>`);
   const has = {
     edit: can('events', 'write'),
+    plans: on('floor-plans') && can('locations', 'write'),
     bookings: on('bookings') && can('bookings', 'write'),
     participants: on('bookings') && can('participants', 'read'),
     proofs: on('bookings') && on('requirements') && can('requirements', 'write'),
@@ -18,6 +19,7 @@
     has.edit && ['anlegen', 'Neue Veranstaltung anlegen'],
     has.edit && ['termine', 'Termine anlegen und veröffentlichen'],
     has.edit && ['aendern', 'Ändern, kopieren, absagen'],
+    has.plans && ['raumplaene', 'Räume im Plan einzeichnen'],
     has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
     has.proofs && ['nachweise', 'Nachweise prüfen'],
     has.participants && ['teilnehmer', 'Teilnehmerlisten'],
@@ -92,6 +94,19 @@
     <dt>Veranstaltung nicht mehr anbieten</dt>
     <dd>Rechts „Archivieren“ wählen. Sie ist nicht mehr öffentlich, alle Daten bleiben erhalten.</dd>
   </dl>
+</section>
+<% } %>
+
+<% if (has.plans) { %>
+<section class="panel" id="raumplaene">
+  <h2>Räume im Plan einzeichnen</h2>
+  <ol>
+    <li>Unter <%- link('/admin/floor-plans', 'Raumpläne') %> den Ort wählen, den der Plan zeigt (z. B. das Gebäude), eine Datei hochladen und „Plan anlegen“ wählen. Am besten eignet sich SVG.</li>
+    <li>Mit „Form anklicken“ den Raum im Plan wählen. Trifft der Klick etwas Kleineres im Raum, z. B. einen Tisch, hilft „Nächstgrößere Form wählen“. Fehlt eine passende Form, zeichnen Sie sie mit „Rechteck“ oder „Vieleck“.</li>
+    <li>Rechts unter „Gehört zu“ einen vorhandenen Ort wählen oder „+ Neuer Ort“ und speichern. Der Name wird aus der Beschriftung im Plan vorgeschlagen.</li>
+  </ol>
+  <p class="small muted">Umgekehrt geht es auch: rechts unter „Noch nicht eingezeichnet“ einen Ort anklicken und dann seine Form wählen. Hat ein eingezeichneter Ort selbst einen Plan, führt ein Klick in der Ansicht dorthin.</p>
+  <p class="small muted">Liegt ein Raum am falschen Platz, z. B. weil das Stockwerk erst später dazukam: Unter <%- link('/admin/locations', 'Orte') %> lässt er sich auf den richtigen Ort ziehen, mehrere angehakte auch gemeinsam. Die Räume bleiben im Plan eingezeichnet.</p>
 </section>
 <% } %>
 

@@ -477,3 +477,48 @@ form:has([name=cancel_bookings][type=checkbox]:not(:checked)) .occ-cancel-on,for
 }
 @media(max-width:900px){.note{border-width:0 0 1px}.note textarea{height:3.2rem}.note textarea:focus{height:9rem}}
 @media print{.note{display:none!important}}
+
+/* Raumpläne */
+main:has(.fp){max-width:none!important}
+.fp{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:1.25rem;align-items:start;margin-bottom:1.25rem}
+.fp-tools{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:.5rem}
+.fp-group{display:inline-flex}.fp-zoom{margin-left:auto}
+.fp-group button{font:inherit;font-size:.88rem;padding:.35rem .75rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;margin-left:-1px}
+.fp-group button:first-child{border-radius:6px 0 0 6px;margin-left:0}.fp-group button:last-child{border-radius:0 6px 6px 0}
+.fp-group button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.fp-help{margin:.2rem 0 .5rem;min-height:3em}
+.fp-scroll{overflow:auto;max-height:78vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+.fp-stage{position:relative;width:100%;contain:paint}
+.fp-image{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fp-overlay{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fp-overlay.drawing{cursor:crosshair;touch-action:none;user-select:none}
+.fp-overlay path{vector-effect:non-scaling-stroke}
+.fp-area{cursor:pointer;outline:0}
+.fp-area path{fill:var(--area,var(--accent));fill-opacity:.22;stroke:var(--area,var(--accent));stroke-width:1.5px}
+.fp-area:hover path,.fp-area.hover path{fill-opacity:.42}.fp-area:focus-visible path{stroke-width:4px}
+.fp-area.on path{fill-opacity:.5;stroke-width:3px}
+.fp-overlay.drawing .fp-area{pointer-events:none}
+.fp-draft{pointer-events:none}.fp-draft path{fill:#f59e0b;fill-opacity:.35;stroke:#b45309;stroke-width:2px;stroke-dasharray:6 4}.fp-draft path.open{fill-opacity:.12}.fp-draft circle{fill:#b45309}
+.fp-names{pointer-events:none}.fp-names text{text-anchor:middle;dominant-baseline:middle;font-weight:600;fill:var(--ink);stroke:#fff;paint-order:stroke}
+.fp-list li{padding:.15rem .4rem;border-radius:5px}.fp-list li.on{background:var(--infobg)}
+.linklike{font:inherit;background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-align:left}.linklike:hover{text-decoration:underline}
+.fp [data-assign]{border-bottom:1px solid var(--line);margin-bottom:1rem;padding-bottom:.8rem}.fp [data-assign] .field{margin-bottom:.6rem}
+.fp-chips{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;font-size:.8rem;margin:0 0 .7rem}.fp-chips .chip{cursor:pointer;font:inherit}
+.fp [hidden]{display:none!important}
+.fp-cards{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:1rem}.fp-cards li{margin:0;display:grid;gap:.35rem;align-content:start}
+.fp-thumb{display:block;height:150px;background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden}.fp-thumb img{width:100%;height:100%;object-fit:contain}
+@media(max-width:900px){.fp{grid-template-columns:minmax(0,1fr)}.fp-zoom{margin-left:0}}
+
+/* Orte verschieben */
+.move-bar{display:flex;gap:.5rem .8rem;align-items:center;flex-wrap:wrap;margin:.6rem 0}
+.move-bar select{font:inherit;padding:.3rem .4rem;max-width:18rem}
+.move-notice{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}.move-notice form{margin:0}
+.tree tr[draggable=true]{cursor:grab}.tree tr.moving{opacity:.45}
+.tree tr.drop-over td{background:var(--infobg);box-shadow:inset 0 2px var(--accent),inset 0 -2px var(--accent)}
+.tree tr.just-moved td{background:var(--okbg)}
+.move-root{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);z-index:20;padding:.9rem 2rem;border:2px dashed var(--accent);border-radius:8px;background:var(--paper);font-weight:600}
+.move-root.drop-over{background:var(--infobg);border-style:solid}
+.move-badge{position:fixed;top:-100px;left:0;padding:.4rem .8rem;border-radius:6px;background:var(--accent);color:#fff;font-weight:600}
+@media(pointer:coarse){[data-move-hint]{display:none}}
+.tree td:first-child{white-space:nowrap}
+.tree .pill.gallery{display:inline-block;margin:0;white-space:nowrap}

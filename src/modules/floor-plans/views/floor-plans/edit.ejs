@@ -1,0 +1,51 @@
+<%- include('partials/head') %>
+<%- include('floor-plans/_crumb') %>
+<div class="pagehead">
+  <h1><%= plan.name %></h1>
+  <a class="btn ghost" href="/admin/floor-plans/<%= plan.id %>">Zur Ansicht</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+<div class="fp" data-floor-plan="edit">
+  <%- include('floor-plans/_stage', { edit: true }) %>
+  <aside class="panel side">
+    <form data-assign hidden>
+      <h2 data-assign-title>Neue Fläche</h2>
+      <p data-bigger hidden><button type="button" class="btn ghost sm">Nächstgrößere Form wählen</button></p>
+      <label class="field"><span class="lbl">Gehört zu</span><select name="location_id"></select></label>
+      <div data-new>
+        <label class="field"><span class="lbl">Name *</span><input name="new_name" maxlength="255" autocomplete="off"></label>
+        <p class="fp-chips" data-suggest hidden></p>
+        <label class="field"><span class="lbl">Art *</span><select name="new_type_id"><% types.forEach((t) => { %><option value="<%= t.id %>" data-key="<%= t.type_key %>"><%= t.label %></option><% }) %></select></label>
+        <label class="field"><span class="lbl">Liegt in</span><select name="new_parent_id"></select></label>
+        <label class="field"><span class="lbl">Plätze (Richtwert)</span><input name="new_capacity" type="number" min="1"></label>
+      </div>
+      <p class="errmsg" data-error role="alert" hidden></p>
+      <div class="actions"><button class="btn sm" type="submit">Speichern</button> <button class="btn ghost sm" type="button" data-cancel>Abbrechen</button></div>
+      <p data-existing hidden><button class="btn ghost sm" type="button" data-reshape>Form ersetzen</button> <button class="btn ghost danger sm" type="button" data-remove>Fläche entfernen</button><br><span class="small muted">Der Ort selbst bleibt bestehen.</span></p>
+    </form>
+    <h2>Eingezeichnet</h2>
+    <ul class="plain fp-list" data-list></ul>
+    <h2>Noch nicht eingezeichnet</h2>
+    <ul class="plain fp-list" data-missing></ul>
+    <p class="small muted">Ort anklicken und dann seine Form wählen oder zeichnen.</p>
+  </aside>
+</div>
+
+<details class="panel"<%= Object.keys(errors).length ? ' open' : '' %>>
+  <summary>Name, Bild austauschen, löschen</summary>
+  <form method="post" action="/admin/floor-plans/<%= plan.id %>">
+    <div class="grid"><%- include('partials/field', { name: 'name', label: 'Name', value: plan.name, error: errors.name, required: true }) %></div>
+    <div class="actions"><button class="btn sm" type="submit">Namen speichern</button></div>
+  </form>
+  <form method="post" action="/admin/floor-plans/<%= plan.id %>/image" enctype="multipart/form-data">
+    <label class="field<%= errors.upload ? ' err' : '' %>"><span class="lbl">Neues Bild</span>
+      <input type="file" name="image" accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp,image/gif" required>
+      <small class="hint">Die eingezeichneten Flächen bleiben. Sie passen, solange das neue Bild dieselben Maße hat.</small></label>
+    <div class="actions"><button class="btn ghost sm" type="submit">Bild austauschen</button></div>
+  </form>
+  <form method="post" action="/admin/floor-plans/<%= plan.id %>/delete" onsubmit="return confirm('Diesen Plan mit allen eingezeichneten Flächen löschen? Die Orte bleiben.')">
+    <button class="btn ghost danger sm">Plan löschen</button>
+  </form>
+</details>
+<%- include('partials/foot') %>

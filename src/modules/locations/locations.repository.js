@@ -87,11 +87,16 @@ async function update(conn, id, v, userId) {
   );
 }
 
+/** Nur den übergeordneten Ort ändern */
+async function setParent(conn, id, parentId, userId) {
+  await conn.query('UPDATE locations SET parent_id = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [parentId, userId, id]);
+}
+
 async function remove(id) {
   await db.query('DELETE FROM locations WHERE id = ?', [id]);
 }
 
 module.exports = {
   listTypes, findType, typeKeyExists, nextTypeSortOrder, insertType, updateType, deleteType,
-  listAll, insert, update, remove,
+  listAll, insert, update, setParent, remove,
 };

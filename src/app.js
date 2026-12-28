@@ -12,6 +12,7 @@ const modules = [
   require('./modules/files'),
   require('./modules/codes'), // Kern: QR-Codes mit hinterlegter Aktion, Scan-Seite /c/<token>
   require('./modules/locations'),
+  require('./modules/floor-plans'), // optional, Raumpläne: Orte in einem Bild einzeichnen
   require('./modules/events'),
   require('./modules/speakers'), // optional, erweitert Termine
   require('./modules/series'), // optional, Reihen gleichartiger Veranstaltungen

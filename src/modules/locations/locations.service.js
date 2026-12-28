@@ -234,6 +234,34 @@ async function update(id, body, user) {
   });
 }
 
+/**
+ * Verschiebt Orte samt ihren Unterorten unter einen anderen Ort (parentId leer = oberste Ebene), alle oder keinen.
+ * Ist mit einem Ort auch einer seiner Unterorte gewählt, bleibt der, wo er ist: Er wandert ohnehin mit.
+ * → { moved: [ids], from: gemeinsamer bisheriger Ort (null = oberste Ebene, undefined = verschiedene) }
+ */
+async function move(ids, parentId, user) {
+  const fail = (message) => { throw new ValidationError({ move: message }); };
+  const tree = await loadTree();
+  const chosen = new Set(ids);
+  if (!chosen.size) fail('Bitte zuerst Orte anhaken.');
+  const nodes = [...chosen].map((id) => tree.byId.get(id) || fail('Einen der Orte gibt es nicht mehr.'))
+    .filter((n) => !n.ancestors.some((a) => chosen.has(a.id)));
+  const parent = parentId ? tree.byId.get(parentId) : null;
+  if (parentId && !parent) fail('Den Zielort gibt es nicht mehr.');
+  if (parent && parent.is_online) fail('Online-Orte können keine Unterorte haben.');
+  if (parent && !parent.is_active) fail(`„${parent.name}“ ist deaktiviert.`);
+  const moving = nodes.filter((n) => (n.parent_id || null) !== (parent ? parent.id : null));
+  for (const n of moving) {
+    if (parent && (parent.id === n.id || parent.ancestors.some((a) => a.id === n.id))) fail(`„${n.name}“ kann nicht unter sich selbst oder einem seiner Unterorte liegen.`);
+    if (!parent && n.requires_parent) fail(`„${n.name}“ (${n.type_label}) braucht einen übergeordneten Ort.`);
+  }
+  await withTransaction(async (conn) => {
+    for (const n of moving) await repo.setParent(conn, n.id, parent ? parent.id : null, user.id);
+  });
+  const from = new Set(moving.map((n) => n.parent_id || null));
+  return { moved: moving.map((n) => n.id), from: from.size === 1 ? [...from][0] : undefined };
+}
+
 async function remove(id) {
   const { node } = await getOr404(id);
   if (node.children.length) throw new ValidationError({ delete: 'Der Ort hat Unterorte. Bitte diese zuerst verschieben oder löschen.' });
@@ -370,6 +398,6 @@ function toApi(n, ext = {}) {
 
 module.exports = {
   tr, addressApi, extensions, registerReference, loadTree, getOr404, descendantIds, rootOf, siteApi, idsInCities, readInput, toForm,
-  create, update, remove, usage, pathText, toApi,
+  create, update, move, remove, usage, pathText, toApi,
   readTypeInput, typeToForm, getTypeOr404, createType, updateType, deleteType,
 };

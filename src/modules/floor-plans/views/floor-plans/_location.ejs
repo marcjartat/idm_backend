@@ -1,0 +1,9 @@
+<% if (ext && ext.id && !ext.online) { %>
+<h2>Raumpläne</h2>
+<p class="small">
+  <% ext.own.forEach((p) => { %><a href="/admin/floor-plans/<%= p.id %>"><%= p.name %></a> <span class="muted">zeigt diesen Ort</span><br><% }) %>
+  <% ext.on.forEach((p) => { %><a href="/admin/floor-plans/<%= p.id %>"><%= p.name %></a> <span class="muted">hier eingezeichnet</span><br><% }) %>
+  <% if (!ext.own.length && !ext.on.length) { %><span class="muted">Noch auf keinem Plan.</span><br><% } %>
+  <% if (can('locations', 'write')) { %><a href="/admin/floor-plans?location=<%= ext.id %>#neu">+ Plan für diesen Ort</a><% } %>
+</p>
+<% } %>

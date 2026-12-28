@@ -1,0 +1,33 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Raumpläne</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Ein Plan zeigt einen Ort, z. B. ein Gebäude oder ein Stockwerk. Darauf sind Räume eingezeichnet und mit den <a href="/admin/locations">Orten</a> verbunden. Hat ein eingezeichneter Ort selbst einen Plan, führt ein Klick eine Ebene tiefer.</p>
+
+<% if (plans.length) { %>
+<ul class="fp-cards">
+  <% plans.forEach((p) => { %>
+  <li class="panel">
+    <a href="/admin/floor-plans/<%= p.id %>" class="fp-thumb"><img src="/admin/floor-plans/<%= p.id %>/image?v=<%= p.file_id %>" alt=""></a>
+    <b><a href="/admin/floor-plans/<%= p.id %>"><%= p.name %></a></b>
+    <span class="muted small"><%= p.node ? p.node.path.join(' · ') : '' %><br><%= p.areas === 1 ? '1 Fläche' : p.areas + ' Flächen' %> eingezeichnet<% if (can('locations', 'write')) { %> · <a href="/admin/floor-plans/<%= p.id %>/edit">Bearbeiten</a><% } %></span>
+  </li>
+  <% }) %>
+</ul>
+<% } else { %><p class="panel muted">Noch keine Raumpläne.</p><% } %>
+
+<% if (can('locations', 'write')) { %>
+<form class="panel" method="post" action="/admin/floor-plans" enctype="multipart/form-data" id="neu">
+  <h2>Neuer Plan</h2>
+  <div class="grid">
+    <%- include('partials/field', { name: 'location_id', label: 'Zeigt', type: 'select', required: true, value: form.location_id, error: errors.location_id, options: locationOptions,
+         hint: 'Die Räume auf dem Plan liegen unter diesem Ort. Fehlt er, legen Sie ihn zuerst unter „Orte“ an.' }) %>
+    <%- include('partials/field', { name: 'name', label: 'Name', value: form.name, error: errors.name, hint: 'Leer lassen übernimmt den Namen des Orts.' }) %>
+    <label class="field wide<%= errors.upload ? ' err' : '' %>"><span class="lbl">Datei *</span>
+      <input type="file" name="image" accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp,image/gif" required>
+      <small class="hint">Am besten SVG: Dann lassen sich vorhandene Formen einfach anklicken. Mit PNG, JPG, WebP oder GIF zeichnen Sie die Räume selbst ein.</small>
+      <% if (errors.upload) { %><small class="errmsg"><%= errors.upload %></small><% } %></label>
+  </div>
+  <div class="actions"><button class="btn" type="submit">Plan anlegen</button></div>
+</form>
+<% } %>
+<%- include('partials/foot') %>

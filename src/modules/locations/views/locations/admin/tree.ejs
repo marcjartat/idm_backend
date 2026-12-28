@@ -4,7 +4,11 @@
   <a class="btn" href="/admin/locations/new">+ Neuer Ort</a>
 </div>
 <%- include('locations/admin/_tabs', { active: 'locations' }) %>
+<% const movable = can('locations', 'write') && locations.length > 1; %>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice bad"><%= error %></p><% } %>
+<% if (moved) { %><div class="notice ok move-notice"><%= moved.text %><% if (moved.undo && movable) { %>
+  <form method="post" action="/admin/locations/move"><% moved.undo.ids.forEach((id) => { %><input type="hidden" name="ids" value="<%= id %>"><% }) %><input type="hidden" name="parent" value="<%= moved.undo.parent %>"><% if (showInactive) { %><input type="hidden" name="inactive" value="1"><% } %><button class="btn ghost sm">Rückgängig</button></form><% } %></div><% } %>
 <p class="muted small">Unterorte übernehmen Adresse, Zeitzone und Anfahrt vom übergeordneten Ort, solange sie keine eigenen haben.
   <% if (inactiveCount) { %>
   <% if (showInactive) { %><a href="/admin/locations">Deaktivierte ausblenden</a><% } else { %><a href="/admin/locations?inactive=1"><%= inactiveCount %> deaktivierte anzeigen</a><% } %>
@@ -13,13 +17,24 @@
 <% if (!locations.length) { %>
 <p class="panel muted">Noch keine Orte angelegt.</p>
 <% } else { %>
+<% if (movable) { %>
+<form class="move-bar" id="move" method="post" action="/admin/locations/move" data-move>
+  <span class="small muted" data-move-hint>Zum Verschieben einen Ort auf einen anderen ziehen. Mehrere zuerst anhaken und gemeinsam ziehen, oder:</span>
+  <% if (showInactive) { %><input type="hidden" name="inactive" value="1"><% } %>
+  <label class="small">Angehakte verschieben nach
+    <select name="parent"><option value="">– bitte wählen –</option><option value="root">Oberste Ebene</option><% targets.forEach((t) => { %><option value="<%= t.value %>"><%= t.label %></option><% }) %></select></label>
+  <button class="btn ghost sm" type="submit">Verschieben</button>
+</form>
+<div class="move-root" data-move-root hidden>Hier ablegen: oberste Ebene</div>
+<script src="<%= asset('js/locations-tree.js') %>" defer></script>
+<% } %>
 <div class="scroll">
 <table class="table tree">
   <thead><tr><th>Ort</th><th>Badge</th><th>Art</th><th>Adresse</th><th>Zeitzone</th><th>Plätze</th><th></th></tr></thead>
   <tbody>
   <% locations.forEach((n) => { const a = n.effective.address; const tz = n.effective.timezone; %>
-  <tr<%= n.is_active ? '' : ' class="inactive"' %>>
-    <td><span class="indent" style="--depth: <%= n.depth %>"></span><% if (n.depth) { %><span class="branch">└</span><% } %>
+  <tr<%= n.is_active ? '' : ' class="inactive"' %> data-id="<%= n.id %>" data-parent="<%= n.parent_id || '' %>" data-name="<%= n.name %>"<%= n.is_active && !n.is_online ? ' data-target' : '' %><%= n.requires_parent ? ' data-needs-parent' : '' %>>
+    <td><% if (movable) { %><input type="checkbox" form="move" name="ids" value="<%= n.id %>" aria-label="<%= n.name %> auswählen"<%= selected.includes(n.id) ? ' checked' : '' %>> <% } %><span class="indent" style="--depth: <%= n.depth %>"></span><% if (n.depth) { %><span class="branch">└</span><% } %>
       <a href="/admin/locations/<%= n.id %>"><b><%= n.name %></b></a><%- include("partials/langchips", { langs: n.langs }) %>
       <% if (!n.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
     <td class="small"><% if (n.effective.badge.value) { %><%- include('partials/badge', { b: n.effective.badge.value, text: n.name }) %><% if (n.effective.badge.source === 'inherited') { %> <span class="muted">geerbt</span><% } %><% } else { %><span class="muted">–</span><% } %></td>

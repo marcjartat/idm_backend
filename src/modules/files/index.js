@@ -121,6 +121,44 @@ async function createDocument(upload, userId, { conn = db } = {}) {
   return id;
 }
 
+/**
+ * Legt eine private Grafik an (z. B. Raumplan): SVG wird bereinigt (lib/svg), sonst JPG, PNG, WebP oder GIF.
+ * → { id, viewBox: [x, y, breite, höhe] }
+ */
+async function createGraphic(upload, userId) {
+  let buffer = upload.buffer;
+  let type;
+  let viewBox;
+  const kind = detectImageType(buffer);
+  if (kind) {
+    let info = null;
+    try { info = sizeOf(buffer); } catch (err) { /* unlesbar */ }
+    if (!info || !info.width || !info.height || info.type !== kind) throw new ValidationError({ upload: 'Die Datei ist kein lesbares Bild.' });
+    type = IMAGE_TYPES[kind];
+    // Hochkant fotografiert (EXIF): Browser zeigen das Bild gedreht
+    viewBox = info.orientation >= 5 ? [0, 0, info.height, info.width] : [0, 0, info.width, info.height];
+  } else {
+    if (!/<(\w+:)?svg[\s>]/i.test(buffer.toString('utf8'))) throw new ValidationError({ upload: 'Erlaubt sind SVG, PNG, JPG, WebP und GIF.' });
+    const clean = require('../../lib/svg').cleanSvg(buffer);
+    buffer = Buffer.from(clean.svg, 'utf8');
+    viewBox = clean.viewBox;
+    type = ['image/svg+xml', '.svg'];
+  }
+  const id = crypto.randomUUID();
+  const storageKey = await storage.save(buffer, type[1]);
+  try {
+    await db.query(
+      `INSERT INTO files (id, storage_key, original_name, mime_type, size_bytes, width, height, checksum, is_private, created_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      [id, storageKey, upload.originalname.slice(0, 255), type[0], buffer.length, Math.round(viewBox[2]), Math.round(viewBox[3]),
+        crypto.createHash('sha256').update(buffer).digest('hex'), userId]);
+  } catch (err) {
+    await storage.remove(storageKey);
+    throw err;
+  }
+  return { id, viewBox };
+}
+
 /** Datei an die Antwort schicken (nach der Zugriffsprüfung des Moduls). Private Dateien als Download. */
 async function sendFile(res, id) {
   const file = await findById(id);
@@ -184,6 +222,7 @@ module.exports = {
   findById,
   createImage,
   createDocument,
+  createGraphic,
   detectDocumentType,
   sendFile,
   updateMeta,

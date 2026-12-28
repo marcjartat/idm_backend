@@ -70,17 +70,52 @@ admin.post('/types/:id/delete', asyncHandler(async (req, res) => {
 
 /* ---------- Orte ---------- */
 
-admin.get('/', asyncHandler(async (req, res) => {
-  const showInactive = req.query.inactive === '1';
-  const { flat } = await service.loadTree();
+const ROOT = 'root'; // oberste Ebene im Auswahlfeld „Verschieben nach“
+
+/** Meldung nach dem Verschieben, mit Rückweg, wenn alle vom selben Ort kamen */
+function movedNotice(query, byId) {
+  if (query.moved === undefined) return null;
+  const nodes = String(query.moved).split(',').map((id) => byId.get(id)).filter(Boolean);
+  if (!nodes.length) return { text: 'Nichts verschoben: Die Orte liegen schon dort.' };
+  const parent = nodes[0].parent_id ? byId.get(nodes[0].parent_id) : null;
+  const back = query.from === ROOT || byId.has(query.from) ? query.from : null;
+  return {
+    text: `${nodes.length === 1 ? `„${nodes[0].name}“` : `${nodes.length} Orte`} verschoben: jetzt ${parent ? `unter „${parent.name}“` : 'auf oberster Ebene'}.`,
+    undo: back ? { ids: nodes.map((n) => n.id), parent: back } : null,
+  };
+}
+
+async function renderTree(req, res, { showInactive, error = null, selected = [], status = 200 }) {
+  const { flat, byId } = await service.loadTree();
   const trs = await service.tr.allFor(flat.map((n) => n.id));
-  res.render('locations/admin/tree', {
+  res.status(status).render('locations/admin/tree', {
     title: 'Orte',
     locations: flat.filter((n) => showInactive || n.is_active).map((n) => Object.assign(n, { langs: service.tr.status(n, trs[n.id]) })),
     inactiveCount: flat.filter((n) => !n.is_active).length,
     showInactive,
     notice: NOTICES[req.query.notice] || null,
+    moved: movedNotice(req.query, byId), error, selected,
+    targets: flat.filter((n) => n.is_active && !n.is_online).map((n) => ({ value: n.id, label: `${'\u2003'.repeat(n.depth)}${n.name} (${n.type_label})` })),
   });
+}
+
+admin.get('/', asyncHandler((req, res) => renderTree(req, res, { showInactive: req.query.inactive === '1' })));
+
+/** Orte verschieben (Ziehen in der Liste oder Auswahlfeld). ids: ein Wert oder mehrere */
+admin.post('/move', asyncHandler(async (req, res) => {
+  const ids = [].concat(req.body.ids || []).map(String);
+  const showInactive = req.body.inactive === '1';
+  try {
+    if (!req.body.parent) throw new ValidationError({ move: 'Bitte wählen, wohin die Orte verschoben werden.' });
+    const { moved, from } = await service.move(ids, req.body.parent === ROOT ? null : String(req.body.parent), req.user);
+    const q = new URLSearchParams({ moved: moved.slice(0, 100).join(',') });
+    if (from !== undefined && moved.length <= 100) q.set('from', from || ROOT);
+    if (showInactive) q.set('inactive', '1');
+    res.redirect(303, `/admin/locations?${q}`);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    await renderTree(req, res, { showInactive, error: err.errors.move, selected: ids, status: 422 });
+  }
 }));
 
 /** Formular für neuen oder bestehenden Ort. */
