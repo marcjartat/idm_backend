@@ -7,6 +7,7 @@
   const has = {
     edit: can('events', 'write'),
     plans: on('floor-plans') && can('locations', 'write'),
+    rooms: on('room-booking') && can('rooms', 'write'),
     bookings: on('bookings') && can('bookings', 'write'),
     participants: on('bookings') && can('participants', 'read'),
     proofs: on('bookings') && on('requirements') && can('requirements', 'write'),
@@ -20,6 +21,7 @@
     has.edit && ['termine', 'Termine anlegen und veröffentlichen'],
     has.edit && ['aendern', 'Ändern, kopieren, absagen'],
     has.plans && ['raumplaene', 'Räume im Plan einzeichnen'],
+    has.rooms && ['buchbare-raeume', 'Räume zur Buchung freigeben'],
     has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
     has.proofs && ['nachweise', 'Nachweise prüfen'],
     has.participants && ['teilnehmer', 'Teilnehmerlisten'],
@@ -115,6 +117,18 @@
     <li>Ist ein Raum wie das Foyer selbst buchbar, muss aber offen bleiben: anklicken und „Darf immer durchquert werden“ anhaken. Dort lassen sich auch Räume auf anderen Plänen verbinden.</li>
   </ol>
   <p class="small muted">Zum Prüfen in der Ansicht „Belegung durchspielen“ wählen und einen oder mehrere Räume anklicken. Der Plan zeigt, welche nicht mehr erreichbar sind und welche als Zugang gebraucht werden. Das ist nur eine Probe und ändert nichts.</p>
+</section>
+<% } %>
+
+<% if (has.rooms) { %>
+<section class="panel" id="buchbare-raeume">
+  <h2>Räume zur Buchung freigeben</h2>
+  <p>Unter <%- link('/admin/rooms', 'Buchbare Räume') %> legen Sie fest, was später gebucht werden kann. Belegung und Buchung folgen noch, öffentlich ist nichts zu sehen.</p>
+  <ol>
+    <li>Unter „Einzeln buchbar“ alle Räume anhaken, die man allein buchen kann. Räume, die es nur gemeinsam mit anderen gibt, bleiben ohne Häkchen.</li>
+    <li>Mit „+ Neue Kombination“ mehrere Räume zusammenfassen, z. B. zwei Säle mit offener Trennwand, und einen eigenen Namen und die Platzzahl angeben.</li>
+  </ol>
+  <p class="small muted">Ist eine Kombination gebucht, sind alle ihre Räume belegt. Ist einer ihrer Räume belegt, ist die Kombination nicht mehr verfügbar.<% if (on('floor-plans')) { %> Sind im Raumplan Zugänge erfasst, sehen Sie zusätzlich, durch welche Räume der Weg führt und welche Räume abgeschnitten wären. In „Belegung durchspielen“ lassen sich mehrere angeklickte Räume gleich „Als Kombination anlegen“.<% } %></p>
 </section>
 <% } %>
 

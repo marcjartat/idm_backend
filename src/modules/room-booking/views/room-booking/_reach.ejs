@@ -1,0 +1,7 @@
+<%# Hinweise aus dem Raumplan zu einer Kombination. r: { cut, needed, noWay, apart } oder null, wenn das Modul Raumpläne aus ist %>
+<% if (r) { %>
+<% if (r.needed.length) { %><span class="fp-warn">Der Weg führt durch <%= r.needed.map((x) => x.name).join(', ') %>, nicht Teil der Kombination.</span> Ist sie gebucht, sind diese Räume nicht mehr einzeln buchbar.<br><% } %>
+<% if (r.apart.length) { %><span class="fp-warn">Nicht direkt mit den übrigen Räumen verbunden: <%= r.apart.map((x) => x.name).join(', ') %>.</span><br><% } %>
+<% if (r.cut.length) { %>Ist sie gebucht, sind nicht mehr erreichbar: <%= r.cut.map((x) => x.name).join(', ') %>.<br><% } %>
+<% if (r.noWay.length) { %><span class="muted">Ohne erfassten Weg im Raumplan: <%= r.noWay.map((x) => x.name).join(', ') %>.</span><br><% } %>
+<% } %>

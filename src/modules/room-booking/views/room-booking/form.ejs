@@ -1,0 +1,46 @@
+<%- include('partials/head') %>
+<% const f = form || {}; const isNew = !item; %>
+<p class="crumb"><a href="/admin/rooms">‹ Buchbare Räume</a></p>
+<div class="pagehead">
+  <h1><%= isNew ? 'Neue Kombination' : item.name %></h1>
+  <% if (!isNew && !item.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= isNew ? '/admin/rooms/combinations' : '/admin/rooms/combinations/' + item.id %>">
+    <div class="grid">
+      <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, placeholder: 'z. B. Saal 1 und 2' }) %>
+      <%- include('partials/field', { name: 'capacity', label: 'Plätze (Richtwert)', type: 'number', min: 1, value: f.capacity, error: errors.capacity, hint: 'Eigene Angabe, sie wird nicht aus den Räumen berechnet.' }) %>
+    </div>
+    <p class="small" id="room-chosen" aria-live="polite">Ausgewählt: <b><%= rooms.filter((r) => r.checked).map((r) => r.name).join(', ') || 'noch nichts' %></b></p>
+    <fieldset class="field room-pick<%= errors.rooms ? ' err' : '' %>">
+      <legend class="lbl">Räume *</legend>
+      <% rooms.forEach((r) => { %><label class="check" style="--depth: <%= r.depth %>"><input type="checkbox" name="rooms" value="<%= r.id %>" data-name="<%= r.name %>"<%= r.checked ? ' checked' : '' %>> <span><%= r.name %> <span class="muted small"><%= r.type %><%= r.capacity ? ' · ' + r.capacity + ' Plätze' : '' %></span></span></label><% }) %>
+      <% if (errors.rooms) { %><small class="errmsg"><%= errors.rooms %></small><% } %>
+    </fieldset>
+    <%- include('partials/trfields', { fields: [{ name: 'name', label: 'Name' }], tr: trForm, de: f, errors }) %>
+    <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: kann gebucht werden</label><% } %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Kombination anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <% if (item.reach) { %>
+    <h2>Laut Raumplan</h2>
+    <p class="small"><%- include('room-booking/_reach', { r: item.reach }) %><% if (!item.reach.needed.length && !item.reach.cut.length && !item.reach.apart.length && !item.reach.noWay.length) { %>Frei erreichbar, und kein anderer Raum wird abgeschnitten.<% } %></p>
+    <% } %>
+    <dl class="meta">
+      <dt>Angelegt</dt><dd><%= formatDateTime(item.created_at) %></dd>
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(item.updated_at) %></dd>
+    </dl>
+    <form method="post" action="/admin/rooms/combinations/<%= item.id %>/delete" onsubmit="return confirm('Diese Kombination löschen? Die Räume bleiben.')"><button class="btn ghost danger sm">Löschen</button></form>
+  </aside>
+  <% } %>
+</div>
+<script>
+document.querySelector('.room-pick').addEventListener('change', (e) => {
+  const names = [...e.currentTarget.querySelectorAll(':checked')].map((c) => c.dataset.name);
+  document.querySelector('#room-chosen b').textContent = names.join(', ') || 'noch nichts';
+});
+</script>
+<%- include('partials/foot') %>

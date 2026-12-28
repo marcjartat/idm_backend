@@ -227,6 +227,8 @@
     else out.push(...list('p-own', 'Gebucht', [...probe].map(place), ''),
       ...list('p-cut', 'Nicht mehr erreichbar', effects.cut, 'Keiner.'),
       ...list('p-needed', 'Als Zugang gebraucht, einzeln nicht mehr buchbar', effects.needed, 'Keiner.'));
+    const combine = $('[data-probe]').dataset.combine;
+    if (combine && probe.size > 1) out.push(html('p', {}, html('a', { className: 'btn ghost sm', href: `${combine}?rooms=${[...probe].join(',')}`, textContent: 'Als Kombination anlegen' })));
     if (unknown.length) out.push(html('p', { className: 'small muted', textContent: `Ohne erfassten Weg von einem Eingang, daher nicht berücksichtigt: ${unknown.join(', ')}.` }));
     $('[data-detail]').replaceChildren(...out);
   }

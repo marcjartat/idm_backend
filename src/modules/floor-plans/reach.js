@@ -41,4 +41,23 @@ function effects(graph, ids) {
   return { cut, needed };
 }
 
-module.exports = { reachable, effects };
+/** Orte, die man vom ersten aus nicht erreicht, ohne die Gruppe (oder Durchgangsräume) zu verlassen */
+function apart(graph, ids) {
+  const owner = new Map();
+  for (const id of ids) for (const x of graph.family(id)) owner.set(x, id);
+  const inside = (x) => x && (owner.has(x) || graph.passages.has(x));
+  const seen = new Set(ids.slice(0, 1));
+  const node = (x) => owner.get(x) || x;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const { a, b } of graph.links) {
+      if (!inside(a) || !inside(b) || seen.has(node(a)) === seen.has(node(b))) continue;
+      seen.add(node(a)).add(node(b));
+      grew = true;
+    }
+  }
+  return ids.filter((id) => !seen.has(id));
+}
+
+module.exports = {
+  apart, reachable, effects };

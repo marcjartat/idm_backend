@@ -539,3 +539,8 @@ main:has(.fp){max-width:none!important}
 .fp-key.p-own{background:#1f6feb}.fp-key.p-cut{background:#cf222e}.fp-key.p-needed{background:#f59e0b}
 .fp [data-access]{border-bottom:1px solid var(--line);margin-bottom:1rem;padding-bottom:.8rem}.fp [data-access] select{width:100%}
 .fp [data-detail] h3{margin:.8rem 0 .2rem}
+
+/* Raumbuchung */
+.room-check{cursor:pointer}
+.room-pick{border:1px solid var(--line);border-radius:8px;padding:.6rem .9rem;margin:.8rem 0;max-height:26rem;overflow:auto}
+.room-pick .check{display:flex;padding-left:calc(var(--depth) * 1.4rem);margin:.15rem 0}

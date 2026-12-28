@@ -56,14 +56,23 @@ async function setPassage(body) {
   else await db.query('DELETE FROM location_passages WHERE location_id = ?', [node.id]);
 }
 
-/** Folgen, wenn diese Orte gemeinsam belegt sind → { cut, needed } mit id und Name */
-async function effects(ids) {
+/** Folgen je Gruppe gemeinsam belegter Orte → [{ cut, needed, noWay, apart }] mit id und Name.
+ *  noWay: kein Weg von einem Eingang erfasst; apart: innerhalb der Gruppe nicht mit dem ersten Ort verbunden */
+async function effectsFor(groups) {
   const tree = await locations.loadTree();
-  const known = ids.filter((id) => tree.byId.has(id));
-  const out = reach.effects(await graph(tree), known);
+  const g = await graph(tree);
+  const reached = reach.reachable(g);
   const named = (list) => list.map((id) => tree.byId.get(id)).filter(Boolean).map((n) => ({ id: n.id, name: n.name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  return { cut: named(out.cut), needed: named(out.needed) };
+  return groups.map((group) => {
+    const ids = group.filter((id) => tree.byId.has(id));
+    const out = reach.effects(g, ids);
+    // Ein Stockwerk hat selbst keinen Zugang; es zählt, ob einer seiner Räume einen hat
+    const noWay = ids.filter((id) => !g.family(id).some((x) => reached.has(x)));
+    return { cut: named(out.cut), needed: named(out.needed), noWay: named(noWay), apart: named(reach.apart(g, ids.filter((id) => !noWay.includes(id)))) };
+  });
 }
+
+const effects = async (ids) => (await effectsFor([ids]))[0];
 
 /** Angaben für einen Plan: Zugänge der eingezeichneten Orte, verbindbare Orte am selben Standort, Orte ohne Weg von einem Eingang */
 async function forPlan(tree, node, marked) {
@@ -81,4 +90,4 @@ async function forPlan(tree, node, marked) {
   };
 }
 
-module.exports = { add, place, remove, setPassage, effects, forPlan };
+module.exports = { add, place, remove, setPassage, effects, effectsFor, forPlan };

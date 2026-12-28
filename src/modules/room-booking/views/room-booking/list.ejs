@@ -1,0 +1,46 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Buchbare Räume</h1></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Im Aufbau: Hier legen Sie fest, was später gebucht werden kann. Belegung und Buchung folgen, öffentlich ist noch nichts zu sehen.</p>
+
+<section class="panel">
+  <div class="pagehead"><h2>Kombinationen</h2><a class="btn sm" href="/admin/rooms/combinations/new">+ Neue Kombination</a></div>
+  <p class="small muted">Mehrere Räume, die gemeinsam gebucht werden. Ist die Kombination gebucht, sind alle ihre Räume belegt. Ist einer der Räume belegt, ist sie nicht mehr verfügbar.</p>
+  <% if (!combinations.length) { %><p class="muted">Noch keine Kombinationen.</p><% } else { %>
+  <div class="scroll"><table class="table">
+    <thead><tr><th>Name</th><th>Räume</th><th>Plätze</th><% if (combinations.some((c) => c.reach)) { %><th>Laut Raumplan</th><% } %></tr></thead>
+    <tbody>
+    <% combinations.forEach((c) => { %>
+    <tr<%= c.is_active ? '' : ' class="inactive"' %>>
+      <td><a href="/admin/rooms/combinations/<%= c.id %>"><b><%= c.name %></b></a> <%- include('partials/langchips', { langs: c.langs }) %><% if (!c.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+      <td class="small"><%= c.rooms.map((n) => n.name + (n.is_active ? '' : ' (deaktiviert)')).join(', ') %></td>
+      <td class="small"><%= c.capacity || '' %></td>
+      <% if (c.reach) { %><td class="small"><%- include('room-booking/_reach', { r: c.reach }) %></td><% } %>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+</section>
+
+<form class="panel" method="post" action="/admin/rooms">
+  <h2>Einzeln buchbar</h2>
+  <p class="small muted">Nur angehakte Orte lassen sich einzeln buchen. Räume, die es nur in einer Kombination gibt, bleiben ohne Häkchen. Ein ganzes Stockwerk oder Gebäude belegt alle Räume darin.</p>
+  <% if (!rooms.length) { %><p class="muted">Noch keine Orte angelegt.</p><% } else { %>
+  <div class="scroll"><table class="table tree">
+    <thead><tr><th>Ort</th><th>Art</th><th>Plätze</th><% if (rooms.some((r) => r.through.length)) { %><th>Weg führt durch</th><% } %></tr></thead>
+    <tbody>
+    <% rooms.forEach((r) => { %>
+    <tr<%= r.active ? '' : ' class="inactive"' %>>
+      <td><span class="indent" style="--depth: <%= r.depth %>"></span><label class="room-check"><input type="checkbox" name="rooms" value="<%= r.id %>"<%= r.bookable ? ' checked' : '' %>> <%= r.name %></label><% if (!r.active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
+      <td class="small muted"><%= r.type %></td>
+      <td class="small"><%= r.capacity || '' %></td>
+      <% if (rooms.some((x) => x.through.length)) { %><td class="small"><%= r.through.join(', ') %></td><% } %>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <div class="actions"><button class="btn" type="submit">Freigaben speichern</button></div>
+  <% } %>
+</form>
+<%- include('partials/foot') %>

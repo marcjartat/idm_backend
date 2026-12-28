@@ -13,6 +13,8 @@ module.exports = {
   description: 'Pläne von Standorten, Gebäuden und Stockwerken (SVG oder Bild), in denen Räume eingezeichnet und mit Orten verbunden sind.',
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
+  /** Für andere Module: Folgen je Gruppe gemeinsam belegter Orte, siehe links.service */
+  effectsFor: (groups) => require('./links.service').effectsFor(groups),
   register(app) {
     require('../../lib/access').addPrefix('locations', '/admin/floor-plans');
     files.registerReference('floor_plans', 'file_id');
