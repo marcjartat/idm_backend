@@ -28,6 +28,7 @@
   const shapes = make('g', {}, overlay);
   const names = make('g', { class: 'fp-names' }, overlay);
   const doors = make('g', { class: 'fp-doors' }, overlay);
+  const lines = make('g', { class: 'fp-lines' }, overlay);
   const draft = make('g', { class: 'fp-draft' }, overlay);
   let tool = null; // Werkzeug des Editors; in der Ansicht immer null
   let probe = null; // Ansicht: Belegung durchspielen → Menge gewählter Orte
@@ -172,7 +173,7 @@
   function drawLists() {
     const items = data.areas.map((a) => ({ a, l: byId(a.location_id) })).sort((x, y) => x.l.path.localeCompare(y.l.path, 'de'));
     $('[data-list]').replaceChildren(...items.map(({ a, l }) => {
-      const li = listItem(l, () => select(a.id, true), l.capacity ? `${l.capacity} Plätze` : '');
+      const li = listItem(l, () => select(a.id, true), [l.capacity ? `${l.capacity} Plätze` : '', l.size].filter(Boolean).join(' · '));
       if (l.plan && !editing) li.append(' ', html('a', { href: `/admin/floor-plans/${l.plan.id}`, className: 'small', textContent: 'Plan öffnen' }));
       if (a.id === selected) li.classList.add('on');
       li.addEventListener('mouseenter', () => areaEls.get(a.id).classList.add('hover'));
@@ -202,7 +203,7 @@
     const l = byId(a.location_id);
     $('[data-detail]').replaceChildren(
       html('h2', { textContent: l.name }),
-      html('p', { className: 'small' }, [l.type, l.capacity && `${l.capacity} Plätze`, l.active ? '' : 'deaktiviert'].filter(Boolean).join(' · '),
+      html('p', { className: 'small' }, [l.type, l.capacity && `${l.capacity} Plätze`, l.size, l.active ? '' : 'deaktiviert'].filter(Boolean).join(' · '),
         html('br'), html('a', { href: `/admin/locations/${l.id}`, textContent: 'Ort öffnen' }),
         ...(l.plan ? [' · ', html('a', { href: `/admin/floor-plans/${l.plan.id}`, textContent: 'Plan öffnen' })] : [])));
   }
@@ -338,7 +339,8 @@
   let current = null; // { path, matrix, id?, replace? }: im Formular offen
   let stack = []; // Formen unter dem Mauszeiger, kleinste zuerst
   let points = []; // Vieleck
-  let start = null; // Rechteck
+  let start = null; // Rechteck, Strecke
+  let strip = null; // gemessene Strecke [x1, y1, x2, y2], wartet auf ihre Länge
   let busy = false;
 
   const HELP = {
@@ -346,13 +348,15 @@
     rect: 'Mit gedrückter Maustaste ein Rechteck aufziehen.',
     polygon: 'Ecken nacheinander anklicken. Fertig: ersten Punkt oder Eingabetaste. Rücktaste: ein Punkt zurück. Esc: abbrechen.',
     door: 'Zwei Räume nacheinander anklicken, zwischen denen man direkt gehen kann.',
+    measure: 'Entlang einer Wand mit bekannter Länge eine Linie ziehen. Je länger die Strecke, desto genauer.',
     entry: 'Den Raum dort anklicken, wo man von außen oder von einem frei zugänglichen Gang hineinkommt.',
   };
   function setTool(t) {
     tool = t;
     doorFrom = null;
-    points = []; start = null;
+    points = []; start = null; strip = null;
     draft.replaceChildren();
+    showMeasure();
     root.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
     overlay.classList.toggle('drawing', !!tool);
     const who = wanted ? `„${byId(wanted).name}“ einzeichnen: ` : '';
@@ -462,21 +466,24 @@
   }
 
   overlay.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || tool !== 'rect') return;
+    if (e.button !== 0 || (tool !== 'rect' && tool !== 'measure')) return;
     e.preventDefault();
+    if (tool === 'measure') { strip = null; showMeasure(); start = toPlan(e); overlay.setPointerCapture(e.pointerId); return; }
     if (!current || !current.replace) close();
     start = toPlan(e);
     overlay.setPointerCapture(e.pointerId);
   });
   overlay.addEventListener('pointermove', (e) => {
     if (tool === 'door' || tool === 'entry') { const a = areaAt(e); areaEls.forEach((el, id) => el.classList.toggle('hover', !!a && a.id === id)); return; }
-    if (tool === 'rect' && start) showDraft({ path: rectPath(start, toPlan(e)) });
+    if (tool === 'measure' && start) drawStrip(start, toPlan(e));
+    else if (tool === 'rect' && start) showDraft({ path: rectPath(start, toPlan(e)) });
     else if (tool === 'polygon' && points.length) drawPoints(toPlan(e));
     else if (tool === 'pick' && (!current || current.replace) && planSvg) { const el = shapesAt(e)[0]; showDraft(el ? shapeOf(el) : null); }
   });
   overlay.addEventListener('pointerleave', () => { if (tool === 'pick' && (!current || current.replace)) showDraft(null); });
   overlay.addEventListener('pointercancel', () => { start = null; showDraft(null); });
   overlay.addEventListener('pointerup', (e) => {
+    if (tool === 'measure' && start) { endStrip(start, toPlan(e)); start = null; return; }
     if (tool !== 'rect' || !start) return;
     const a = start; const b = toPlan(e);
     start = null;
@@ -512,6 +519,72 @@
       if (e.key === 'Backspace') { e.preventDefault(); points.pop(); drawPoints(); }
     }
   });
+
+  /* ---------- Ausmessen ---------- */
+
+  const measureBox = $('[data-measure]');
+  const lineForm = $('[data-measure-line]');
+  const areaForm = $('[data-measure-area]');
+  const metres = (a, b) => (Math.hypot(b[0] - a[0], b[1] - a[1]) * data.scale.metersPerUnit).toLocaleString('de-AT', { maximumFractionDigits: 2 });
+  function drawStrip(a, b) {
+    draft.replaceChildren();
+    make('path', { d: `M${a.join(' ')}L${b.join(' ')}`, class: 'open' }, draft);
+    help(data.scale.metersPerUnit ? `Laut Plan: ${metres(a, b)} m` : HELP.measure);
+  }
+  function endStrip(a, b) {
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < (12 * vw) / stage.clientWidth) { draft.replaceChildren(); return; }
+    strip = [...a, ...b];
+    drawStrip(a, b);
+    showMeasure();
+    lineForm.elements.value.focus({ preventScroll: true });
+  }
+  function measureError(text) { const e = $('[data-measure-error]'); e.textContent = text || ''; e.hidden = !text; }
+  function drawLines() {
+    lines.replaceChildren();
+    if (tool !== 'measure') return;
+    for (const m of data.scale.measures) if (m.line) make('path', { d: `M${m.line[0]} ${m.line[1]}L${m.line[2]} ${m.line[3]}` }, lines);
+  }
+  function showMeasure() {
+    measureBox.hidden = tool !== 'measure';
+    drawLines();
+    if (measureBox.hidden) return;
+    measureError('');
+    const s = data.scale;
+    $('[data-measure-state]').textContent = !s.metersPerUnit ? 'Eine einzige bekannte Länge oder Fläche genügt, dann sind alle Räume dieses Plans berechnet.'
+      : s.uneven ? 'Die Angaben passen nicht gut zusammen. Entweder ist eine falsch, oder der Plan ist nicht maßstäblich gezeichnet. Gerechnet wird mit dem Mittelwert.'
+        : s.measures.length > 1 ? 'Die Angaben passen zusammen. Alle Räume sind berechnet.' : 'Alle Räume sind berechnet. Eine zweite Angabe zeigt, ob der Plan maßstäblich ist.';
+    $('[data-measure-state]').classList.toggle('fp-warn', s.uneven);
+    $('[data-measures]').replaceChildren(...s.measures.map((m) => {
+      const b = html('button', { type: 'button', className: 'linklike small', textContent: 'entfernen' });
+      b.setAttribute('aria-label', `${m.text}: entfernen`);
+      b.addEventListener('click', () => sendMeasure(`/measures/${m.id}/delete`, {}));
+      return html('li', {}, m.text, ' ', ...(m.note ? [html('span', { className: m.bad ? 'fp-warn' : 'muted', textContent: m.note }), ' '] : []), b);
+    }));
+    lineForm.hidden = !strip;
+    areaForm.hidden = !!strip;
+    const drawn = [...new Set(data.areas.map((a) => a.location_id))].map(byId).sort((a, b) => a.path.localeCompare(b.path, 'de'));
+    const chosen = areaForm.elements.location_id.value;
+    areaForm.elements.location_id.replaceChildren(...drawn.map((l) => option(l.id, l.path)));
+    if (drawn.some((l) => l.id === chosen)) areaForm.elements.location_id.value = chosen;
+  }
+  async function sendMeasure(path, values) {
+    if (busy) return;
+    busy = true;
+    let error = 'Nicht gespeichert.';
+    try {
+      const { status, out } = await post(path, values);
+      if (status === 200 && out.areas) { data = { ...out, plan: data.plan }; error = ''; strip = null; draft.replaceChildren(); lineForm.reset(); areaForm.reset(); } else if (status === 422) error = Object.values(out.errors).join(' ');
+      else if (status === 401) error = 'Bitte neu anmelden.';
+    } catch (err) { error = 'Nicht gespeichert: keine Verbindung.'; }
+    busy = false;
+    redraw();
+    showMeasure();
+    measureError(error);
+    if (!error) help(HELP.measure);
+  }
+  lineForm.addEventListener('submit', (e) => { e.preventDefault(); if (strip) sendMeasure('/measures', { x1: strip[0], y1: strip[1], x2: strip[2], y2: strip[3], value: lineForm.elements.value.value }); });
+  areaForm.addEventListener('submit', (e) => { e.preventDefault(); sendMeasure('/measures', { location_id: areaForm.elements.location_id.value, value: areaForm.elements.value.value }); });
+  $('[data-measure-drop]').addEventListener('click', () => { strip = null; draft.replaceChildren(); showMeasure(); help(HELP.measure); });
 
   /* ---------- Zugänge erfassen ---------- */
 

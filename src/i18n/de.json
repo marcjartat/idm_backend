@@ -449,5 +449,7 @@
   "room.err.order": "Der letzte Tag liegt vor dem ersten.",
   "room.err.order_time": "Das Ende muss nach dem Beginn liegen.",
   "room.err.too_long": "Höchstens ein Jahr je Anfrage.",
-  "room.on_request": "auf Anfrage"
+  "room.on_request": "auf Anfrage",
+  "dim.about": "ca. {value}",
+  "dim.height": "Höhe {value}"
 }

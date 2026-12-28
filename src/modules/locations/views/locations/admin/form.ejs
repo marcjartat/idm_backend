@@ -51,6 +51,17 @@
     </div>
     <% } %>
 
+    <% if (!online) { const est = !isNew && node.measured; const de = (x, d) => Number(x.toFixed(d)).toLocaleString('de-AT', { useGrouping: false }); %>
+    <h2>Maße</h2>
+    <p class="small muted"><% if (est) { %>Leere Felder werden aus dem Raumplan berechnet (grau). Tragen Sie hier nur etwas ein, wenn Sie es genauer wissen.<% } else { %>Freiwillig.<% if (isModuleEnabled('floor-plans')) { %> Ist der Raum in einem ausgemessenen <a href="/admin/floor-plans">Raumplan</a> eingezeichnet, werden Fläche, Länge und Breite berechnet.<% } %><% } %></p>
+    <div class="grid room-find">
+      <%- include('partials/field', { name: 'area_sqm', label: 'Fläche (m²)', value: f.area_sqm, error: errors.area_sqm, placeholder: est ? de(est.area_sqm, est.area_sqm < 100 ? 1 : 0) : '' }) %>
+      <%- include('partials/field', { name: 'length_m', label: 'Länge (m)', value: f.length_m, error: errors.length_m, placeholder: est && est.length_m ? de(est.length_m, 1) : '' }) %>
+      <%- include('partials/field', { name: 'width_m', label: 'Breite (m)', value: f.width_m, error: errors.width_m, placeholder: est && est.width_m ? de(est.width_m, 1) : '' }) %>
+      <%- include('partials/field', { name: 'height_m', label: 'Höhe (m)', value: f.height_m, error: errors.height_m }) %>
+    </div>
+    <% } %>
+
     <h2>Weitere Angaben</h2>
     <div class="grid">
       <%- include('partials/field', { name: 'timezone', label: 'Zeitzone', value: f.timezone, error: errors.timezone, placeholder: inheritedTz,

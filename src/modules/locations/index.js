@@ -20,6 +20,8 @@ module.exports = {
     table: 'location_field_values',
     fk: 'location_id',
   },
+  /** Für Module, die Maße berechnen (Raumpläne), siehe dimensions.js */
+  registerEstimates: require('./dimensions').registerEstimates,
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'locations', label: 'Orte', prefixes: ['/admin/locations'] });

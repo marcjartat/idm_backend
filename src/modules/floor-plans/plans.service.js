@@ -3,6 +3,7 @@ const db = require('../../db/pool');
 const files = require('../files');
 const locations = require('../locations/locations.service');
 const links = require('./links.service');
+const measures = require('./measures.service');
 const { text, lengthErrors } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
@@ -106,7 +107,7 @@ async function addArea(planId, body, user) {
   const shape = readShape(body); // zuerst prüfen, damit bei Fehlern kein Ort entsteht
   const locationId = await locationFor(body, plan, user);
   const id = crypto.randomUUID();
-  await db.query('INSERT INTO floor_plan_areas (id, plan_id, location_id, path, matrix) VALUES (?, ?, ?, ?, ?)', [id, planId, locationId, shape.path, shape.matrix]);
+  await db.query('INSERT INTO floor_plan_areas (id, plan_id, location_id, path, matrix, unit_area, unit_length, unit_width) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [id, planId, locationId, shape.path, shape.matrix, ...measures.columns(shape)]);
   await touch(planId, user);
   return id;
 }
@@ -118,7 +119,7 @@ async function updateArea(planId, areaId, body, user) {
   if (!area) throw new HttpError(404, 'Fläche nicht gefunden');
   const shape = body.path ? readShape(body) : area;
   const locationId = body.location_id ? await locationFor(body, plan, user) : area.location_id;
-  await db.query('UPDATE floor_plan_areas SET location_id = ?, path = ?, matrix = ? WHERE id = ?', [locationId, shape.path, shape.matrix, areaId]);
+  await db.query('UPDATE floor_plan_areas SET location_id = ?, path = ?, matrix = ?, unit_area = ?, unit_length = ?, unit_width = ? WHERE id = ?', [locationId, shape.path, shape.matrix, ...measures.columns(shape), areaId]);
   await touch(planId, user);
   return areaId;
 }
@@ -146,7 +147,7 @@ async function load(id) {
     const own = planOf(n.id);
     const from = n.depth - node.depth;
     return {
-      id: n.id, name: n.name, type: n.type_label, capacity: n.capacity, active: !!n.is_active, depth: Math.max(0, from),
+      id: n.id, name: n.name, type: n.type_label, capacity: n.capacity, size: n.size, active: !!n.is_active, depth: Math.max(0, from),
       path: n.path.slice(node.depth + 1).join(' · ') || n.name,
       badge: n.effective.badge.value, plan: own ? { id: own.id, name: own.name } : null,
     };
@@ -159,6 +160,7 @@ async function load(id) {
     node, up,
     siblings: plans.filter((p) => p.location_id === node.id && p.id !== id),
     areas: rows.filter((r) => tree.byId.has(r.location_id)).map((r) => ({ id: r.id, location_id: r.location_id, path: r.path, matrix: r.matrix })),
+    scale: await measures.forPlan(id, tree),
     // Auch Orte zeigen, die eingezeichnet sind, inzwischen aber woanders liegen
     access: await links.forPlan(tree, node, new Set([...marked].filter((x) => tree.byId.has(x)))),
     locations: tree.flat.filter((n) => !n.is_online && (marked.has(n.id) || (inside.has(n.id) && n.is_active))).map(info),
@@ -166,7 +168,7 @@ async function load(id) {
 }
 
 /** Nur was der Browser braucht */
-const clientData = (d) => ({ plan: d.plan, areas: d.areas, locations: d.locations, access: d.access, home: d.node.id });
+const clientData = (d) => ({ plan: d.plan, areas: d.areas, locations: d.locations, access: d.access, scale: d.scale, home: d.node.id });
 
 /* ---------- Formular eines Orts ---------- */
 

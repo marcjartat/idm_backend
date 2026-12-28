@@ -253,7 +253,7 @@ async function findRooms(span) {
     const issues = describe(await findIssues([requestItem(r, tree), ...items], ctx, r.id), tree, r.id);
     const cents = requests.estimate(t, span);
     list.push({
-      ...t, issues, state: issues.some((i) => i.type === 'double') ? 'busy' : 'free', small: !!(span.persons && t.capacity && span.persons > t.capacity),
+      ...t, size: requests.sizeText(t.dimensions), issues, state: issues.some((i) => i.type === 'double') ? 'busy' : 'free', small: !!(span.persons && t.capacity && span.persons > t.capacity),
       open: await requests.rivals(r, { tree, open }), price: requests.priceLine({ price_cents: cents }),
     });
   }

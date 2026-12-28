@@ -18,6 +18,15 @@ function int(value, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
   return { value: n, error: null };
 }
 
+/** Zahl über 0 mit höchstens zwei Nachkommastellen, Komma oder Punkt. Leer ergibt null. → { value, error } */
+function decimal(value, { max = 1000000 } = {}) {
+  const s = text(value);
+  if (s === null) return { value: null, error: null };
+  const n = Number(s.replace(',', '.'));
+  if (!/^\d+([.,]\d{1,2})?$/.test(s) || n <= 0 || n > max) return { value: null, error: `Bitte eine Zahl wie 12,5 angeben, höchstens ${max}.` };
+  return { value: n, error: null };
+}
+
 function slugify(value) {
   return String(value || '')
     .toLowerCase()
@@ -51,4 +60,4 @@ function lengthErrors(values, limits) {
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-module.exports = { text, int, slugify, toKey, lengthErrors, SLUG_RE, KEY_RE };
+module.exports = { text, int, decimal, slugify, toKey, lengthErrors, SLUG_RE, KEY_RE };

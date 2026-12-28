@@ -19,7 +19,7 @@
 <div class="scroll"><table class="table">
   <thead><tr><th>Raum</th><th>Plätze</th><th>Preis</th><th>In diesem Zeitraum</th><th></th></tr></thead>
   <tbody><% result.rooms.forEach((r) => { %><tr<%= r.state === 'busy' ? ' class="inactive"' : '' %>>
-    <td><b><%= r.name %></b><% if (r.rooms.length || r.site) { %><div class="small muted"><%= r.rooms.join(', ') || r.site %></div><% } %></td>
+    <td><b><%= r.name %></b><% if (r.rooms.length || r.site) { %><div class="small muted"><%= r.rooms.join(', ') || r.site %></div><% } %><% if (r.size) { %><div class="small"><%= r.size %></div><% } %></td>
     <td class="small"><%= r.capacity || '–' %><% if (r.small) { %><div class="fp-warn">zu klein</div><% } %></td>
     <td class="small"><%= r.price %></td>
     <td class="small"><span class="pill <%= r.state === 'busy' ? 'st-archived' : 'bk-confirmed' %>"><%= r.state === 'busy' ? 'Belegt' : 'Frei' %></span>

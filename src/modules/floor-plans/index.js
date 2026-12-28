@@ -19,6 +19,7 @@ module.exports = {
     require('../../lib/access').addPrefix('locations', '/admin/floor-plans');
     files.registerReference('floor_plans', 'file_id');
     locations.registerReference('floor_plans', 'location_id', 'Raumplan/Raumpläne');
+    locations.registerEstimates(async () => (modules.isEnabled('floor-plans') ? require('./measures.service').estimates() : new Map()));
     locations.extend(service.makeExtension(() => modules.isEnabled('floor-plans')));
     app.use('/admin/floor-plans', modules.gate('floor-plans', routes.admin));
     app.locals.nav.push({ href: '/admin/floor-plans', label: 'Raumpläne', order: 15.1, group: 'content', module: 'floor-plans', sub: true });

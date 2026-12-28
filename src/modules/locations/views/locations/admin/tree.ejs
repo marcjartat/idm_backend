@@ -30,7 +30,7 @@
 <% } %>
 <div class="scroll">
 <table class="table tree">
-  <thead><tr><th>Ort</th><th>Badge</th><th>Art</th><th>Adresse</th><th>Zeitzone</th><th>Plätze</th><th></th></tr></thead>
+  <thead><tr><th>Ort</th><th>Badge</th><th>Art</th><th>Adresse</th><th>Zeitzone</th><th>Plätze, Maße</th><th></th></tr></thead>
   <tbody>
   <% locations.forEach((n) => { const a = n.effective.address; const tz = n.effective.timezone; %>
   <tr<%= n.is_active ? '' : ' class="inactive"' %> data-id="<%= n.id %>" data-parent="<%= n.parent_id || '' %>" data-name="<%= n.name %>"<%= n.is_active && !n.is_online ? ' data-target' : '' %><%= n.requires_parent ? ' data-needs-parent' : '' %>>
@@ -44,7 +44,7 @@
       <% } else if (a.value) { %><span class="<%= a.source === 'inherited' ? 'muted' : '' %>"><%= [a.value.street, [a.value.postal_code, a.value.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') %></span><% if (a.source === 'inherited') { %> <span class="src src-file">geerbt</span><% } %>
       <% } else { %><span class="muted">–</span><% } %></td>
     <td class="small"><span class="<%= tz.source === 'own' ? '' : 'muted' %>"><%= tz.value %></span></td>
-    <td class="small"><%= n.capacity || '' %></td>
+    <td class="small"><%= n.capacity || '' %><% if (n.size) { %><div class="muted"><%= n.size %></div><% } %></td>
     <td class="small"><% if (n.is_active && !n.is_online) { %><a href="/admin/locations/new?parent=<%= n.id %>">+ Unterort</a><% } %></td>
   </tr>
   <% }) %>

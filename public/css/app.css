@@ -564,3 +564,5 @@ main:has(.fp){max-width:none!important}
 .occ-chip.rental{background:#8250df}
 .grid.room-find{grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))}
 form:has([name=confirm][type=checkbox]:not(:checked)) .room-notify{display:none}
+.fp-lines{pointer-events:none}.fp-lines path{stroke:#b45309;stroke-width:3px;vector-effect:non-scaling-stroke}
+[data-measure]{padding-bottom:.8rem;margin-bottom:.8rem;border-bottom:1px solid var(--line)}

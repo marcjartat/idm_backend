@@ -4,6 +4,7 @@ const config = require('../../config');
 const files = require('../files');
 const service = require('./plans.service');
 const links = require('./links.service');
+const measures = require('./measures.service');
 const locations = require('../locations/locations.service');
 const locationsRepo = require('../locations/locations.repository');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
@@ -102,6 +103,10 @@ admin.post('/:id/links', linkJson((plan, req) => links.add(plan, req.body, req.u
 admin.post('/:id/links/:linkId', linkJson((plan, req) => links.place(plan, req.params.linkId, req.body)));
 admin.post('/:id/links/:linkId/delete', linkJson((plan, req) => links.remove(req.params.linkId)));
 admin.post('/:id/passages', linkJson((plan, req) => links.setPassage(req.body)));
+
+/* Ausmessen: bekannte Längen und Flächen */
+admin.post('/:id/measures', linkJson((plan, req) => measures.add(plan, req.body, req.user)));
+admin.post('/:id/measures/:measureId/delete', linkJson((plan, req) => measures.remove(plan, req.params.measureId)));
 
 /** Probe: Was fällt weg, wenn diese Orte gemeinsam belegt sind? */
 admin.get('/:id/effects', asyncHandler(async (req, res) => {

@@ -4,7 +4,8 @@ const db = require('../../db/pool');
 const { withTransaction } = require('../../db/pool');
 const repo = require('./locations.repository');
 const extensions = require('./extensions');
-const { text, int, toKey, lengthErrors, KEY_RE } = require('../../lib/input');
+const { text, int, decimal, toKey, lengthErrors, KEY_RE } = require('../../lib/input');
+const dimensions = require('./dimensions');
 const { richText, toPlainText } = require('../../lib/richtext');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const color = require('../../lib/color');
@@ -66,7 +67,7 @@ function effectiveOf(n, ancestors) {
  */
 async function loadTree(lang = i18n.MAIN) {
   lang = i18n.pick(lang);
-  let rows = await repo.listAll();
+  let [rows, estimates] = await Promise.all([repo.listAll(), dimensions.estimates()]); // eslint-disable-line prefer-const
   if (lang !== i18n.MAIN) {
     const t = await tr.forLang(rows.map((r) => r.id), lang);
     rows = rows.map((r) => {
@@ -88,6 +89,9 @@ async function loadTree(lang = i18n.MAIN) {
     n.depth = ancestors.length;
     n.path = [...ancestors.map((a) => a.name), n.name];
     n.effective = effectiveOf(n, ancestors);
+    n.measured = estimates.get(n.id) || null; // aus dem Raumplan berechnet
+    n.dimensions = n.is_online ? null : dimensions.of(n, n.measured);
+    n.size = dimensions.text(n.dimensions, lang); // 'ca. 677 m² (38,1 × 17,8 m)' oder ''
     flat.push(n);
     for (const c of n.children) visit(c, [...ancestors, n]);
   };
@@ -174,6 +178,13 @@ async function readInput(body, { node = null, tree }) {
   if (cap.error) errors.capacity = cap.error;
   v.capacity = cap.value;
 
+  for (const [f, max] of [['area_sqm', 1000000], ['length_m', 10000], ['width_m', 10000], ['height_m', 1000]]) {
+    const d = online ? { value: null } : decimal(body[f], { max });
+    if (d.error) errors[f] = d.error;
+    v[f] = d.value;
+  }
+  if (!v.length_m !== !v.width_m && !errors.length_m && !errors.width_m) errors[v.length_m ? 'width_m' : 'length_m'] = 'Bitte Länge und Breite gemeinsam angeben.';
+
   const b = color.readBadge(body);
   v.badge_bg = b.values.bg;
   v.badge_fg = b.values.fg;
@@ -199,6 +210,7 @@ function toForm(n) {
     name: n.name, type_id: n.type_id, parent_id: s(n.parent_id),
     street: s(n.street), postal_code: s(n.postal_code), city: s(n.city), country_code: s(n.country_code),
     timezone: s(n.timezone), directions: s(n.directions), capacity: s(n.capacity),
+    ...Object.fromEntries(['area_sqm', 'length_m', 'width_m', 'height_m'].map((k) => [k, n[k] == null ? '' : String(Number(n[k])).replace('.', ',')])),
     online_url: s(n.online_url), is_active: n.is_active ? '1' : '',
     ...color.badgeToForm(n.badge_bg, n.badge_fg),
   };

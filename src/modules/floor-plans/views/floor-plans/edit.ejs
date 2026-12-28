@@ -24,6 +24,22 @@
       <div class="actions"><button class="btn sm" type="submit">Speichern</button> <button class="btn ghost sm" type="button" data-cancel>Abbrechen</button></div>
       <p data-existing hidden><button class="btn ghost sm" type="button" data-reshape>Form ersetzen</button> <button class="btn ghost danger sm" type="button" data-remove>Fläche entfernen</button><br><span class="small muted">Der Ort selbst bleibt bestehen.</span></p>
     </form>
+    <div data-measure hidden>
+      <h2>Ausmessen</h2>
+      <p class="small muted" data-measure-state></p>
+      <ul class="plain small" data-measures></ul>
+      <form data-measure-line hidden>
+        <label class="field"><span class="lbl">Länge der Strecke in Metern *</span><input name="value" inputmode="decimal" autocomplete="off" placeholder="z. B. 12,5"></label>
+        <div class="actions"><button class="btn sm" type="submit">Speichern</button> <button class="btn ghost sm" type="button" data-measure-drop>Verwerfen</button></div>
+      </form>
+      <form data-measure-area>
+        <p class="small"><b>Oder die Fläche eines Raums</b></p>
+        <label class="field"><span class="lbl">Raum</span><select name="location_id"></select></label>
+        <label class="field"><span class="lbl">Fläche in m²</span><input name="value" inputmode="decimal" autocomplete="off" placeholder="z. B. 120,5"></label>
+        <div class="actions"><button class="btn ghost sm" type="submit">Speichern</button></div>
+      </form>
+      <p class="errmsg" data-measure-error role="alert" hidden></p>
+    </div>
     <div data-access hidden>
       <h2>Zugänge</h2>
       <ul class="plain" data-access-list></ul>

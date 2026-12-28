@@ -9,6 +9,7 @@ const i18n = require('../../lib/i18n');
 const mailer = require('../../lib/mailer');
 const time = require('../../lib/time');
 const locations = require('../locations/locations.service');
+const dimensions = require('../locations/dimensions');
 const rooms = require('./rooms.service');
 const { parseMoney, moneyInput, estimate } = require('./price');
 const { text, int } = require('../../lib/input');
@@ -27,11 +28,11 @@ async function targets(lang = i18n.MAIN, { all = false } = {}) {
   const site = (n) => { const root = locations.rootOf(row(n)); return root.id === n.id ? null : root.name; };
   const prices = (x) => ({ price_day_cents: x ? x.price_day_cents : null, price_hour_cents: x ? x.price_hour_cents : null });
   const single = tree.flat.filter((n) => !n.is_online && (all || (n.is_active && priced.has(n.id) && priced.get(n.id).is_active))).map((n) => ({
-    id: n.id, kind: 'room', name: n.name, site: site(n), capacity: n.capacity, ids: [n.id], rooms: [], ...prices(priced.get(n.id)),
+    id: n.id, kind: 'room', name: n.name, site: site(n), capacity: n.capacity, dimensions: n.dimensions, ids: [n.id], rooms: [], ...prices(priced.get(n.id)),
     available: !!(n.is_active && priced.has(n.id) && priced.get(n.id).is_active),
   }));
   const groups = combos.filter((c) => all || (c.is_active && c.rooms.every((n) => n.is_active))).map((c) => ({
-    id: c.id, kind: 'combination', name: (names[c.id] && names[c.id].name) || c.name, site: site(c.rooms[0]), capacity: c.capacity,
+    id: c.id, kind: 'combination', name: (names[c.id] && names[c.id].name) || c.name, site: site(c.rooms[0]), capacity: c.capacity, dimensions: dimensions.sum(c.rooms.map((n) => row(n).dimensions)),
     ids: c.rooms.map((n) => n.id), rooms: c.rooms.map((n) => row(n).name), ...prices(c), available: !!c.is_active && c.rooms.every((n) => n.is_active),
   }));
   return [...single, ...groups];
@@ -250,12 +251,12 @@ const targetToApi = (t, lang) => ({
 const priceLine = (r, lang) => (r.price_cents == null ? i18n.t(lang, 'room.on_request') : money(r.price_cents, lang));
 
 const toApi = (r, lang) => ({
-  number: r.number, status: r.status, status_text: i18n.t(lang, `room.status.${r.status}`), room: { id: r.target.id, kind: r.target.kind, name: r.target.name },
+  number: r.number, lang: i18n.pick(r.lang), status: r.status, status_text: i18n.t(lang, `room.status.${r.status}`), room: { id: r.target.id, kind: r.target.kind, name: r.target.name },
   first_date: r.first_date, start_time: r.start_time, last_date: r.last_date, end_time: r.end_time, when_text: r.when, persons: r.persons,
   requester: { first_name: r.first_name, last_name: r.last_name, company: r.company, email: r.email, phone: r.phone }, message: r.message, reply: r.reply,
   price: { cents: r.price_cents, currency: r.currency, text: priceLine(r, lang), final: r.status === 'confirmed' }, note: i18n.t(lang, `room.note.${r.status}`), page_url: pageUrl(r.access_token),
 });
 
 module.exports = {
-  STATUSES, targets, targetOr404, priceText, priceLine, privacyUrl, readSpan, create, confirmNew, estimate, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, money, moneyInput,
+  STATUSES, targets, targetOr404, priceText, priceLine, privacyUrl, readSpan, create, confirmNew, estimate, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, sizeText: dimensions.text, money, moneyInput,
 };

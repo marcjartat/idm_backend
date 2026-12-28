@@ -449,5 +449,7 @@
   "room.err.order": "The last day is before the first day.",
   "room.err.order_time": "The end must be after the start.",
   "room.err.too_long": "At most one year per request.",
-  "room.on_request": "on request"
+  "room.on_request": "on request",
+  "dim.about": "approx. {value}",
+  "dim.height": "height {value}"
 }
