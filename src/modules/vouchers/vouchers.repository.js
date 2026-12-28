@@ -1,11 +1,12 @@
 const db = require('../../db/pool');
+const kinds = require('../orders/kinds');
 
 const DATE = (col) => `DATE_FORMAT(${col}, '%Y-%m-%d')`;
 const COLS = `v.*, ${DATE('v.valid_from')} AS valid_from, ${DATE('v.valid_until')} AS valid_until,
   cu.name AS created_by_name, uu.name AS updated_by_name`;
 const FROM = 'FROM vouchers v LEFT JOIN users cu ON cu.id = v.created_by_user_id LEFT JOIN users uu ON uu.id = v.updated_by_user_id';
-// Buchungen, die einen Rabattcode „verbrauchen“ (stornierte, abgelehnte und verfallene zählen nicht)
-const USING = "b.status NOT IN ('cancelled', 'declined', 'expired')";
+// Aufträge (od), die einen Rabattcode „verbrauchen“: solange eine Position läuft (stornierte, abgelehnte und verfallene zählen nicht)
+const using = () => `EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = od.id AND ${kinds.activeSql('oi')})`;
 
 const norm = (r) => (r ? { ...r, discount_percent: r.discount_percent == null ? null : Number(r.discount_percent) } : null);
 
@@ -46,7 +47,7 @@ async function list({ kind = null, q = null, batch = null, state = null, today, 
     where.push('(v.code LIKE ? OR v.code_key LIKE ? OR v.batch LIKE ? OR v.recipient_name LIKE ? OR v.recipient_email LIKE ? OR v.note LIKE ?)');
     params.push(like, `%${q.toUpperCase().replace(/[^A-Z0-9]/g, '')}%`, like, like, like, like);
   }
-  const uses = `(SELECT COUNT(*) FROM bookings b WHERE b.voucher_id = v.id AND ${USING})`;
+  const uses = `(SELECT COUNT(*) FROM orders od WHERE od.voucher_id = v.id AND ${using()})`;
   if (state === 'blocked') where.push('v.blocked_at IS NOT NULL');
   else if (state === 'expired') { where.push('v.blocked_at IS NULL AND v.valid_until < ?'); params.push(today); }
   else if (state === 'used_up') {
@@ -115,35 +116,33 @@ async function eventCategoryIds(eventId, conn = db) {
 
 /* ---------- Verwendung ---------- */
 
-/** Buchungen, die den Code gerade nutzen, insgesamt bzw. mit dieser E-Mail-Adresse */
+/** Aufträge, die den Code gerade nutzen, insgesamt bzw. mit dieser E-Mail-Adresse */
 async function uses(id, { email = null, conn = db } = {}) {
   const [[r]] = await conn.query(
-    `SELECT COUNT(*) AS n, COALESCE(SUM(LOWER(b.email) = ?), 0) AS by_email FROM bookings b WHERE b.voucher_id = ? AND ${USING}`,
+    `SELECT COUNT(*) AS n, COALESCE(SUM(LOWER(od.email) = ?), 0) AS by_email FROM orders od WHERE od.voucher_id = ? AND ${using()}`,
     [email ? email.toLowerCase() : '', id]);
   return { total: Number(r.n), byEmail: Number(r.by_email) };
 }
 
-/** Alle Buchungen mit diesem Code (auch stornierte) */
-async function bookingsFor(id) {
+/** Alle Aufträge mit diesem Code (auch stornierte) */
+async function ordersFor(id) {
   const [rows] = await db.query(
-    `SELECT b.id, b.number, b.status, b.first_name, b.last_name, b.email, b.total_cents, b.voucher_cents, b.created_at, e.title AS event_title,
-       (SELECT COALESCE(-SUM(i.total_cents), 0) FROM booking_items i WHERE i.booking_id = b.id AND i.kind = 'discount') AS discount_cents
-     FROM bookings b JOIN events e ON e.id = b.event_id WHERE b.voucher_id = ? ORDER BY b.created_at DESC`, [id]);
-  return rows.map((r) => ({ ...r, discount_cents: Number(r.discount_cents) }));
+    'SELECT id, number, first_name, last_name, email, total_cents, voucher_cents, created_at FROM orders WHERE voucher_id = ? ORDER BY created_at DESC', [id]);
+  return rows;
 }
 
 /* ---------- Kontobuch ---------- */
 
 async function addTransaction(conn, t) {
   await conn.query(
-    `INSERT INTO voucher_transactions (id, voucher_id, booking_id, type, amount_cents, balance_after, note, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [t.id, t.voucher_id, t.booking_id || null, t.type, t.amount_cents, t.balance_after, t.note || null, t.user_id || null]);
+    `INSERT INTO voucher_transactions (id, voucher_id, order_id, type, amount_cents, balance_after, note, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [t.id, t.voucher_id, t.order_id || null, t.type, t.amount_cents, t.balance_after, t.note || null, t.user_id || null]);
 }
 
 async function transactions(id) {
   const [rows] = await db.query(
-    `SELECT t.*, b.number AS booking_number, u.name AS user_name FROM voucher_transactions t
-       LEFT JOIN bookings b ON b.id = t.booking_id LEFT JOIN users u ON u.id = t.created_by_user_id
+    `SELECT t.*, od.number AS order_number, u.name AS user_name FROM voucher_transactions t
+       LEFT JOIN orders od ON od.id = t.order_id LEFT JOIN users u ON u.id = t.created_by_user_id
       WHERE t.voucher_id = ? ORDER BY t.created_at DESC, t.id`, [id]);
   return rows;
 }
@@ -166,5 +165,5 @@ async function saveSettings(v, userId) {
 
 module.exports = {
   findById, findByKey, lock, keyExists, list, batches, insert, update, remove, scopes, setScopes, eventCategoryIds,
-  uses, bookingsFor, addTransaction, transactions, settings, saveSettings,
+  uses, ordersFor, addTransaction, transactions, settings, saveSettings,
 };

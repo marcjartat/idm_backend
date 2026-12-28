@@ -41,6 +41,7 @@ module.exports = {
       run: (conn) => conn.query('DELETE FROM room_requests'),
     });
     require('./mails').register(events);
+    require('../../lib/outbox').registerRef('room_request', { label: 'zur Raumanfrage', module: 'room-booking', url: (id) => `/admin/rooms/requests/${id}` });
     app.use(modules.gate('room-booking', requests.pub));
     app.use('/api/rooms', modules.gate('room-booking', requests.api));
     app.use('/api/room-requests', modules.gate('room-booking', requests.tokenApi));

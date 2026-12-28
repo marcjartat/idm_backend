@@ -31,11 +31,14 @@ const NOTICES = {
   test: 'Testnachricht verschickt.', retry: 'Wird erneut versucht.', resent: 'Nachricht erneut eingereiht.', sent: 'Nachricht eingereiht.',
 };
 
+/** Verweis auf Buchung, Raumanfrage … je Eintrag (link: { label, url } oder null) */
+const withLinks = (entries) => Promise.all(entries.map(async (e) => ({ ...e, link: await outbox.refLink(e) })));
+
 /* Startseite: Versandprotokoll */
 admin.get('/', asyncHandler(async (req, res) => {
   const status = outbox.STATUSES[req.query.status] ? req.query.status : null;
   res.render('messages/admin/outbox', {
-    title: 'Versandprotokoll', entries: await outbox.list({ status, channel: 'email' }), counts: await outbox.countByStatus(),
+    title: 'Versandprotokoll', entries: await withLinks(await outbox.list({ status, channel: 'email' })), counts: await outbox.countByStatus(),
     status, statuses: outbox.STATUSES, labels: Object.fromEntries(Object.values(byKey).map((t) => [t.key, t.label])),
     transport: mailer.describe(), sender: await service.getSettings(), notice: NOTICES[req.query.notice] || null,
   });
@@ -124,7 +127,7 @@ admin.get('/outbox/:id', asyncHandler(async (req, res) => {
   const entry = await outbox.findById(req.params.id);
   if (!entry || entry.channel !== 'email') throw new HttpError(404, 'Nachricht nicht gefunden');
   res.render('messages/admin/message', {
-    title: entry.payload.subject, entry, statuses: outbox.STATUSES, maxAttempts: outbox.MAX_ATTEMPTS,
+    title: entry.payload.subject, entry, link: await outbox.refLink(entry), statuses: outbox.STATUSES, maxAttempts: outbox.MAX_ATTEMPTS,
     label: byKey[entry.label] ? byKey[entry.label].label : entry.label, notice: NOTICES[req.query.notice] || null,
     html: await service.viewHtml(entry.payload), attachments: service.attachmentLabels(entry.payload),
   });
@@ -148,29 +151,32 @@ admin.post('/outbox/:id/resend', asyncHandler(async (req, res) => {
   res.redirect(req.body.back === 'booking' ? back(req, entry, 'resent') : `/admin/messages/outbox/${id}?notice=resent`);
 }));
 
-admin.get('/bookings/:id/pdf', asyncHandler(async (req, res) => {
-  sendPdf(res, await service.bookingPdf(req.params.id));
-}));
+/* ---------- Zu Buchungen (nur mit dem Buchungsmodul) ---------- */
 
-/** Nachricht zu einer Buchung von Hand senden (Vorlage wählen) */
-admin.post('/bookings/:id/send', asyncHandler(async (req, res) => {
-  const key = String(req.body.template || '');
-  if (!service.manualKeys(key)) throw new HttpError(400, 'Unbekannte Vorlage');
-  await service.queueForBooking(key, req.params.id, { userId: req.user.id, force: true });
-  res.redirect(`/admin/bookings/${req.params.id}?notice=message#nachrichten`);
-}));
+/** bookings: das Buchungsmodul → { admin, pub } */
+function forBookings(bookings) {
+  const mails = require('./booking-messages');
+  const adminBookings = express.Router();
+  adminBookings.get('/bookings/:id/pdf', asyncHandler(async (req, res) => {
+    sendPdf(res, await mails.bookingPdf(req.params.id));
+  }));
 
-/* ---------- Öffentlich ---------- */
+  /** Nachricht zu einer Buchung von Hand senden (Vorlage wählen) */
+  adminBookings.post('/bookings/:id/send', asyncHandler(async (req, res) => {
+    const key = String(req.body.template || '');
+    if (!mails.manualKeys(key)) throw new HttpError(400, 'Unbekannte Vorlage');
+    await mails.queueForBooking(key, req.params.id, { userId: req.user.id, force: true });
+    res.redirect(`/admin/bookings/${req.params.id}?notice=message#nachrichten`);
+  }));
 
-/** PDF über den geheimen Link der Buchung. bookings: das Buchungsmodul */
-function makePublic(bookings) {
+  /** PDF über den geheimen Link der Buchung */
   const pub = express.Router();
   pub.get('/buchung/:token/pdf', asyncHandler(async (req, res) => {
     const b = await bookings.bookingByToken(req.params.token);
     res.set('X-Robots-Tag', 'noindex');
-    sendPdf(res, await service.bookingPdf(b.id), { download: req.query.download === '1' });
+    sendPdf(res, await mails.bookingPdf(b.id), { download: req.query.download === '1' });
   }));
-  return pub;
+  return { admin: adminBookings, pub };
 }
 
-module.exports = { admin, makePublic };
+module.exports = { admin, forBookings };

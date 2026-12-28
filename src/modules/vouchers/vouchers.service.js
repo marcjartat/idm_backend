@@ -3,6 +3,8 @@ const config = require('../../config');
 const i18n = require('../../lib/i18n');
 const modules = require('../../lib/modules');
 const time = require('../../lib/time');
+const { money } = require('../../lib/money');
+const orders = require('../orders/orders.service');
 const { text } = require('../../lib/input');
 const { isAddress } = require('../../lib/mailer');
 const { HttpError, ValidationError } = require('../../lib/errors');
@@ -12,13 +14,13 @@ const repo = require('./vouchers.repository');
 
 /*
  * Gutscheine. Zwei Arten:
- *   value     Wertgutschein: Guthaben, wird beim Buchen wie eine Zahlung angerechnet (bookings.voucher_cents),
+ *   value     Wertgutschein: Guthaben, wird beim Buchen wie eine Zahlung angerechnet (orders.voucher_cents),
  *             höchstens so viel wie zu zahlen ist. Das Restguthaben bleibt auf dem Code. Jede Änderung steht im
  *             Kontobuch (voucher_transactions). Storno: der Anteil kommt zurück auf den Gutschein, nicht aufs Konto.
- *   discount  Rabattcode: Prozent oder Betrag, als Rabattzeile (booking_items kind discount, je Steuersatz anteilig,
+ *   discount  Rabattcode: Prozent oder Betrag, als Rabattzeile (Preiszeile kind discount, je Steuersatz anteilig,
  *             senkt also auch die Umsatzsteuer). Bedingungen: Zeitraum, Anzahl gesamt und je E-Mail, Mindestbetrag,
  *             nur bestimmte Veranstaltungen bzw. Kategorien.
- * Ein Code je Buchung. Bei Anfragen und Warteliste wird ein Wertgutschein erst mit der Bestätigung angerechnet.
+ * Ein Code je Auftrag. Bei Anfragen und Warteliste wird ein Wertgutschein erst mit der Bestätigung angerechnet.
  */
 
 const KINDS = { value: 'Wertgutschein', discount: 'Rabattcode' };
@@ -27,7 +29,6 @@ const TX_TYPES = { issue: 'ausgestellt', redeem: 'eingelöst', release: 'zurück
 const MAX_BATCH = 500;
 
 const isEnabled = () => modules.isEnabled('vouchers');
-const money = (c, lang) => require('../bookings/bookings.service').money(c, lang);
 const today = () => time.todayIn(config.timezone);
 
 /* ---------- Codes ---------- */
@@ -52,7 +53,7 @@ async function uniqueCode(conn, taken) {
 
 /* ---------- Zustand ---------- */
 
-/** Zustand für die Verwaltung (uses: Buchungen mit dem Code, nur Rabattcode) */
+/** Zustand für die Verwaltung (uses: Aufträge mit dem Code, nur Rabattcode) */
 function stateOf(v, uses = 0, day = today()) {
   if (v.blocked_at) return 'blocked';
   if (v.valid_until && v.valid_until < day) return 'expired';
@@ -69,7 +70,7 @@ function valueText(v, lang = i18n.MAIN) {
 }
 const percentText = (p, lang = i18n.MAIN) => (lang === 'en' ? String(Number(p)) : String(Number(p)).replace('.', ','));
 
-/* ---------- Einlösen (für das Modul bookings) ---------- */
+/* ---------- Einlösen (für Module, die etwas verkaufen) ---------- */
 
 // Gegen Durchprobieren: Fehlversuche je Adresse begrenzen
 const attempts = new Map();
@@ -171,14 +172,14 @@ function grossOf(items) {
 /**
  * In der Transaktion: Wertgutschein anrechnen, höchstens amount und das Guthaben. → angerechneter Betrag
  */
-async function redeem(conn, voucherId, bookingId, amount, userId = null) {
+async function redeem(conn, voucherId, orderId, amount, userId = null) {
   const v = await repo.lock(conn, voucherId);
   if (!v || v.kind !== 'value' || v.blocked_at || !(amount > 0)) return 0;
   const part = Math.min(amount, Math.max(0, v.balance_cents));
   if (!part) return 0;
   const balance = v.balance_cents - part;
   await repo.update(conn, v.id, { balance_cents: balance }, null);
-  await repo.addTransaction(conn, { id: crypto.randomUUID(), voucher_id: v.id, booking_id: bookingId, type: 'redeem', amount_cents: -part, balance_after: balance, user_id: userId });
+  await repo.addTransaction(conn, { id: crypto.randomUUID(), voucher_id: v.id, order_id: orderId, type: 'redeem', amount_cents: -part, balance_after: balance, user_id: userId });
   return part;
 }
 
@@ -186,7 +187,7 @@ async function redeem(conn, voucherId, bookingId, amount, userId = null) {
  * In der Transaktion: Betrag zurück auf den Wertgutschein (Storno, Person storniert, Zahlung verfallen).
  * Ist er inzwischen abgelaufen, gilt er wieder so viele Tage wie eingestellt (extend_days).
  */
-async function release(conn, voucherId, bookingId, amount, { userId = null, note = null } = {}) {
+async function release(conn, voucherId, orderId, amount, { userId = null, note = null } = {}) {
   if (!(amount > 0)) return;
   const v = await repo.lock(conn, voucherId);
   if (!v || v.kind !== 'value') return;
@@ -198,7 +199,7 @@ async function release(conn, voucherId, bookingId, amount, { userId = null, note
   await repo.update(conn, v.id, change, null);
   const extended = change.valid_until ? `gültig bis ${time.formatDate(change.valid_until)}` : null;
   await repo.addTransaction(conn, {
-    id: crypto.randomUUID(), voucher_id: v.id, booking_id: bookingId, type: 'release', amount_cents: amount, balance_after: balance,
+    id: crypto.randomUUID(), voucher_id: v.id, order_id: orderId, type: 'release', amount_cents: amount, balance_after: balance,
     note: [note, extended].filter(Boolean).join(', ') || null, user_id: userId,
   });
 }
@@ -211,8 +212,8 @@ async function anyRedeemable() {
   return rows.length > 0;
 }
 
-/** Für die Anzeige an einer Buchung: { id, code, kind, balance_cents, valid_until } oder null */
-async function forBooking(b) {
+/** Für die Anzeige an einem Auftrag (bzw. einer Zeile mit seinen Spalten): { id, code, kind, balance_cents, valid_until } oder null */
+async function forOrder(b) {
   if (!b.voucher_id) return null;
   const v = await repo.findById(b.voucher_id);
   if (!v) return null;
@@ -403,7 +404,7 @@ async function setBlocked(id, blocked, user) {
 /** Löschen nur, solange der Code nie eingelöst wurde */
 async function remove(id) {
   const v = await getOr404(id);
-  if ((await repo.bookingsFor(id)).length) throw new ValidationError({ remove: 'Der Code wurde schon bei Buchungen verwendet. Sperren Sie ihn stattdessen.' });
+  if ((await repo.ordersFor(id)).length) throw new ValidationError({ remove: 'Der Code wurde schon bei Buchungen verwendet. Sperren Sie ihn stattdessen.' });
   const tx = await repo.transactions(id);
   if (tx.some((t) => t.type !== 'issue')) throw new ValidationError({ remove: 'Das Guthaben wurde schon verändert. Sperren Sie den Gutschein stattdessen.' });
   await withTransaction((conn) => repo.remove(conn, v.id));
@@ -412,8 +413,15 @@ async function remove(id) {
 /** Alles für die Detailseite */
 async function details(id) {
   const v = await getOr404(id);
-  const [bookings, transactions, scopes, uses] = await Promise.all([repo.bookingsFor(id), repo.transactions(id), repo.scopes(id), repo.uses(id)]);
-  return { voucher: { ...v, uses: uses.total, state: stateOf(v, uses.total) }, bookings, transactions, scopes };
+  const [rows, transactions, scopes, uses] = await Promise.all([repo.ordersFor(id), repo.transactions(id), repo.scopes(id), repo.uses(id)]);
+  // Titel, Status und Adresse der Aufträge sagen die Module ihrer Positionen
+  const info = await orders.describe([...rows.map((o) => o.id), ...transactions.map((t) => t.order_id).filter(Boolean)]);
+  const url = (orderId) => (info[orderId] || {}).url || null;
+  return {
+    voucher: { ...v, uses: uses.total, state: stateOf(v, uses.total) }, scopes,
+    orders: rows.map((o) => ({ ...o, ...(info[o.id] || { title: '', status: null, status_text: '', discount_cents: 0, url: null }) })),
+    transactions: transactions.map((t) => ({ ...t, order_url: url(t.order_id) })),
+  };
 }
 
 /** Auswahl für die Einschränkung: Veranstaltungen (nicht archiviert) und Kategorien */
@@ -465,7 +473,7 @@ async function saveSettings(body, user) {
 
 module.exports = {
   KINDS, STATES, TX_TYPES, isEnabled, codeKey, stateOf, valueText, percentText,
-  check, anyRedeemable, discountFor, applyDiscount, stripDiscount, grossOf, redeem, release, forBooking,
+  check, anyRedeemable, discountFor, applyDiscount, stripDiscount, grossOf, redeem, release, forOrder,
   getOr404, emptyForm, toForm, create, update, adjust, setBlocked, remove, details, scopeOptions, exportCsv,
   getSettings, saveSettings, list: repo.list, batches: repo.batches, findById: repo.findById,
 };

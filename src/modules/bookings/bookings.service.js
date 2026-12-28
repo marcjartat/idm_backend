@@ -3,6 +3,8 @@ const config = require('../../config');
 const { withTransaction } = require('../../db/pool');
 const modules = require('../../lib/modules');
 const repo = require('./bookings.repository');
+const orders = require('../orders/orders.repository');
+const { PAYMENT_STATUSES, PAYMENT_METHODS, dueOf, voucherFeeShare, taxBreakdown, amountsVisible, paymentProviders, paymentLabel, holdMinutes, holdUntil } = require('../orders/amounts');
 const settings = require('./bookings.settings');
 const extensions = require('./booking-extensions');
 const occRepo = require('../events/occurrences.repository');
@@ -12,6 +14,8 @@ const countries = require('../../lib/countries');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const events = require('../../lib/events');
 const i18n = require('../../lib/i18n');
+const { money } = require('../../lib/money');
+const { nextNumber } = require('../../lib/numbers');
 
 const STATUSES = {
   received: 'Eingegangen',
@@ -23,38 +27,11 @@ const STATUSES = {
   cancelled: 'Storniert',
   expired: 'Verfallen (nicht bezahlt)',
 };
-const PAYMENT_STATUSES = { none: 'nichts zu zahlen', open: 'offen', paid: 'bezahlt', refunded: 'erstattet' };
-const PAYMENT_METHODS = { invoice: 'Rechnung (Überweisung)', online: 'Online-Zahlung', voucher: 'Gutschein', external: 'Abrechnung außerhalb' };
 
 /** Modul vouchers (Gutscheine), wenn eingeschaltet, sonst null */
 const vouchers = () => (modules.isEnabled('vouchers') ? require('../vouchers/vouchers.service') : null);
 /** Für schon eingelöste Codes (Anrechnen, Zurückbuchen), auch wenn das Modul inzwischen aus ist */
 const voucherSvc = () => require('../vouchers/vouchers.service');
-/** Noch zu zahlen: Summe minus mit Wertgutschein bezahlt */
-const dueOf = (b) => (b.total_cents == null ? null : b.total_cents - (b.voucher_cents || 0));
-/**
- * Wie viel einer Stornogebühr vom Wertgutschein einbehalten wird: bei bezahlter Buchung nur, was das übrige
- * Bezahlte nicht deckt, sonst bis zur Höhe des Gutschein-Anteils.
- */
-function voucherFeeShare(b, fee) {
-  const v = b.voucher_cents || 0;
-  if (!v || !(fee > 0)) return 0;
-  if (b.payment_status === 'paid') return Math.max(0, Math.min(v, fee - ((b.total_cents || 0) - v)));
-  return Math.min(v, fee);
-}
-
-/*
- * Online-Zahlung: das Modul payments meldet sich hier an (setPaymentHook), das Buchungsmodul kennt es sonst nicht.
- * hook: { isEnabled(), providers() → [{ key, label, hint }] (eingerichtete Anbieter), holdMinutes, labelOf(key) }
- */
-let paymentHook = null;
-const setPaymentHook = (h) => { paymentHook = h; };
-const paymentProviders = () => (paymentHook && paymentHook.isEnabled() ? paymentHook.providers() : []);
-/** Anzeige der Zahlungsart einer Buchung, z. B. „Stripe“ oder „Rechnung (Überweisung)“ */
-const paymentLabel = (b) => (b.payment_method === 'online' && b.payment_provider
-  ? (paymentHook && paymentHook.labelOf ? paymentHook.labelOf(b.payment_provider) : b.payment_provider)
-  : PAYMENT_METHODS[b.payment_method] || b.payment_method);
-const holdUntil = () => new Date(Date.now() + ((paymentHook && paymentHook.holdMinutes) || 30) * 60000);
 
 /**
  * Zahlungsarten im Formular eines Termins: { online: [Anbieter], invoice: bool } oder null (keine Wahl, Rechnung).
@@ -82,9 +59,6 @@ function requiredFor(s, salutations, admin = false) {
 // Dieselbe Prüfung wie beim Versand: eine einzelne Adresse, ohne Umlaute in der Domain
 const { isAddress } = require('../../lib/mailer');
 const EMAIL_RE = { test: isAddress };
-
-/** Betrag als Text; lang: Sprache (Standard Deutsch) */
-const money = (cents, lang = i18n.MAIN) => i18n.money(cents, config.currency, lang);
 
 /* ---------- Termin und Preise ---------- */
 
@@ -146,7 +120,7 @@ async function formContext(occurrenceId, { admin = false, lang = null } = {}) {
     payment: admin || availability.state === 'waitlist' ? null : paymentChoices(s, pricing),
     // Gutschein- bzw. Rabattcode möglich (Modul vouchers, nur wenn es Preise gibt)
     acceptsVoucher: !!vouchers() && pricing.mode === 'prices' && await vouchers().anyRedeemable(),
-    holdMinutes:(paymentHook && paymentHook.holdMinutes) || 30,
+    holdMinutes: holdMinutes(),
     // Nur Anzahl: keine Personen, also keine Abfragen je Person; Fragen je Buchung schon
     sections: await extensions.formSections(o, { persons: !quantity, admin }),
     countries: countries.options(config.booking.topCountries, lang),
@@ -390,14 +364,6 @@ function buildTicketItems(tickets, pricing, lang = i18n.MAIN) {
 const totalOf = (items) => (items.some((it) => it.total_cents == null) ? null : items.reduce((s, it) => s + it.total_cents, 0));
 
 /** Steuer je Satz aus Bruttobeträgen: [{ rate, gross, tax }] */
-function taxBreakdown(items) {
-  const by = new Map();
-  for (const it of items) {
-    if (it.total_cents == null || it.tax_rate == null || !it.total_cents) continue;
-    by.set(it.tax_rate, (by.get(it.tax_rate) || 0) + it.total_cents);
-  }
-  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([rate, gross]) => ({ rate, gross, tax: gross - Math.round(gross / (1 + rate / 100)) }));
-}
 
 /* ---------- Anlegen ---------- */
 
@@ -480,7 +446,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
     // Eingegangen (Freigabe notwendig): gewählte Online-Zahlung merken, bezahlt wird nach der Freigabe
     const payLater = status === 'received' && r.payWith && total > 0;
     const year = new Date().getFullYear();
-    const n = await repo.nextNumber(conn, 'booking', String(year));
+    const n = await nextNumber(conn, 'booking', String(year));
     const byVoucher = cover > 0 && !(due > 0);
     const booking = {
       ...r.booker, quantity: need, number: `${config.booking.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, access_token: token,
@@ -504,6 +470,7 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
     return { id, token, status, number: booking.number, provider: booking.payment_provider };
   });
   await events.emit('booking.created', { id: result.id, status: result.status, source, notify, userId: user ? user.id : null });
+  if (result.status === 'confirmed') await events.emit('order.confirmed', { id: result.id, itemId: result.id, notify, userId: user ? user.id : null });
   return result;
 }
 
@@ -555,7 +522,7 @@ async function createEventRequest(slugOrId, body, { source = 'public', lang = nu
   const items = buildTicketItems(r.tickets, ctx.pricing, ctx.lang);
   const result = await withTransaction(async (conn) => {
     const year = new Date().getFullYear();
-    const n = await repo.nextNumber(conn, 'booking', String(year));
+    const n = await nextNumber(conn, 'booking', String(year));
     const booking = {
       ...r.booker, quantity: r.quantity, number: `${config.booking.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, access_token: token,
       occurrence_id: null, event_id: ctx.event.id, kind: 'request', status: 'requested', price_fixed_at: 'confirmation',
@@ -584,7 +551,7 @@ async function details(b) {
   const cancelledParticipants = await repo.participantsFor(b.id, { cancelled: true });
   const items = await repo.itemsFor(b.id);
   // Eingelöster Code mit aktuellem Restguthaben (Modul vouchers)
-  const voucher = b.voucher_id ? await voucherSvc().forBooking(b) : null;
+  const voucher = b.voucher_id ? await voucherSvc().forOrder(b) : null;
   return { booking: b, participants, cancelledParticipants, items, taxes: taxBreakdown(items), total: b.total_cents, due: dueOf(b), voucher };
 }
 
@@ -664,7 +631,7 @@ async function confirm(id, { allowOverbooking = false, notify = true } = {}, use
       throw new ValidationError({ action: `Nicht genug Plätze frei (${Math.max(0, left)} frei, ${b.quantity} benötigt). Zum Überbuchen „Überbuchung zulassen“ anhaken.` });
     const total = totalOf(items);
     if (reprice) await repo.replaceItems(conn, id, items);
-    const cover = voucher && voucher.kind === 'value' && !b.voucher_cents && total > 0 ? await vs.redeem(conn, voucher.id, id, total, user.id) : 0;
+    const cover = voucher && voucher.kind === 'value' && !b.voucher_cents && total > 0 ? await vs.redeem(conn, voucher.id, b.order_id, total, user.id) : 0;
     const voucherCents = (b.voucher_cents || 0) + cover;
     const byVoucher = cover > 0 && total - voucherCents <= 0 && b.payment_status !== 'paid';
     await repo.update(conn, id, {
@@ -675,6 +642,7 @@ async function confirm(id, { allowOverbooking = false, notify = true } = {}, use
     }, user.id);
   });
   await events.emit('booking.confirmed', { id, from: b.status, notify, userId: user.id });
+  await events.emit('order.confirmed', { id: b.order_id, itemId: id, notify, userId: user.id });
 }
 
 async function decline(id, user, { notify = true } = {}) {
@@ -703,7 +671,7 @@ async function cancel(id, user, { notify = true, body = {}, by = 'admin', occurr
     if (vs) {
       const fee = by === 'booker' ? 0 : require('../pricing/pricing.service').parseAmount((body || {}).cancel_fee).value || 0;
       const back = b.voucher_cents - voucherFeeShare(b, fee);
-      await vs.release(conn, b.voucher_id, id, back, { userId, note: 'Storno' });
+      await vs.release(conn, b.voucher_id, b.order_id, back, { userId, note: 'Storno' });
     }
     await extensions.onCancel(conn, { ...b, ...v }, by === 'booker' ? {} : body || {}, user, { by });
   });
@@ -711,6 +679,7 @@ async function cancel(id, user, { notify = true, body = {}, by = 'admin', occurr
   const paid = b.payment_status === 'paid' ? (dueOf(b) || 0) : 0;
   const refund = b.payment_method === 'online' ? { refundOnline: paid } : { refundManual: paid };
   await events.emit('booking.cancelled', { id, notify, userId, by, from: b.status, ...refund, occurrenceCancelled, refunded: (body || {}).refund === '1' });
+  await events.emit('order.cancelled', { id: b.order_id, itemId: id, notify, userId });
 }
 
 async function setPayment(id, status, user) {
@@ -721,17 +690,6 @@ async function setPayment(id, status, user) {
 }
 
 /* ---------- Online-Zahlung (für das Modul payments) ---------- */
-
-/**
- * Was ein neuer Zahlungsversuch kostet: zu zahlen, bei einer verfallenen Buchung abzüglich des Wertgutscheins,
- * der dabei wieder angerechnet wird (soweit noch Guthaben da ist).
- */
-async function payableAmount(b) {
-  const due = dueOf(b);
-  if (!(due > 0) || !b.voucher_id || b.voucher_cents) return due;
-  const v = await voucherSvc().findById(b.voucher_id);
-  return v && v.kind === 'value' && !v.blocked_at ? due - Math.min(Math.max(0, v.balance_cents), due) : due;
-}
 
 /** Lässt sich die Buchung jetzt online bezahlen? → Anbieter-Liste oder null */
 async function onlinePayable(b) {
@@ -764,7 +722,7 @@ async function holdForPayment(id, provider) {
     if (fresh.quantity > left) throw new ValidationError({ payment: i18n.t(b.lang, 'booking.err.no_seats_pay') });
     // Verfallen: der Wertgutschein wurde zurückgebucht, jetzt wieder anrechnen (soweit Guthaben da ist)
     const vs = fresh.voucher_id && !fresh.voucher_cents && fresh.total_cents > 0 ? voucherSvc() : null;
-    const cover = vs ? await vs.redeem(conn, fresh.voucher_id, id, fresh.total_cents, null) : 0;
+    const cover = vs ? await vs.redeem(conn, fresh.voucher_id, fresh.order_id, fresh.total_cents, null) : 0;
     await repo.update(conn, id, {
       status: 'pending', hold_until: holdUntil(), payment_method: 'online', payment_provider: provider, payment_status: 'open', cancelled_at: null,
       ...(cover ? { voucher_cents: cover } : {}),
@@ -778,14 +736,17 @@ async function holdForPayment(id, provider) {
  */
 async function markPaid(id, { provider = null } = {}) {
   const b = await getOr404(id);
-  if (b.payment_status === 'paid') return;
+  const confirmNow = ['pending', 'expired'].includes(b.status);
+  // Schon bezahlt (z. B. über eine andere Position desselben Auftrags): nur noch bestätigen, was wartet
+  if (b.payment_status === 'paid' && !confirmNow) return;
   const v = { payment_status: 'paid', paid_at: new Date(), hold_until: null };
   if (provider) Object.assign(v, { payment_method: 'online', payment_provider: provider });
-  const confirmNow = ['pending', 'expired'].includes(b.status);
   if (confirmNow) Object.assign(v, { status: 'confirmed', confirmed_at: new Date() });
   await withTransaction((conn) => repo.update(conn, id, v, null));
-  if (confirmNow) await events.emit('booking.confirmed', { id, from: b.status, notify: true, userId: null, via: 'payment' });
-  else await events.emit('booking.paid', { id });
+  if (confirmNow) {
+    await events.emit('booking.confirmed', { id, from: b.status, notify: true, userId: null, via: 'payment' });
+    await events.emit('order.confirmed', { id: b.order_id, itemId: id, notify: true, userId: null });
+  } else await events.emit('booking.paid', { id });
 }
 
 /** Aufgabe: Buchungen, deren Plätze nicht mehr gehalten sind, verfallen lassen */
@@ -797,11 +758,11 @@ async function expireHolds() {
         "UPDATE bookings SET status = 'expired', hold_until = NULL WHERE id = ? AND status = 'pending' AND hold_until < ?", [id, new Date()]);
       if (!r.affectedRows) return false;
       // Mit Wertgutschein bezahlter Teil zurück auf den Gutschein (wird bei einem neuen Zahlungsversuch wieder angerechnet)
-      const [[b]] = await conn.query('SELECT voucher_id, voucher_cents FROM bookings WHERE id = ?', [id]);
+      const [[b]] = await conn.query(`SELECT od.id AS order_id, od.voucher_id, od.voucher_cents FROM bookings b ${orders.join('b')} WHERE b.id = ?`, [id]);
       const vs = b && b.voucher_id && b.voucher_cents > 0 ? voucherSvc() : null;
       if (vs) {
-        await vs.release(conn, b.voucher_id, id, b.voucher_cents, { note: 'Zahlung nicht abgeschlossen' });
-        await conn.query('UPDATE bookings SET voucher_cents = 0 WHERE id = ?', [id]);
+        await vs.release(conn, b.voucher_id, b.order_id, b.voucher_cents, { note: 'Zahlung nicht abgeschlossen' });
+        await conn.query('UPDATE orders SET voucher_cents = 0 WHERE id = ?', [b.order_id]);
       }
       return true;
     });
@@ -871,8 +832,6 @@ async function salutationNames(lang = i18n.MAIN) {
  * wenn das Modul invoices aus ist: dann rechnet der Veranstalter außerhalb ab und das System kennt den Stand nicht.
  */
 const paymentVisible = (b) => b.payment_method !== 'external' && !(b.payment_method === 'invoice' && !modules.isEnabled('invoices'));
-/** Beträge (Positionen, Summe) zeigen? Nicht bei Preisart „Abrechnung außerhalb“: der Preis ist dort nur Information. */
-const amountsVisible = (b) => b.payment_method !== 'external';
 
 /** Buchung als JSON für die Seite der Buchenden (über den geheimen Link): mit Personen-IDs und Teilen der Erweiterungen */
 async function toApiFull(b, lang = i18n.MAIN) {
@@ -934,5 +893,5 @@ module.exports = {
   formContext, emptyForm, qtyField, echo, create, getOr404, details, confirm, decline, cancel, setPayment, saveNote,
   eventRequestContext, createEventRequest, assignOccurrence, assignableOccurrences,
   bodyFromJson, toApi, toApiFull, apiOptions, taxBreakdown, salutationNames,
-  setPaymentHook, paymentLabel, onlinePayable, payableAmount, receivedHints, hintHtml, paymentVisible, amountsVisible, holdForPayment, markPaid, expireHolds,
+  paymentLabel, onlinePayable, receivedHints, hintHtml, paymentVisible, amountsVisible, holdForPayment, markPaid, expireHolds,
 };

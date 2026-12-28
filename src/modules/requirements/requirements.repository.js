@@ -1,4 +1,5 @@
 const db = require('../../db/pool');
+const orders = require('../orders/orders.repository');
 
 /* ---------- Liste der Voraussetzungen ---------- */
 
@@ -126,16 +127,16 @@ async function updateProof(conn, id, v) {
 async function openProofs({ status = null } = {}) {
   const st = status ? [status] : ['open', 'submitted', 'rejected'];
   const [rows] = await db.query(
-    `SELECT ${PROOF_COLS}, p.first_name, p.last_name, b.number, b.status AS booking_status, b.email AS booker_email,
+    `SELECT ${PROOF_COLS}, p.first_name, p.last_name, od.number, b.status AS booking_status, od.email AS booker_email,
             e.title AS event_title, DATE_FORMAT(o.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(o.last_date, '%Y-%m-%d') AS last_date
        ${PROOF_FROM}
        JOIN booking_participants p ON p.id = x.participant_id
-       JOIN bookings b ON b.id = x.booking_id
+       JOIN bookings b ON b.id = x.booking_id ${orders.join('b')}
        JOIN event_occurrences o ON o.id = b.occurrence_id
        JOIN events e ON e.id = o.event_id
       WHERE x.status IN (?) AND b.status IN ('received', 'requested', 'waitlisted', 'pending', 'confirmed') AND p.cancelled_at IS NULL
         AND (o.ends_at IS NULL OR o.ends_at >= UTC_TIMESTAMP())
-      ORDER BY x.due_date IS NULL, x.due_date, o.starts_at, b.number`, [st]);
+      ORDER BY x.due_date IS NULL, x.due_date, o.starts_at, od.number`, [st]);
   return rows.map(proofOut);
 }
 

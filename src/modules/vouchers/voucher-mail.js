@@ -26,7 +26,7 @@ async function pdfFile(voucherId) {
 async function defaults(v) {
   const lang = i18n.pick(v.lang);
   const T = (key, vars) => i18n.t(lang, key, vars);
-  const money = (c) => require('../bookings/bookings.service').money(c, lang);
+  const money = (c) => require('../../lib/money').money(c, lang);
   const layout = await require('../messages/messages.repository').settings();
   const value = v.kind === 'value' ? money(v.balance_cents)
     : v.discount_percent != null ? T('vpdf.discount_percent', { percent: require('./vouchers.service').percentText(v.discount_percent, lang) })

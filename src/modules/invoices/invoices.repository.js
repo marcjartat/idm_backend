@@ -9,27 +9,27 @@ const COLS = `i.*, ${DATE('i.invoice_date')} AS invoice_date, ${DATE('i.service_
 async function findById(id, conn = db) {
   const [rows] = await conn.query(
     `SELECT ${COLS}, c.number AS cancels_number, ${DATE('c.invoice_date')} AS cancels_date, s.number AS cancelled_by_number,
-       b.access_token, b.payment_status
+       od.access_token, od.payment_status
      FROM invoices i
      LEFT JOIN invoices c ON c.id = i.cancels_invoice_id
      LEFT JOIN invoices s ON s.id = i.cancelled_by_id
-     JOIN bookings b ON b.id = i.booking_id
+     JOIN orders od ON od.id = i.order_id
      WHERE i.id = ?`, [id]);
   return rows[0] || null;
 }
 
-async function forBooking(bookingId, conn = db) {
+async function forOrder(orderId, conn = db) {
   const [rows] = await conn.query(
     `SELECT ${COLS}, c.number AS cancels_number, s.number AS cancelled_by_number
      FROM invoices i LEFT JOIN invoices c ON c.id = i.cancels_invoice_id LEFT JOIN invoices s ON s.id = i.cancelled_by_id
-     WHERE i.booking_id = ? ORDER BY i.created_at, i.number`, [bookingId]);
+     WHERE i.order_id = ? ORDER BY i.created_at, i.number`, [orderId]);
   return rows;
 }
 
-/** Gültige (nicht stornierte) Rechnungen einer Buchung */
-async function activeForBooking(bookingId, conn = db) {
+/** Gültige (nicht stornierte) Rechnungen eines Auftrags */
+async function activeForOrder(orderId, conn = db) {
   const [rows] = await conn.query(
-    `SELECT ${COLS} FROM invoices i WHERE i.booking_id = ? AND i.kind = 'invoice' AND i.cancelled_by_id IS NULL ORDER BY i.created_at`, [bookingId]);
+    `SELECT ${COLS} FROM invoices i WHERE i.order_id = ? AND i.kind = 'invoice' AND i.cancelled_by_id IS NULL ORDER BY i.created_at`, [orderId]);
   return rows;
 }
 
@@ -40,11 +40,11 @@ async function itemsFor(invoiceIds, conn = db) {
 }
 
 const FIELDS = [
-  'id', 'number', 'kind', 'purpose', 'booking_id', 'cancels_invoice_id', 'invoice_date', 'service_from', 'service_to', 'due_date',
+  'id', 'number', 'kind', 'purpose', 'order_id', 'cancels_invoice_id', 'invoice_date', 'service_from', 'service_to', 'due_date',
   'currency', 'net_cents', 'tax_cents', 'gross_cents',
   'recipient_company', 'recipient_name', 'recipient_street', 'recipient_postal_code', 'recipient_city', 'recipient_country',
   'recipient_vat_id', 'recipient_email', 'seller_name', 'seller_address', 'seller_vat_id', 'bank_name', 'iban', 'bic', 'payment_note', 'voucher_code', 'voucher_cents',
-  'booking_number', 'event_title', 'pdf_file_id', 'created_by_user_id',
+  'order_number', 'title', 'pdf_file_id', 'created_by_user_id',
 ];
 
 async function insert(conn, inv, items) {
@@ -68,18 +68,6 @@ async function markMailed(ids) {
   if (ids.length) await db.query('UPDATE invoices SET mailed_at = CURRENT_TIMESTAMP(3) WHERE id IN (?)', [ids]);
 }
 
-/** Noch nicht verschickte Rechnungen einer Buchung */
-async function unmailed(bookingId) {
-  const [rows] = await db.query(
-    `SELECT ${COLS} FROM invoices i WHERE i.booking_id = ? AND i.mailed_at IS NULL ORDER BY i.created_at, i.number`, [bookingId]);
-  return rows;
-}
-
-/** Buchungszeile sperren (gegen doppelte Rechnungen bei gleichzeitigen Aufrufen) */
-async function lockBooking(conn, bookingId) {
-  await conn.query('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [bookingId]);
-}
-
 /**
  * Liste in der Verwaltung. filter: { from, to (Rechnungsdatum), q (Nummer, Name, Firma), limit }
  */
@@ -89,15 +77,15 @@ async function list({ from = null, to = null, q = null, limit = 500 } = {}) {
   if (from) { where.push('i.invoice_date >= ?'); args.push(from); }
   if (to) { where.push('i.invoice_date <= ?'); args.push(to); }
   if (q) {
-    where.push('(i.number LIKE ? OR i.booking_number LIKE ? OR i.recipient_name LIKE ? OR i.recipient_company LIKE ?)');
+    where.push('(i.number LIKE ? OR i.order_number LIKE ? OR i.recipient_name LIKE ? OR i.recipient_company LIKE ?)');
     const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
     args.push(like, like, like, like);
   }
   const [rows] = await db.query(
-    `SELECT ${COLS}, c.number AS cancels_number, s.number AS cancelled_by_number, b.payment_status
+    `SELECT ${COLS}, c.number AS cancels_number, s.number AS cancelled_by_number, od.payment_status
      FROM invoices i
      LEFT JOIN invoices c ON c.id = i.cancels_invoice_id LEFT JOIN invoices s ON s.id = i.cancelled_by_id
-     JOIN bookings b ON b.id = i.booking_id
+     JOIN orders od ON od.id = i.order_id
      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
      ORDER BY i.invoice_date DESC, i.number DESC LIMIT ?`, [...args, limit]);
   return rows;
@@ -120,6 +108,6 @@ async function saveSettings(v, userId) {
 }
 
 module.exports = {
-  findById, forBooking, activeForBooking, itemsFor, insert, setPdf, markCancelled, markMailed, unmailed, lockBooking, list,
+  findById, forOrder, activeForOrder, itemsFor, insert, setPdf, markCancelled, markMailed, list,
   settings, saveSettings,
 };

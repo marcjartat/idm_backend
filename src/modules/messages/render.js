@@ -1,13 +1,12 @@
-const config = require('../../config');
 const i18n = require('../../lib/i18n');
 const modules = require('../../lib/modules');
 const time = require('../../lib/time');
-const bookingRepo = require('../bookings/bookings.repository');
-const bookingService = require('../bookings/bookings.service');
-const repo = require('./messages.repository');
+const { money: moneyText } = require('../../lib/money');
+const { amountsVisible } = require('../orders/amounts');
 const { PLACEHOLDERS } = require('./templates');
 
-// Platzhalter füllen und die E-Mail drumherum bauen.
+// Platzhalter füllen und die E-Mail drumherum bauen. Woher die Daten kommen, ist hier egal: aus einer Buchung
+// (booking-data.js), aus einem Auftrag (order-data.js) oder fertig vom Modul (renderValues).
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -46,62 +45,24 @@ async function dynamicValues(b, lang) {
 const usedPlaceholders = (s) => [...new Set([...String(s || '').matchAll(TOKEN_RE)].map((m) => m[1]))];
 
 
-/* ---------- Daten einer Buchung ---------- */
-
-/**
- * Alles, was Vorlagen und PDF über eine Buchung brauchen.
- * lang: Sprache der Texte (Titel, Orte, Nachweise); Standard: Sprache der Buchung
- * → { booking, participants, items, taxes, sessions, locations, proofs, url, lang }
- */
-async function bookingData(bookingId, lang = null) {
-  const b = await bookingRepo.findById(bookingId);
-  if (!b) return null;
-  lang = i18n.pick(lang || b.lang);
-  const d = await bookingService.details(b);
-  const [sessions, locations] = await Promise.all([repo.sessionsFor(b.occurrence_id), repo.locationNamesFor(b.occurrence_id, lang)]);
-  // Titel der Tage in der Sprache der Mail
-  for (const s of sessions) s.note = require('../../lib/note-tr').pick(s.note, s.note_tr, lang).text;
-  let proofs = [];
-  if (modules.isEnabled('requirements')) proofs = await require('../requirements/requirements.repository').proofsForBooking(b.id);
-  if (lang !== i18n.MAIN) {
-    const ev = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
-    if (ev && ev.title) b.event_title = ev.title;
-    if (proofs.length) {
-      const rq = await require('../requirements/requirements.service').tr.forLang([...new Set(proofs.map((p) => p.requirement_id))], lang);
-      for (const p of proofs) if (rq[p.requirement_id] && rq[p.requirement_id].label) p.label = rq[p.requirement_id].label;
-    }
-  }
-  // Anrede der buchenden Person in der Sprache der Mail
-  let salutation = null;
-  if (b.salutation && modules.isEnabled('salutations')) salutation = (await require('../salutations/salutations.service').byKey(lang)).get(b.salutation) || null;
-  // Antworten auf die Buchungsfragen in der Sprache der Mail
-  const answers = modules.isEnabled('booking-questions')
-    ? await require('../booking-questions/questions.service').mailHtml(b.id, d.participants, lang, escapeHtml) : '';
-  // Gültige Tickets mit QR-Code (Buchungsart „Tickets mit QR-Code“)
-  const tickets = (await require('../bookings/booking-tickets').list(b, lang)).filter((t) => !t.revoked);
-  // Platzhalter anderer Module (z. B. Inhaltsfelder)
-  const dynamic = await dynamicValues(b, lang);
-  return { ...d, sessions, locations, proofs, salutation, answers, tickets, dynamic, url: bookingService.pageUrl(b.access_token), lang };
-}
-
-const STATUS_TEXT = { ...bookingService.STATUSES, requested: 'Anfrage' };
-/** Status als Text in einer Sprache (Deutsch wie in der Verwaltung) */
-const statusText = (status, lang) => (lang === i18n.MAIN ? STATUS_TEXT[status] || status : i18n.t(lang, `booking.status.${status}`));
 /** Dezimalzahl mit Komma, außer im Englischen */
 const decimal = (n, lang) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
 
-// Werte, die der Auslöser mitbringt (nicht aus der Buchung): Text bzw. HTML-Blöcke
+// Werte, die der Auslöser mitbringt (nicht aus den Daten): Text bzw. HTML-Blöcke
 const EXTRA_TEXT = ['nachweis', 'person', 'grund', 'rechnungsnummer', 'rechnungsbetrag', 'faellig_am', 'teilnehmer_vorname', 'teilnehmer_nachname'];
 const EXTRA_HTML = ['zahlungsinfo', 'aenderung', 'erstattung', 'ticket'];
 
 /**
- * Werte der Platzhalter. extra: { nachweis, person, grund, rechnungsnummer, …, html: { zahlungsinfo } }
+ * Werte der Platzhalter. data: { booking: Buchung bzw. Auftrag mit event_title, first_date, last_date, status, quantity,
+ *   participants, items (Preiszeilen), taxes, sessions, locations, proofs, salutation, voucher, answers, tickets, dynamic,
+ *   statusText, url, adminUrl, lang }. Ohne Anzahl (quantity null) bleiben Anzahl und Teilnehmende leer, generic: Auftrag ohne Termin möglich
+ * extra: { nachweis, person, grund, rechnungsnummer, …, html: { zahlungsinfo } }
  * lang: Sprache der Texte und Formate (Standard: data.lang bzw. Deutsch)
  */
 function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
   const b = data.booking;
   const T = (key, vars) => i18n.t(lang, key, vars);
-  const money = (cents) => bookingService.money(cents, lang);
+  const money = (cents) => moneyText(cents, lang);
   const participantName = (id) => {
     const p = data.participants.find((x) => x.id === id);
     return p ? `${p.first_name} ${p.last_name}` : '';
@@ -114,11 +75,11 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
       briefanrede: (data.salutation && require('../salutations/salutations.service').greet(data.salutation, b.first_name, b.last_name))
         || T('msg.greeting', { first: b.first_name, last: b.last_name }),
       vorname: b.first_name, nachname: b.last_name, firma: b.company || '', email: b.email,
-      buchungsnummer: b.number, status: statusText(b.status, lang),
-      veranstaltung: b.event_title, termin: b.occurrence_id ? time.formatDateRange(b.first_date, b.last_date, lang) : T('booking.no_date'),
-      ort: data.locations.join(', '), anzahl: String(b.quantity),
+      buchungsnummer: b.number, status: data.statusText,
+      veranstaltung: b.event_title, termin: b.occurrence_id || (data.generic && b.first_date) ? time.formatDateRange(b.first_date, b.last_date, lang) : data.generic ? '' : T('booking.no_date'),
+      ort: data.locations.join(', '), anzahl: b.quantity == null ? '' : String(b.quantity),
       // Abrechnung außerhalb: kein Betrag, sondern dieser Hinweis
-      summe: !bookingService.amountsVisible(b) ? T('booking.payment_method.external') : b.total_cents == null ? T('summary.price_open') : money(b.total_cents),
+      summe: !amountsVisible(b) ? T('booking.payment_method.external') : b.total_cents == null ? T('summary.price_open') : money(b.total_cents),
       absender: settings.sender_name || '',
       ...Object.fromEntries(EXTRA_TEXT.map((k) => [k, extra[k] || ''])),
       ...((data.dynamic && data.dynamic.text) || {}),
@@ -129,13 +90,13 @@ function values(data, settings, extra = {}, lang = data.lang || i18n.MAIN) {
         : '',
       teilnehmende: data.participants.length
         ? `<p><b>${escapeHtml(T('form.participants'))}:</b></p><ul>${data.participants.map((p) => `<li>${escapeHtml(p.first_name)} ${escapeHtml(p.last_name)}</li>`).join('')}</ul>`
-        : `<p><b>${escapeHtml(T('form.quantity'))}:</b> ${escapeHtml(String(b.quantity))}</p>`,
+        : b.quantity == null ? '' : `<p><b>${escapeHtml(T('form.quantity'))}:</b> ${escapeHtml(String(b.quantity))}</p>`,
       positionen: itemsTable(data, lang),
       link: link(data.url),
       // Bestätigt, online zu bezahlen und noch offen (z. B. nach Freigabe oder Anfrage): Bitte mit Link zur Bezahlung
       zahlung: b.status === 'confirmed' && b.payment_method === 'online' && b.payment_status === 'open' && b.total_cents - (b.voucher_cents || 0) > 0
         ? `<p>${escapeHtml(T('msg.pay_online', { amount: money(b.total_cents - (b.voucher_cents || 0)) }))} ${link(data.url + '#bezahlen')}</p>` : '',
-      link_verwaltung: link(`${config.publicUrl}/admin/bookings/${b.id}`),
+      link_verwaltung: data.adminUrl ? link(data.adminUrl) : '',
       nachweise: openProofs.length
         ? `<ul>${openProofs.map((p) => `<li>${escapeHtml(p.label)} – ${escapeHtml(participantName(p.participant_id))}${p.due_date ? ', ' + escapeHtml(T('msg.until', { date: time.formatDate(p.due_date, { lang }) })) : ''}${p.status === 'rejected' ? ' (' + escapeHtml(T('requirements.proof_status.rejected')) + ')' : ''}</li>`).join('')}</ul>`
         : '',
@@ -153,9 +114,9 @@ const TD = 'style="padding:4px 8px;border-bottom:1px solid #ddd;text-align:left"
 const TDR = 'style="padding:4px 8px;border-bottom:1px solid #ddd;text-align:right;white-space:nowrap"';
 
 function itemsTable(data, lang = i18n.MAIN) {
-  if (!data.items.length || !bookingService.amountsVisible(data.booking)) return '';
+  if (!data.items.length || !amountsVisible(data.booking)) return '';
   const T = (key, vars) => i18n.t(lang, key, vars);
-  const money = (cents) => bookingService.money(cents, lang);
+  const money = (cents) => moneyText(cents, lang);
   const rows = data.items.map((it) => {
     const qty = it.persons > 1 && it.unit !== 'flat' ? `${it.persons} × ` : '';
     return `<tr><td ${TD}>${escapeHtml(qty + it.label)}${it.location_name ? ' · ' + escapeHtml(it.location_name) : ''}</td><td ${TDR}>${it.total_cents == null ? escapeHtml(T('summary.open')) : escapeHtml(money(it.total_cents))}</td></tr>`;
@@ -257,4 +218,4 @@ function renderValues(tpl, v, settings, lang = i18n.MAIN) {
   return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings, lang), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
 }
 
-module.exports = { bookingData, renderTemplate, renderValues, usedPlaceholders, registerPlaceholders, dynamicPlaceholders, wrapMail, htmlToText, STATUS_TEXT, statusText, decimal };
+module.exports = { renderTemplate, renderValues, usedPlaceholders, registerPlaceholders, dynamicPlaceholders, dynamicValues, escapeHtml, wrapMail, htmlToText };

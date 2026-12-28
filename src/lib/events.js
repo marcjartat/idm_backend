@@ -10,6 +10,9 @@
 //   booking.declined   { id, notify, userId }
 //   booking.cancelled  { id, notify, userId, by, from, refundOnline, refundManual, occurrenceCancelled, refunded }
 //                      occurrenceCancelled: weil der Termin abgesagt ist; refunded: Online-Erstattung ist eingereiht
+//   order.confirmed    { id, itemId, notify, userId }  Position eines Auftrags fest zugesagt (nach dem Ereignis ihres Moduls)
+//   order.changed      { id, itemId, notify, userId }  Betrag eines Auftrags geändert, z. B. Person storniert
+//   order.cancelled    { id, itemId, notify, userId }  Position storniert
 //   room.requested     { id, source }                 Raum angefragt (room-booking)
 //   room.decided       { id, status, notify, userId } Raumanfrage zugesagt, abgesagt oder storniert
 //   proof.rejected     { id, bookingId, notify, userId }  Nachweis abgelehnt

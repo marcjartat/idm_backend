@@ -2,8 +2,8 @@
 <article class="public">
   <h1>Testzahlung</h1>
   <p class="notice warn">Nur zum Ausprobieren: Hier fließt kein Geld. Diese Seite ersetzt die Bezahlseite eines Anbieters.</p>
-  <p>Buchung <b><%= booking.number %></b>, <%= booking.event_title %><br>Betrag: <b><%= formatMoneyBooking(payment.amount_cents) %></b></p>
-  <% if (done) { %><p class="muted">Dieser Zahlungsversuch ist bereits abgeschlossen (<%= payment.status %>). <a href="/buchung/<%= booking.access_token %>">Zur Buchung</a></p>
+  <p><%= order.label %> <b><%= order.number %></b>, <%= order.title %><br>Betrag: <b><%= formatMoneyBooking(payment.amount_cents) %></b></p>
+  <% if (done) { %><p class="muted">Dieser Zahlungsversuch ist bereits abgeschlossen (<%= payment.status %>). <a href="<%= pagePath %>">Zur Buchung</a></p>
   <% } else { %>
   <form method="post" class="actions">
     <button class="btn" name="outcome" value="paid">Bezahlen</button>

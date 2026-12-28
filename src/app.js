@@ -10,6 +10,7 @@ const modules = [
   require('./modules/i18n'), // Sprache je Anfrage, vor allen öffentlichen Seiten und der API
   require('./modules/widgets'), // optional, Einbett-Modus muss vor den öffentlichen Seiten greifen
   require('./modules/files'),
+  require('./modules/orders'), // Kern: Aufträge, die Klammer um Buchungen und alles, was sonst verkauft wird
   require('./modules/codes'), // Kern: QR-Codes mit hinterlegter Aktion, Scan-Seite /c/<token>
   require('./modules/locations'),
   require('./modules/floor-plans'), // optional, Raumpläne: Orte in einem Bild einzeichnen
@@ -34,7 +35,7 @@ const modules = [
   require('./modules/payments-mollie'),
   require('./modules/payments-unzer'),
   require('./modules/payments-mpay24'),
-  require('./modules/vouchers'), // optional, Gutscheine und Rabattcodes (braucht bookings)
+  require('./modules/vouchers'), // optional, Gutscheine und Rabattcodes (hängen an orders)
   require('./modules/checkin'), // optional, Check-in per QR-Code und Anwesenheit (braucht bookings)
   require('./modules/reports'), // optional, Berichte mit Export (Berichte bringen die anderen Module mit)
   require('./modules/system'),

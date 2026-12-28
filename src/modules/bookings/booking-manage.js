@@ -174,7 +174,7 @@ async function cancelParticipant(b, participantId, { by = 'admin', user = null, 
     const newCover = newTotal == null ? oldCover : Math.min(oldCover, Math.max(0, newTotal));
     if (newCover !== oldCover) {
       v.voucher_cents = newCover;
-      await vs.release(conn, b.voucher_id, b.id, oldCover - newCover, { userId: user ? user.id : null, note: `${nameOf(p)} storniert` });
+      await vs.release(conn, b.voucher_id, b.order_id, oldCover - newCover, { userId: user ? user.id : null, note: `${nameOf(p)} storniert` });
     }
     const newDue = newTotal == null ? null : newTotal - newCover;
     if (b.payment_status === 'open' && !(newTotal > 0)) v.payment_status = 'none';
@@ -192,6 +192,7 @@ async function cancelParticipant(b, participantId, { by = 'admin', user = null, 
     id: b.id, by, notify, userId: user ? user.id : null,
     change: { type: 'participant_cancelled', participantId: p.id, name: nameOf(p), ...result },
   });
+  await events.emit('order.changed', { id: b.order_id, itemId: b.id, notify, userId: user ? user.id : null });
   return result;
 }
 

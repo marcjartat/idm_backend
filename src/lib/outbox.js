@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const db = require('../db/pool');
 const { withTransaction } = require('../db/pool');
+const modules = require('./modules');
 
 // Warteschlange für alles, was nach außen geht. Einträge werden gespeichert und im Hintergrund
 // zugestellt (Aufgabe in jobs.js). Je Kanal gibt es einen Zusteller: channels.email = async (payload) => {}.
@@ -18,6 +19,18 @@ const channels = {};
 
 function registerChannel(name, deliver) {
   channels[name] = deliver;
+}
+
+// Wozu ein Eintrag gehört (ref_type): Verweis auf die Seite in der Verwaltung. ref: { label, url(id), module (optional) }
+const refs = {};
+const registerRef = (type, ref) => { refs[type] = ref; };
+
+/** Verweis eines Eintrags → { label, url } oder null (nichts angemeldet, Modul aus, Datensatz weg) */
+async function refLink(entry) {
+  const r = refs[entry.ref_type];
+  if (!r || (r.module && !modules.isEnabled(r.module))) return null;
+  const url = await r.url(entry.ref_id);
+  return url ? { label: r.label, url } : null;
 }
 
 /**
@@ -113,4 +126,4 @@ async function countByStatus() {
   return Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
 }
 
-module.exports = { STATUSES, MAX_ATTEMPTS, registerChannel, enqueue, run, retry, resend, findById, list, countByStatus };
+module.exports = { STATUSES, MAX_ATTEMPTS, registerChannel, registerRef, refLink, enqueue, run, retry, resend, findById, list, countByStatus };

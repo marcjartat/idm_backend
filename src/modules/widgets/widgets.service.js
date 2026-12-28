@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const db = require('../../db/pool');
+const orders = require('../orders/orders.repository');
 const config = require('../../config');
 const color = require('../../lib/color');
 const { ValidationError, HttpError } = require('../../lib/errors');
@@ -205,7 +206,7 @@ function validReturnUrl(raw) {
 
 /** Beim Verlassen des Widgets zur Zahlung: Rückkehr-Seite für diese Buchung merken (ersetzt ältere) */
 async function rememberReturn(bookingToken, returnUrl) {
-  const [rows] = await db.query('SELECT id FROM bookings WHERE access_token = ?', [bookingToken]);
+  const [rows] = await db.query(`SELECT b.id FROM bookings b ${orders.join('b')} WHERE od.access_token = ?`, [bookingToken]);
   if (!rows[0]) return;
   await db.query('DELETE FROM widget_returns WHERE booking_id = ? AND code_hash IS NULL', [rows[0].id]);
   await db.query('INSERT INTO widget_returns (id, booking_id, return_url) VALUES (?, ?, ?)', [crypto.randomUUID(), rows[0].id, returnUrl]);
@@ -216,8 +217,8 @@ async function rememberReturn(bookingToken, returnUrl) {
  * und die Adresse der fremden Seite mit ?vbw=<Code> liefern; sonst null (dann bleibt alles wie ohne Widget).
  */
 async function takeReturn(bookingToken, targetPath) {
-  const [rows] = await db.query(`SELECT r.id, r.return_url FROM widget_returns r JOIN bookings b ON b.id = r.booking_id
-    WHERE b.access_token = ? AND r.code_hash IS NULL AND r.created_at > NOW(3) - INTERVAL ? HOUR
+  const [rows] = await db.query(`SELECT r.id, r.return_url FROM widget_returns r JOIN bookings b ON b.id = r.booking_id ${orders.join('b')}
+    WHERE od.access_token = ? AND r.code_hash IS NULL AND r.created_at > NOW(3) - INTERVAL ? HOUR
     ORDER BY r.created_at DESC LIMIT 1`, [bookingToken, RETURN_WINDOW_H]);
   if (!rows[0] || !validReturnUrl(rows[0].return_url)) return null;
   const code = [...crypto.randomBytes(10)].map((n) => CODE_ALPHABET[n % CODE_ALPHABET.length]).join('');

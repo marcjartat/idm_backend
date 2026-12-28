@@ -5,8 +5,9 @@ const outbox = require('../../lib/outbox');
 const { text } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const { withTransaction } = require('../../db/pool');
-const bookingRepo = require('../bookings/bookings.repository');
-const bookingService = require('../bookings/bookings.service');
+const { money } = require('../../lib/money');
+const orders = require('../orders/orders.service');
+const orderRepo = require('../orders/orders.repository');
 const { parseAmount } = require('../pricing/pricing.service');
 const repo = require('./payments.repository');
 
@@ -17,6 +18,7 @@ const repo = require('./payments.repository');
  *   isConfigured(mode)               → true, wenn die Schlüssel für mode ('test' | 'live') in .env stehen
  *   testOnly                         true = nur Testbetrieb (eingebaute Testzahlung)
  *   createCheckout({ payment, booking, returnUrl, cancelUrl, webhookUrl, description })
+ *                                    booking: der Auftrag (Nummer, Kunde, Sprache)
  *                                    → { ref, url, paymentId? }  ref: Kennung beim Anbieter, url: Bezahlseite
  *                                    Der Modus steht in payment.mode, ebenso bei allen weiteren Aufrufen.
  *   fetchStatus(payment)             → Ergebnis (siehe unten), Abfrage beim Anbieter
@@ -35,7 +37,6 @@ const REFUND_STATUSES = { pending: 'wird erstattet', done: 'erstattet', failed: 
 const ROW_STATUS = { paid: 'paid', processing: 'pending', open: 'pending', failed: 'failed', cancelled: 'cancelled', expired: 'expired' };
 
 const isEnabled = () => modules.isEnabled('payments');
-const money = (c) => bookingService.money(c);
 
 /* ---------- Anbieter ---------- */
 
@@ -114,7 +115,7 @@ const labelOf = (key) => (registry.has(key) ? registry.get(key).adapter.label : 
 
 /* ---------- Bezahlen ---------- */
 
-const description = (b) => `Buchung ${b.number}: ${b.event_title}`.slice(0, 120);
+const description = (o) => `${o.label} ${o.number}: ${o.title}`.slice(0, 120);
 
 /**
  * Rückkehr-Adresse eines Frontends prüfen: nur http(s), Origin aus BOOKING_RETURN_ORIGINS oder von BOOKING_PAGE_URL,
@@ -134,7 +135,7 @@ function validReturnUrl(raw) {
   return u.toString();
 }
 
-/** Wohin nach der Rückkehr vom Anbieter: Frontend-Adresse mit ?zahlung=paid|processing|failed oder null (Seite der Buchung) */
+/** Wohin nach der Rückkehr vom Anbieter: Frontend-Adresse mit ?zahlung=paid|processing|failed oder null (Seite des Auftrags) */
 function frontendReturn(payment, outcome) {
   const url = payment && payment.return_url ? validReturnUrl(payment.return_url) : null;
   if (!url) return null;
@@ -144,33 +145,36 @@ function frontendReturn(payment, outcome) {
 }
 
 /**
- * Neuen Zahlungsversuch starten: Plätze halten, Vorgang anlegen, Bezahlseite beim Anbieter holen.
+ * Neuen Zahlungsversuch zu einem Auftrag starten: reservieren, Vorgang anlegen, Bezahlseite beim Anbieter holen.
  * → URL der Bezahlseite. Fehler als ValidationError (Schlüssel payment).
- * opts.returnUrl: geprüfte Rückkehr-Adresse eines Frontends (sonst zurück auf die Seite der Buchung)
+ * opts.returnUrl: geprüfte Rückkehr-Adresse eines Frontends (sonst zurück auf die Seite des Auftrags)
  */
-async function start(booking, providerKey, { returnUrl = null } = {}) {
+async function start(order, providerKey, { returnUrl = null } = {}) {
   if (!isEnabled()) throw new ValidationError({ payment: 'Online-Zahlung ist derzeit nicht möglich.' });
-  const offered = (await bookingService.onlinePayable(booking)) || [];
+  const offered = (await orders.payable(order)) || [];
   if (!offered.some((p) => p.key === providerKey)) {
     throw new ValidationError({ payment: offered.length ? 'Bitte eine Zahlungsart wählen.' : 'Diese Buchung lässt sich nicht online bezahlen.' });
   }
-  await bookingService.holdForPayment(booking.id, providerKey);
-  const b = await bookingRepo.findById(booking.id);
-  // Verfallene Buchung: der Wertgutschein deckt jetzt alles (wieder angerechnet) → bezahlt, keine Zahlung nötig
-  if (!(bookingService.dueOf(b) > 0)) {
-    await bookingService.markPaid(b.id, {});
-    return `${config.publicUrl}/buchung/${b.access_token}?notice=paid`;
+  await orders.hold(order, providerKey);
+  const o = await orders.load(order.id);
+  // Verfallene Reservierung: der Wertgutschein deckt jetzt alles (wieder angerechnet) → bezahlt, keine Zahlung nötig
+  if (!(orders.dueOf(o) > 0)) {
+    await orders.markPaid(o.id, {});
+    return `${config.publicUrl}${orders.pagePath(o)}?notice=paid`;
   }
   const adapter = adapterFor(providerKey);
   const payment = {
-    id: crypto.randomUUID(), booking_id: b.id, provider: providerKey, mode: modeOf(providerKey),
-    amount_cents: bookingService.dueOf(b), currency: b.currency || config.currency, return_url: returnUrl,
+    id: crypto.randomUUID(), order_id: o.id, provider: providerKey, mode: modeOf(providerKey),
+    amount_cents: orders.dueOf(o), currency: o.currency || config.currency, return_url: returnUrl,
   };
-  await repo.insert(payment);
-  const base = `${config.publicUrl}/buchung/${b.access_token}/zahlung/${payment.id}`;
+  await withTransaction(async (conn) => {
+    await repo.insert(payment, conn);
+    await repo.insertItems(payment.id, orders.split(o, payment.amount_cents), conn);
+  });
+  const base = `${config.publicUrl}/buchung/${o.access_token}/zahlung/${payment.id}`;
   try {
     const r = await adapter.createCheckout({
-      payment, booking: b, description: description(b),
+      payment, booking: o, description: description(o),
       returnUrl: base, cancelUrl: `${base}?abbruch=1`,
       webhookUrl: adapter.webhookRef ? `${config.publicUrl}/zahlung/webhook/${providerKey}` : null,
     });
@@ -211,9 +215,9 @@ async function apply(paymentId, result) {
     return { payment: { ...p, ...v }, newlyPaid: status === 'paid' };
   });
   if (payment.status === 'paid') {
-    // Auch nach einem Fehler beim ersten Mal: wartende oder verfallene Buchung jetzt bestätigen
-    const b = await bookingRepo.findById(payment.booking_id);
-    if (newlyPaid || (b && ['pending', 'expired'].includes(b.status))) await bookingService.markPaid(payment.booking_id, { provider: payment.provider });
+    // Auch nach einem Fehler beim ersten Mal: Wartendes oder Verfallenes jetzt fest zusagen
+    const o = await orders.load(payment.order_id);
+    if (newlyPaid || (o && o.waiting)) await orders.markPaid(payment.order_id, { provider: payment.provider });
   }
   return payment;
 }
@@ -228,12 +232,12 @@ async function refresh(paymentId) {
 }
 
 /**
- * Rückkehr vom Anbieter. → { outcome: 'paid' | 'processing' | 'open', booking }
+ * Rückkehr vom Anbieter. → 'paid' | 'processing' | 'open'
  * cancelled: Kund:in hat abgebrochen (Rücksprung „Abbrechen“)
  */
-async function handleReturn(booking, paymentId, { query = {}, cancelled = false } = {}) {
+async function handleReturn(order, paymentId, { query = {}, cancelled = false } = {}) {
   const p = await repo.findById(paymentId);
-  if (!p || p.booking_id !== booking.id) throw new HttpError(404, 'Zahlung nicht gefunden');
+  if (!p || p.order_id !== order.id) throw new HttpError(404, 'Zahlung nicht gefunden');
   if (p.status === 'paid') return 'paid';
   const adapter = adapterFor(p.provider);
   let result;
@@ -289,19 +293,19 @@ async function reconcile() {
 
 /* ---------- Erstattungen ---------- */
 
-/** Bezahlte Vorgänge einer Buchung mit dem Betrag, der sich noch erstatten lässt */
-async function refundable(bookingId, conn = undefined) {
+/** Bezahlte Vorgänge eines Auftrags mit dem Betrag, der sich noch erstatten lässt */
+async function refundable(orderId, conn = undefined) {
   const db = conn || require('../../db/pool');
   const [rows] = await db.query(
     `SELECT p.*, COALESCE((SELECT SUM(r.amount_cents) FROM payment_refunds r WHERE r.payment_id = p.id AND r.status = 'pending'), 0) AS pending_cents
-       FROM payments p WHERE p.booking_id = ? AND p.status = 'paid' ORDER BY p.paid_at DESC${conn ? ' FOR UPDATE' : ''}`, [bookingId]);
+       FROM payments p WHERE p.order_id = ? AND p.status = 'paid' ORDER BY p.paid_at DESC${conn ? ' FOR UPDATE' : ''}`, [orderId]);
   const list = rows.map((p) => ({ ...p, left: p.amount_cents - p.refunded_cents - Number(p.pending_cents) })).filter((p) => p.left > 0);
   return { payments: list, total: list.reduce((s, p) => s + p.left, 0) };
 }
 
 /** In einer Transaktion: Erstattung über amount auf die bezahlten Vorgänge verteilen und einreihen */
-async function queueRefund(conn, bookingId, amount, userId) {
-  const r = await refundable(bookingId, conn);
+async function queueRefund(conn, orderId, amount, userId) {
+  const r = await refundable(orderId, conn);
   if (!(amount > 0)) throw new ValidationError({ refund: 'Bitte einen Betrag über 0 angeben.' });
   if (amount > r.total) throw new ValidationError({ refund: `Höchstens ${money(r.total)} lassen sich erstatten.` });
   let rest = amount;
@@ -312,18 +316,18 @@ async function queueRefund(conn, bookingId, amount, userId) {
     await repo.insertRefund({ id, payment_id: p.id, amount_cents: part, created_by_user_id: userId }, conn);
     await outbox.enqueue({
       channel: 'payment_refund', label: `Erstattung ${money(part)} über ${labelOf(p.provider)}`,
-      payload: { refundId: id }, refType: 'booking', refId: bookingId, userId,
+      payload: { refundId: id }, refType: 'order', refId: orderId, userId,
     }, conn);
     rest -= part;
   }
 }
 
 /** Erstattung aus der Verwaltung (ohne Stornierung) */
-async function refundManually(bookingId, body, user) {
+async function refundManually(orderId, body, user) {
   if (!isEnabled()) throw new ValidationError({ refund: 'Das Modul Online-Zahlung ist ausgeschaltet.' });
   const a = parseAmount(body.refund_amount);
   if (a.error) throw new ValidationError({ refund: `Erstattung: ${a.error}` });
-  await withTransaction((conn) => queueRefund(conn, bookingId, a.value, user.id));
+  await withTransaction((conn) => queueRefund(conn, orderId, a.value, user.id));
 }
 
 /** Zusteller der Warteschlange: Erstattung beim Anbieter ausführen */
@@ -348,19 +352,19 @@ async function deliverRefund({ refundId }, row) {
     await repo.updateRefund(r.id, { status: 'done', provider_ref: res && res.ref ? String(res.ref).slice(0, 100) : null, last_error: null }, conn);
     const locked = await repo.lock(conn, p.id);
     await repo.update(p.id, { refunded_cents: locked.refunded_cents + r.amount_cents }, conn);
-    // Alles erstattet: Buchung „erstattet“
+    // Alles erstattet: Auftrag „erstattet“
     const [[sum]] = await conn.query(
-      "SELECT COALESCE(SUM(amount_cents - refunded_cents), 0) AS left_cents FROM payments WHERE booking_id = ? AND status = 'paid'", [p.booking_id]);
-    if (Number(sum.left_cents) <= 0) await bookingRepo.update(conn, p.booking_id, { payment_status: 'refunded' }, null);
+      "SELECT COALESCE(SUM(amount_cents - refunded_cents), 0) AS left_cents FROM payments WHERE order_id = ? AND status = 'paid'", [p.order_id]);
+    if (Number(sum.left_cents) <= 0) await orderRepo.update(conn, p.order_id, { payment_status: 'refunded' }, null);
   });
 }
 
 /* ---------- Stornieren ---------- */
 
 /** Felder „Erstatten“ im Formular Stornieren, oder null ohne Online-Zahlung */
-async function cancelData(booking) {
+async function cancelData(orderId) {
   if (!isEnabled()) return null;
-  const r = await refundable(booking.id);
+  const r = await refundable(orderId);
   if (!r.total) return null;
   return { total: r.total, providers: [...new Set(r.payments.map((p) => labelOf(p.provider)))] };
 }
@@ -369,11 +373,11 @@ async function cancelData(booking) {
  * In der Transaktion der Stornierung: gewählte Erstattung einreihen (Vorgabe: bezahlt minus Stornogebühr).
  * by booker (selbst storniert bis zur Frist): alles Bezahlte wird erstattet
  */
-async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
+async function onCancel(conn, orderId, body, user, { by = 'admin' } = {}) {
   if (!isEnabled()) return;
   if (by === 'booker') {
-    const r = await refundable(booking.id, conn);
-    if (r.total > 0) await queueRefund(conn, booking.id, r.total, null);
+    const r = await refundable(orderId, conn);
+    if (r.total > 0) await queueRefund(conn, orderId, r.total, null);
     return;
   }
   if (body.refund !== '1') return;
@@ -385,55 +389,55 @@ async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
     amount = a.value;
   } else {
     const fee = parseAmount(body.cancel_fee);
-    const r = await refundable(booking.id, conn);
+    const r = await refundable(orderId, conn);
     amount = r.total - (fee.value || 0);
     if (amount <= 0) throw new ValidationError({ refund: 'Nach Abzug der Stornogebühr bleibt nichts zu erstatten.' });
   }
-  await queueRefund(conn, booking.id, amount, user.id);
+  await queueRefund(conn, orderId, amount, user.id);
 }
 
 /** In der Transaktion: Person storniert, Summe kleiner → Differenz der Online-Zahlung erstatten (refund: ohne Gutschein-Anteil) */
-async function onReduce(conn, booking, { oldTotal, newTotal, refund, user }) {
+async function onReduce(conn, orderId, { oldTotal, newTotal, refund, user }) {
   if (!isEnabled()) return;
-  const r = await refundable(booking.id, conn);
+  const r = await refundable(orderId, conn);
   const amount = Math.min(refund != null ? refund : (oldTotal || 0) - (newTotal || 0), r.total);
-  if (amount > 0) await queueRefund(conn, booking.id, amount, user ? user.id : null);
+  if (amount > 0) await queueRefund(conn, orderId, amount, user ? user.id : null);
 }
 
 /* ---------- Anzeige ---------- */
 
-async function adminData(booking) {
+async function adminData(order) {
   if (!isEnabled()) return null;
-  const payments = await repo.forBooking(booking.id);
-  if (!payments.length && booking.payment_method !== 'online') return null;
-  const refunds = await repo.refundsForBooking(booking.id);
-  const r = await refundable(booking.id);
+  const payments = await repo.forOrder(order.id);
+  if (!payments.length && order.payment_method !== 'online') return null;
+  const refunds = await repo.refundsForOrder(order.id);
+  const r = await refundable(order.id);
   const paid = payments.filter((p) => p.status === 'paid');
   const paidSum = paid.reduce((s, p) => s + p.amount_cents, 0);
   return {
-    bookingId: booking.id,
+    orderId: order.id,
     payments: payments.map((p) => ({ ...p, provider_label: labelOf(p.provider), status_text: STATUSES[p.status] || p.status })),
     refunds: refunds.map((x) => ({ ...x, provider_label: labelOf(x.provider), status_text: REFUND_STATUSES[x.status] || x.status })),
     refundable: r.total,
-    doublePaid: paid.length > 1 && paidSum > (booking.total_cents || 0),
+    doublePaid: paid.length > 1 && paidSum > (order.total_cents || 0),
     paidSum,
   };
 }
 
 /** Bezahl-Box auf der Seite der Buchenden, oder null */
-async function publicData(booking) {
+async function publicData(orderId) {
   if (!isEnabled()) return null;
-  const offered = await bookingService.onlinePayable(booking);
+  const order = await orders.load(orderId);
+  const offered = await orders.payable(order);
   if (!offered || !offered.length) return null;
   return {
-    providers: offered, amount: await bookingService.payableAmount(booking), preselect: booking.payment_provider,
-    holdUntil: booking.status === 'pending' && booking.hold_until ? booking.hold_until : null,
+    providers: offered, amount: await orders.payableAmount(order), preselect: order.payment_provider, holdUntil: order.hold_until,
   };
 }
 
-/** GET /api/bookings/:token: ob und womit sich die Buchung jetzt online bezahlen lässt */
-async function apiData(booking) {
-  const d = await publicData(booking);
+/** GET /api/bookings/:token: ob und womit sich der Auftrag jetzt online bezahlen lässt */
+async function apiData(orderId) {
+  const d = await publicData(orderId);
   if (!d) return null;
   return {
     providers: d.providers.map((p) => ({ key: p.key, label: p.label, hint: p.hint || null })),
@@ -443,7 +447,8 @@ async function apiData(booking) {
 
 async function list(q) {
   const rows = await repo.list(q);
-  return rows.map((p) => ({ ...p, provider_label: labelOf(p.provider), status_text: STATUSES[p.status] || p.status }));
+  const info = await orders.describe(rows.map((p) => p.order_id));
+  return rows.map((p) => ({ ...p, title: (info[p.order_id] || {}).title || '', order_url: (info[p.order_id] || {}).url || null, provider_label: labelOf(p.provider), status_text: STATUSES[p.status] || p.status }));
 }
 
 module.exports = {

@@ -1,0 +1,167 @@
+const db = require('../../db/pool');
+const { HttpError } = require('../../lib/errors');
+const repo = require('./orders.repository');
+const kinds = require('./kinds');
+const amounts = require('./amounts');
+
+// Aufträge für Rechnung, Zahlung, Gutscheine und Nachrichten. Was die einzelnen Positionen können und wie ihre
+// Seiten heißen, sagen die Module selbst (kinds.js).
+
+/**
+ * Auftrag samt Positionen → Spalten des Auftrags und
+ *   items   Positionen: { id, kind, label, total_cents, title, from, to, status, status_text, state }
+ *   title   Bezeichnung (mehrere Positionen: alle, durch Komma getrennt), label: „Buchung“ bzw. „Auftrag“
+ *   from, to  gesamter Zeitraum
+ *   fixed   alles, was noch läuft, ist fest zugesagt; waiting: etwas wartet auf die Online-Zahlung (hold_until: bis wann)
+ */
+async function load(id, { conn = db, lang = undefined } = {}) {
+  const order = await repo.findById(id, conn);
+  return order ? hydrate(order, { conn, lang }) : null;
+}
+
+async function hydrate(order, { conn = db, lang = undefined } = {}) {
+  const items = [];
+  for (const it of await repo.itemsFor(order.id, conn)) {
+    const k = kinds.get(it.kind);
+    const d = k ? await k.load(it.id, { conn, lang }) : null;
+    items.push({ ...it, title: it.label, from: null, to: null, status: null, status_text: '', state: 'open', ...(d || {}) });
+  }
+  const live = running(items);
+  const dates = (f) => live.map((i) => i[f]).filter(Boolean).sort();
+  const waiting = live.filter((i) => i.state === 'waiting');
+  return {
+    ...order, items,
+    title: live.map((i) => i.title).join(', '),
+    label: items.length === 1 && kinds.get(items[0].kind) ? kinds.get(items[0].kind).label : 'Auftrag',
+    from: dates('from')[0] || null, to: dates('to').pop() || null,
+    fixed: live.length > 0 && live.every((i) => i.state === 'fixed'),
+    waiting: waiting.length > 0,
+    hold_until: waiting.map((i) => i.hold_until).filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0] || null,
+  };
+}
+
+/** Positionen, die noch laufen; ist alles beendet, alle (z. B. Geld zu einem schon stornierten Auftrag) */
+function running(items) {
+  const live = items.filter((i) => i.state !== 'ended');
+  return live.length ? live : items;
+}
+
+/** Auftrag über den geheimen Link; 404 ohne Hinweis, ob es ihn gibt, und wenn das Modul seiner Positionen aus ist */
+async function byToken(token) {
+  const row = /^[A-Za-z0-9_-]{43}$/.test(String(token)) ? await repo.findByToken(token) : null;
+  const order = row ? await hydrate(row) : null;
+  if (!order || !order.items.some((i) => kinds.isOn(i.kind))) throw new HttpError(404, 'Buchung nicht gefunden');
+  return order;
+}
+
+/** Preiszeilen aller Positionen (für Rechnungen und Nachrichten) */
+async function lines(order, conn = db) {
+  const out = [];
+  for (const it of running(order.items)) {
+    const k = kinds.get(it.kind);
+    if (k) out.push(...await k.lines(it.id, conn));
+  }
+  return out;
+}
+
+/* ---------- Seiten ---------- */
+
+// Die Seite, zu der ein Auftrag gehört, führt das Modul seiner ersten Position
+const pageKind = (order) => kinds.get(order.items[0] && order.items[0].kind);
+
+const adminUrl = (order) => {
+  const it = order.items[0];
+  return it && kinds.isOn(it.kind) ? kinds.get(it.kind).adminUrl(it.id) : null;
+};
+const pagePath = (order) => pageKind(order).pagePath(order.access_token);
+const pageUrl = (order) => pageKind(order).pageUrl(order.access_token);
+const renderPublic = (req, res, order, opts) => pageKind(order).renderPublic(req, res, opts);
+
+/** Seite des Auftrags in der Verwaltung mit Fehlermeldung zeigen */
+async function renderAdmin(req, res, orderId, opts) {
+  const it = (await repo.itemsFor(orderId))[0];
+  if (!it || !kinds.isOn(it.kind)) throw new HttpError(404, 'Auftrag nicht gefunden');
+  return kinds.get(it.kind).renderAdmin(req, res, it.id, opts);
+}
+
+/** Nach einer Aktion zurück zum Auftrag in der Verwaltung */
+async function adminRedirect(res, orderId, { notice, anchor, fallback }) {
+  const it = (await repo.itemsFor(orderId))[0];
+  res.redirect(it && kinds.isOn(it.kind) ? `${kinds.get(it.kind).adminUrl(it.id)}?notice=${notice}#${anchor}` : fallback);
+}
+
+/**
+ * Für Listen: { [Auftrag]: { title, url (null, wenn das Modul aus ist), status, status_text, discount_cents } }
+ * Status und Adresse der ersten Position.
+ */
+async function describe(orderIds) {
+  const ids = [...new Set(orderIds)];
+  if (!ids.length) return {};
+  const items = await repo.itemsOf(ids);
+  const info = {};
+  for (const kind of new Set(items.map((i) => i.kind))) {
+    const k = kinds.get(kind);
+    if (k) Object.assign(info, await k.describe(items.filter((i) => i.kind === kind).map((i) => i.id)));
+  }
+  const out = {};
+  for (const it of items) {
+    const d = info[it.id] || { title: it.label, status: null, status_text: '' };
+    const o = out[it.order_id];
+    if (o) {
+      o.title += `, ${d.title}`;
+      o.discount_cents += d.discount_cents || 0;
+    } else {
+      out[it.order_id] = {
+        title: d.title, status: d.status, status_text: d.status_text, discount_cents: d.discount_cents || 0,
+        url: kinds.isOn(it.kind) ? kinds.get(it.kind).adminUrl(it.id) : null,
+      };
+    }
+  }
+  return out;
+}
+
+/* ---------- Online-Zahlung (für das Modul payments) ---------- */
+
+/** Lässt sich der Auftrag jetzt online bezahlen? → Anbieter, die alle Positionen erlauben, oder null */
+async function payable(order) {
+  if (order.total_cents == null) return null; // Preis noch offen: nichts zu bezahlen
+  let offered = null;
+  for (const it of running(order.items)) {
+    const k = kinds.get(it.kind);
+    const list = k && k.payable ? await k.payable(it.id) : null;
+    if (!list) return null;
+    offered = offered ? offered.filter((p) => list.some((x) => x.key === p.key)) : list;
+  }
+  return offered;
+}
+
+async function hold(order, provider) {
+  for (const it of running(order.items)) await kinds.get(it.kind).hold(it.id, provider);
+}
+
+async function markPaid(orderId, { provider = null } = {}) {
+  const order = await load(orderId);
+  if (!order) throw new HttpError(404, 'Auftrag nicht gefunden');
+  for (const it of running(order.items)) {
+    const k = kinds.get(it.kind);
+    if (k && k.markPaid) await k.markPaid(it.id, { provider });
+  }
+}
+
+/** Betrag anteilig auf die laufenden Positionen aufteilen → [{ order_item_id, amount_cents }] (Rest bei der letzten) */
+function split(order, cents) {
+  const items = running(order.items);
+  const sum = items.reduce((s, i) => s + (i.total_cents || 0), 0);
+  let rest = cents;
+  return items.map((it, i) => {
+    const part = i === items.length - 1 ? rest : sum ? Math.round(cents * (it.total_cents || 0) / sum) : 0;
+    rest -= part;
+    return { order_item_id: it.id, amount_cents: part };
+  });
+}
+
+module.exports = {
+  ...amounts,
+  registerKind: kinds.registerKind, load, byToken, lines, adminUrl, pagePath, pageUrl, renderPublic, renderAdmin, adminRedirect, describe,
+  payable, hold, markPaid, split,
+};

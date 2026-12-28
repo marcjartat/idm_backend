@@ -1,13 +1,13 @@
 const time = require('../../lib/time');
 const i18n = require('../../lib/i18n');
-const bookingService = require('../bookings/bookings.service');
+const lib = require('../../lib/money');
 const { MARGIN, GREY, startDoc, addressLines } = require('../messages/pdf-layout');
 
 // PDF einer Rechnung bzw. Storno-Rechnung im gemeinsamen Layout. Pflichtangaben nach § 11 UStG:
 // Absender mit UID, Empfänger (UID ab 10.000 € brutto nötig, sonst wenn vorhanden), Datum, fortlaufende
 // Nummer, Leistung und Leistungszeitraum, Entgelt netto, Steuersatz und Steuerbetrag.
 
-// Sprache: inv.lang (Sprache der Buchung, nur beim Erzeugen bekannt); Texte inv.pdf.* in src/i18n
+// Sprache: inv.lang (Sprache des Auftrags, nur beim Erzeugen bekannt); Texte inv.pdf.* in src/i18n
 const decimal = (n, lang) => (lang === 'en' ? String(Number(n)) : String(Number(n)).replace('.', ','));
 const rateText = (r, lang = 'de') => (lang === 'en' ? `${decimal(r, lang)}%` : `${decimal(r, lang)} %`);
 const qtyText = (q, lang = 'de') => decimal(q, lang);
@@ -36,7 +36,7 @@ const titleOf = (inv, lang = inv.lang) => `${i18n.t(i18n.pick(lang), TITLE_KEYS[
 async function invoicePdf(inv, items, { logo_file_id = null, footer = null, note = null } = {}) {
   const lang = i18n.pick(inv.lang);
   const T = (key, vars) => i18n.t(lang, key, vars);
-  const money = (c) => bookingService.money(c, lang);
+  const money = (c) => lib.money(c, lang);
   const date = (d) => time.formatDate(d, { lang });
   const p = await startDoc({ title: titleOf(inv, lang), lang, sender: { name: inv.seller_name, address: inv.seller_address, logo_file_id, footer } });
   const { doc, width } = p;
@@ -49,7 +49,7 @@ async function invoicePdf(inv, items, { logo_file_id = null, footer = null, note
   p.header(recipient, [
     T('inv.pdf.date', { date: date(inv.invoice_date) }),
     T('inv.pdf.number', { n: inv.number }),
-    T('inv.pdf.booking', { n: inv.booking_number }),
+    T('inv.pdf.booking', { n: inv.order_number }),
     inv.seller_vat_id ? T('inv.pdf.vat_id', { id: inv.seller_vat_id }) : null,
   ].filter(Boolean));
 
@@ -58,7 +58,7 @@ async function invoicePdf(inv, items, { logo_file_id = null, footer = null, note
     doc.font('Helvetica').fontSize(10).text(inv.cancels_date ? T('inv.pdf.cancels_dated', { n: inv.cancels_number, date: date(inv.cancels_date) }) : T('inv.pdf.cancels', { n: inv.cancels_number }), { width });
   }
   doc.moveDown(0.6);
-  doc.font('Helvetica-Bold').fontSize(11).text(inv.event_title, { width });
+  doc.font('Helvetica-Bold').fontSize(11).text(inv.title, { width });
   doc.font('Helvetica').fontSize(10);
   if (inv.service_from) doc.text(T('inv.pdf.period', { range: time.formatDateRange(inv.service_from, inv.service_to, lang) }), { width });
 

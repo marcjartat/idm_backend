@@ -14,7 +14,7 @@ const percentText = (p, lang) => (lang === 'en' ? String(Number(p)) : String(Num
 async function voucherPdf(v, layout, settings) {
   const lang = i18n.pick(v.lang);
   const T = (key, vars) => i18n.t(lang, key, vars);
-  const money = (c) => require('../bookings/bookings.service').money(c, lang);
+  const money = (c) => require('../../lib/money').money(c, lang);
   const title = `${T('vpdf.title')} ${v.code}`;
   const p = await startDoc({
     title, lang,

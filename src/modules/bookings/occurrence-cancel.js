@@ -14,7 +14,7 @@ const openBookings = async (occurrenceId) => (await repo.list({ occurrenceId, li
 /** Online bezahlter Betrag, der sich über den Anbieter erstatten lässt */
 async function refundableOnline(b) {
   if (b.payment_status !== 'paid' || !modules.isEnabled('payments')) return 0;
-  return (await payments().refundable(b.id)).total;
+  return (await payments().refundable(b.order_id)).total;
 }
 
 /** Geht die Mail hinaus? Modul an und Vorlage nicht ausgeschaltet */

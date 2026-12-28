@@ -211,7 +211,7 @@ api.post('/check', asyncHandler(async (req, res) => {
       });
     }
     out.text = i18n.t(lang, v.kind === 'value' ? 'voucher.check.value' : 'voucher.check.discount', {
-      amount: require('../bookings/bookings.service').money(v.kind === 'value' ? v.balance_cents : v.discount_cents || 0, lang),
+      amount: require('../../lib/money').money(v.kind === 'value' ? v.balance_cents : v.discount_cents || 0, lang),
       percent: v.discount_percent == null ? '' : service.percentText(v.discount_percent, lang),
       value: service.valueText(v, lang),
     });

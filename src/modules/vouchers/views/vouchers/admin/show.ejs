@@ -31,16 +31,16 @@
     <% if (canEdit) { %><p><a class="btn ghost sm" href="/admin/vouchers/<%= v.id %>/edit">Ändern</a></p><% } %>
 
     <h2>Buchungen mit diesem Code</h2>
-    <% if (!bookings.length) { %><p class="small muted">Noch nicht eingelöst.</p><% } else { %>
+    <% if (!orders.length) { %><p class="small muted">Noch nicht eingelöst.</p><% } else { %>
     <div class="scroll">
     <table class="table small">
       <thead><tr><th>Buchung</th><th>Gebucht von</th><th>Status</th><th class="num">Summe</th><th class="num"><%= isValue ? 'mit Gutschein' : 'Rabatt' %></th></tr></thead>
       <tbody>
-      <% bookings.forEach((b) => { %>
+      <% orders.forEach((b) => { %>
       <tr>
-        <td><a href="/admin/bookings/<%= b.id %>"><b><%= b.number %></b></a><div class="muted"><%= b.event_title %></div></td>
+        <td><% if (b.url) { %><a href="<%= b.url %>"><b><%= b.number %></b></a><% } else { %><b><%= b.number %></b><% } %><div class="muted"><%= b.title %></div></td>
         <td><%= b.first_name %> <%= b.last_name %><div class="muted"><%= b.email %></div></td>
-        <td><span class="pill bk-<%= b.status %>"><%= bookingStatuses[b.status] %></span></td>
+        <td><span class="pill bk-<%= b.status %>"><%= b.status_text %></span></td>
         <td class="num"><%= b.total_cents == null ? 'offen' : formatMoneyBooking(b.total_cents) %></td>
         <td class="num"><%= formatMoneyBooking(isValue ? b.voucher_cents : b.discount_cents) %></td>
       </tr>
@@ -59,8 +59,8 @@
       <tbody>
       <% transactions.forEach((t) => { %>
       <tr>
-        <td><%= formatDateTime(t.created_at) %><div class="muted"><%= t.user_name || (t.booking_id ? 'Buchung' : '') %></div></td>
-        <td><%= txTypes[t.type] || t.type %><% if (t.booking_number) { %> · <a href="/admin/bookings/<%= t.booking_id %>"><%= t.booking_number %></a><% } %><% if (t.note) { %><div class="muted"><%= t.note %></div><% } %></td>
+        <td><%= formatDateTime(t.created_at) %><div class="muted"><%= t.user_name || (t.order_id ? 'Buchung' : '') %></div></td>
+        <td><%= txTypes[t.type] || t.type %><% if (t.order_number) { %> · <% if (t.order_url) { %><a href="<%= t.order_url %>"><%= t.order_number %></a><% } else { %><%= t.order_number %><% } %><% } %><% if (t.note) { %><div class="muted"><%= t.note %></div><% } %></td>
         <td class="num"><%= t.amount_cents > 0 ? '+' : '' %><%= formatMoneyBooking(t.amount_cents) %></td>
         <td class="num"><%= formatMoneyBooking(t.balance_after) %></td>
       </tr>
@@ -114,7 +114,7 @@
     <% } else { %>
     <form method="post" action="/admin/vouchers/<%= v.id %>/block" onsubmit="return confirm('Diesen Code sperren? Er lässt sich dann nicht mehr einlösen; bestehende Buchungen bleiben.')"><button class="btn ghost sm danger">Sperren</button></form>
     <% } %>
-    <% if (!bookings.length && !transactions.some((t) => t.type !== 'issue')) { %>
+    <% if (!orders.length && !transactions.some((t) => t.type !== 'issue')) { %>
     <form method="post" action="/admin/vouchers/<%= v.id %>/delete" onsubmit="return confirm('Diesen Gutschein löschen?')" class="stack"><button class="btn ghost sm danger">Löschen</button></form>
     <% } %>
     <% } %>

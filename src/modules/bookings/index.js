@@ -28,7 +28,8 @@ module.exports = {
       key: 'bookings', label: 'Buchungen mit Teilnehmenden, Antworten und Tickets', order: 20, count: reset.count('SELECT COUNT(*) AS n FROM bookings'),
       async run(conn) {
         await conn.query("DELETE FROM access_codes WHERE ref_type = 'booking'"); // Tickets samt Check-ins
-        await conn.query('DELETE FROM bookings'); // Teilnehmende, Posten, Antworten, Rückwege aus dem Widget hängen daran
+        // Aufträge mit Buchungen; Positionen, Buchungen, Teilnehmende, Posten, Antworten, Rückwege aus dem Widget hängen daran
+        await conn.query("DELETE FROM orders WHERE id IN (SELECT order_id FROM order_items WHERE kind = 'booking')");
       },
     });
     reset.registerPart({
@@ -42,6 +43,9 @@ module.exports = {
     events.extend(ext.eventExt);
     events.extendOccurrence(ext.occurrenceExt);
     Object.assign(app.locals, { bookingStatuses: service.STATUSES, formatMoneyBooking: service.money, countryName: require('../../lib/countries').nameOf });
+    // Buchungen sind Positionen eines Auftrags: Rechnung, Zahlung, Gutscheine und Nachrichten fragen dort nach
+    require('../orders/orders.service').registerKind(require('./order-kind')(routes));
+    require('../../lib/outbox').registerRef('booking', { label: 'zur Buchung', module: 'bookings', url: (id) => `/admin/bookings/${id}` });
     app.use(modules.gate('bookings', routes.pub));
     app.use('/api/occurrences', modules.gate('bookings', routes.api));
     app.use('/api/bookings', modules.gate('bookings', routes.tokenApi));
@@ -103,11 +107,6 @@ module.exports = {
   },
   /** Für Module, die das Buchungsformular und die Buchungsseiten erweitern */
   extendBooking: service.extensions.extend,
-  /** Online-Zahlung: das Modul payments meldet sich an und nutzt diese Schritte */
-  setPaymentHook: service.setPaymentHook,
-  onlinePayable: service.onlinePayable,
-  holdForPayment: service.holdForPayment,
-  markPaid: service.markPaid,
   /** Buchung über den geheimen Link (für Seiten anderer Module unter /buchung/:token/…) */
   bookingByToken: routes.byToken,
   parseBookingForm: routes.parseForm,

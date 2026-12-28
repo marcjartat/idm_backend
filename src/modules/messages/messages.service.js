@@ -1,3 +1,4 @@
+const config = require('../../config');
 const modules = require('../../lib/modules');
 const outbox = require('../../lib/outbox');
 const mailer = require('../../lib/mailer');
@@ -7,14 +8,15 @@ const { HttpError, ValidationError } = require('../../lib/errors');
 const files = require('../files');
 const repo = require('./messages.repository');
 const render = require('./render');
-const pdf = require('./pdf');
+const { orderData } = require('./order-data');
+const orders = require('../orders/orders.repository');
 const { TEMPLATES, byKey, placeholdersFor, registerTemplates } = require('./templates');
 const SHIPPED = require('./templates.i18n');
 const i18n = require('../../lib/i18n');
 
 const isEnabled = () => modules.isEnabled('messages');
-/** Gilt die Vorlage gerade? requires: Modul oder Funktion */
-const available = (def) => !!def && (!def.requires || (typeof def.requires === 'function' ? def.requires() : modules.isEnabled(def.requires)));
+/** Gilt die Vorlage gerade? module: Modul, zu dem sie gehört; requires: Modul oder Funktion */
+const available = (def) => !!def && (!def.module || modules.isEnabled(def.module)) && (!def.requires || (typeof def.requires === 'function' ? def.requires() : modules.isEnabled(def.requires)));
 
 /* ---------- Vorlagen ---------- */
 
@@ -187,51 +189,49 @@ async function saveSettings(body, upload, user) {
   if (v.logo_file_id !== undefined && old.logo_file_id && old.logo_file_id !== v.logo_file_id) await files.deleteIfUnreferenced(old.logo_file_id);
 }
 
-/* ---------- Nachrichten zu Buchungen ---------- */
+/* ---------- Einreihen ---------- */
 
-/**
- * Nachricht nach Vorlage in die Warteschlange stellen. Nichts passiert, wenn das Modul aus ist,
- * die Vorlage abgeschaltet ist oder es keinen Empfänger gibt. → id des Eintrags oder null
- * opts: { extra: Werte für Platzhalter (siehe render.values), userId, force: auch abgeschaltete Vorlage,
- *         invoiceIds: Rechnungen als Anhang (Vorlagen mit pdf: 'invoice') }
- */
-async function queueForBooking(key, bookingId, { extra = {}, userId = null, force = false, invoiceIds = [] } = {}) {
-  if (!isEnabled()) return null;
+/** Vorlage, wenn sie jetzt gilt und eingeschaltet ist → { def, tpl, settings } oder null. force: auch abgeschaltete Vorlage */
+async function ready(key, { force = false } = {}) {
   const def = byKey[key];
-  if (!available(def) || def.recipient === 'participant') return null;
+  if (!isEnabled() || !available(def)) return null;
   const tpl = merge(def, (await repo.templates())[key]);
   if (!tpl.is_active && !force) return null;
-  const settings = await repo.settings();
-  // An die buchende Person in der Sprache der Buchung, ans Team deutsch
-  const b0 = await require('../bookings/bookings.repository').findById(bookingId);
-  if (!b0) return null;
-  const lang = translatable(def) ? i18n.pick(b0.lang) : i18n.MAIN;
-  const data = await render.bookingData(bookingId, lang);
-  if (!data) return null;
-  const to = def.recipient === 'staff' ? settings.staff_email : data.booking.email;
-  if (!to) return null;
-  const m = render.renderTemplate({ ...textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations()), key }, data, settings, extra, lang);
-  let attachments = [];
-  if (tpl.attach_pdf && def.recipient === 'booker') {
-    if (def.pdf === 'invoice') attachments = invoiceIds.map((id) => ({ type: 'invoice_pdf', invoice_id: id }));
-    else if (data.booking.status !== 'declined') attachments = [{ type: 'booking_pdf', booking_id: bookingId }];
-  }
-  // Tickets mit QR-Code als PDF (Bestätigung, Änderung)
-  if (def.recipient === 'booker' && TICKET_KEYS.includes(key) && data.tickets && data.tickets.length) attachments.push({ type: 'tickets_pdf', booking_id: bookingId });
-  // Antwortadresse an Buchende: der Veranstaltung, sonst Kontakt des Termins bzw. der Veranstaltung, sonst allgemein
-  let replyTo = settings.reply_to || null;
-  if (def.recipient === 'booker') {
-    const [[c]] = await require('../../db/pool').query(
-      `SELECT e.reply_to_email, e.contact_email, o.contact_email AS occ_email FROM events e
-         LEFT JOIN event_occurrences o ON o.id = ? WHERE e.id = ?`, [b0.occurrence_id || '', b0.event_id]);
-    if (c) replyTo = c.reply_to_email || c.occ_email || c.contact_email || replyTo;
-  }
-  return outbox.enqueue({
-    channel: 'email', label: key, refType: 'booking', refId: bookingId, userId,
-    payload: {
-      to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo,
-      attachments,
-    },
+  return { def, tpl, settings: await repo.settings() };
+}
+
+/** Text einer Vorlage in einer Sprache → { subject, body, source } */
+const localized = async (tpl, lang) => textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations());
+
+/** Fertige Mail in die Warteschlange. m: aus render; → id des Eintrags */
+const enqueue = (key, m, { to, replyTo, attachments = [], settings, refType, refId, userId = null }) => outbox.enqueue({
+  channel: 'email', label: key, refType, refId, userId,
+  payload: { to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo, attachments },
+});
+
+const invoiceAttachments = (ids) => ids.map((id) => ({ type: 'invoice_pdf', invoice_id: id }));
+
+// Module mit eigenen Angaben für Mails zu ihren Positionen: Positionsart → async (key, itemId, opts) → id oder null
+const orderMails = {};
+const registerOrderMail = (kind, fn) => { orderMails[kind] = fn; };
+
+/**
+ * Nachricht zu einem Auftrag (z. B. Rechnung). Besteht er aus einer Position, deren Modul mehr weiß, übernimmt dieses.
+ * opts: { extra: Werte für Platzhalter (siehe render.values), userId, force, invoiceIds: Rechnungen als Anhang } → id oder null
+ */
+async function queueForOrder(key, orderId, { extra = {}, userId = null, force = false, invoiceIds = [] } = {}) {
+  const items = await orders.itemsFor(orderId);
+  if (items.length === 1 && orderMails[items[0].kind]) return orderMails[items[0].kind](key, items[0].id, { extra, userId, force, invoiceIds });
+  const r = await ready(key, { force });
+  if (!r || r.def.set || r.def.recipient === 'participant') return null;
+  const staff = r.def.recipient === 'staff';
+  const data = await orderData(orderId, staff ? i18n.MAIN : null);
+  const to = staff ? r.settings.staff_email : data && data.booking.email;
+  if (!data || !to) return null;
+  const m = render.renderTemplate({ ...(await localized(r.tpl, data.lang)), key }, data, r.settings, extra, data.lang);
+  return enqueue(key, m, {
+    to, replyTo: (staff && data.booking.email) || r.settings.reply_to || null, settings: r.settings, refType: 'order', refId: orderId, userId,
+    attachments: r.tpl.attach_pdf && r.def.pdf === 'invoice' ? invoiceAttachments(invoiceIds) : [],
   });
 }
 
@@ -240,57 +240,16 @@ const setValues = (v, settings) => ({ text: { absender: settings.sender_name || 
 
 /** Nachricht nach einer Vorlage aus registerTemplates einreihen. id: Datensatz des Moduls → id des Eintrags oder null */
 async function queueTemplate(key, id, { userId = null } = {}) {
-  const def = byKey[key];
-  if (!isEnabled() || !available(def) || !def.set) return null;
-  const tpl = merge(def, (await repo.templates())[key]);
-  if (!tpl.is_active) return null;
-  const settings = await repo.settings();
+  const r = await ready(key);
+  if (!r || !r.def.set) return null;
+  const { def, tpl, settings } = r;
   const staff = def.recipient === 'staff';
   const data = await def.set.load(id, { staff });
   const to = staff ? settings.staff_email : data && data.to;
   if (!data || !to) return null;
   const { lang } = data;
-  const t = textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations());
-  const m = render.renderValues(t, setValues(data.values, settings), settings, lang);
-  return outbox.enqueue({
-    channel: 'email', label: key, refType: def.set.refType, refId: id, userId,
-    payload: { to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo: (staff && data.to) || settings.reply_to || null, attachments: [] },
-  });
-}
-
-const TICKET_KEYS = ['booking_confirmed', 'request_confirmed', 'booking_changed'];
-
-/**
- * Ticket an eine teilnehmende Person (Vorlage participant_ticket): QR-Code eingebettet, Ticket als PDF.
- * code: Code aus lib/codes (target participant). → id des Eintrags oder null
- */
-async function queueForParticipant(bookingId, code, { userId = null } = {}) {
-  if (!isEnabled()) return null;
-  const key = 'participant_ticket';
-  const def = byKey[key];
-  if (!available(def)) return null;
-  const tpl = merge(def, (await repo.templates())[key]);
-  if (!tpl.is_active) return null;
-  const b0 = await require('../bookings/bookings.repository').findById(bookingId);
-  if (!b0) return null;
-  const lang = i18n.pick(b0.lang);
-  const data = await render.bookingData(bookingId, lang);
-  const p = data && data.participants.find((x) => x.id === code.target_id);
-  if (!p || !p.email || !mailer.isAddress(p.email)) return null;
-  const settings = await repo.settings();
-  const cid = `qr-${code.id}@ticket`;
-  const ticket = `<p><img src="cid:${cid}" width="220" height="220" alt="QR-Code" style="display:block;width:220px;height:220px"></p>`
-    + `<p style="color:#666;font-size:12px">${escHtml(i18n.t(lang, 'ticket.mail_code', { code: code.token }))}</p>`;
-  const m = render.renderTemplate({ ...textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations()), key }, data, settings,
-    { teilnehmer_vorname: p.first_name, teilnehmer_nachname: p.last_name, html: { ticket } }, lang);
-  const attachments = [{ type: 'code_qr', token: code.token, cid }];
-  if (tpl.attach_pdf) attachments.push({ type: 'tickets_pdf', booking_id: bookingId, only: [code.id] });
-  const [[c]] = await require('../../db/pool').query('SELECT e.reply_to_email, e.contact_email FROM events e WHERE e.id = ?', [b0.event_id]);
-  return outbox.enqueue({
-    channel: 'email', label: key, refType: 'booking', refId: bookingId, userId,
-    payload: { to: p.email, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null,
-      replyTo: (c && (c.reply_to_email || c.contact_email)) || settings.reply_to || null, attachments },
-  });
+  const m = render.renderValues(await localized(tpl, lang), setValues(data.values, settings), settings, lang);
+  return enqueue(key, m, { to, replyTo: (staff && data.to) || settings.reply_to || null, settings, refType: def.set.refType, refId: id, userId });
 }
 
 /** QR-Code als data:-Bild für Ansichten in der Verwaltung */
@@ -319,14 +278,7 @@ async function viewHtml(p) {
 const ATTACHMENT_LABELS = { booking_pdf: 'PDF der Buchung', invoice_pdf: 'Rechnung als PDF', tickets_pdf: 'Tickets als PDF', code_qr: 'QR-Code (im Text eingebettet)', voucher_pdf: 'Gutschein als PDF' };
 const attachmentLabels = (p) => [...new Set((p.attachments || []).map((a) => ATTACHMENT_LABELS[a.type] || a.type))];
 
-/** PDF einer Buchung → { filename, content } */
-async function bookingPdf(bookingId) {
-  const data = await render.bookingData(bookingId);
-  if (!data) throw new HttpError(404, 'Buchung nicht gefunden');
-  return { filename: pdf.pdfFilename(data.booking), content: await pdf.bookingPdf(data, await repo.settings()) };
-}
-
-// Weitere Arten von Anhängen anderer Module: type → async (anhang) → { filename, content, contentType }
+// Weitere Arten von Anhängen anderer Module: type → async (anhang) → { filename, content, contentType } oder null (nichts anzuhängen)
 const attachmentMakers = {};
 const registerAttachment = (type, fn) => { attachmentMakers[type] = fn; };
 
@@ -334,22 +286,17 @@ const registerAttachment = (type, fn) => { attachmentMakers[type] = fn; };
 async function deliverEmail(p) {
   const attachments = [];
   for (const a of p.attachments || []) {
-    if (a.type === 'booking_pdf') {
-      const f = await bookingPdf(a.booking_id);
-      attachments.push({ filename: f.filename, content: f.content, contentType: 'application/pdf' });
-    } else if (a.type === 'invoice_pdf') {
+    if (a.type === 'invoice_pdf') {
       // Gespeichertes PDF der Rechnung (Modul invoices); fehlt es, ist das ein dauerhafter Fehler
       const f = await require('../invoices/invoices.service').pdfFile(a.invoice_id).catch(() => null);
       if (!f) throw Object.assign(new Error('Rechnung für den Anhang nicht gefunden.'), { permanent: true });
       attachments.push({ filename: f.filename, content: f.content, contentType: 'application/pdf' });
-    } else if (a.type === 'tickets_pdf') {
-      const f = await require('../bookings/booking-tickets').pdfFile(a.booking_id, { only: a.only || null });
-      if (f) attachments.push(f);
     } else if (a.type === 'code_qr') {
       // QR-Code als eingebettetes Bild (cid), nicht als data:-Link (sperren viele Mailprogramme)
       attachments.push({ filename: 'qr.png', content: await require('../../lib/codes').qrPng(a.token, 440), contentType: 'image/png', cid: a.cid });
     } else if (attachmentMakers[a.type]) {
-      attachments.push(await attachmentMakers[a.type](a));
+      const f = await attachmentMakers[a.type](a);
+      if (f) attachments.push(f);
     }
   }
   await mailer.send({ ...p, attachments });
@@ -370,7 +317,11 @@ async function sendTest(to) {
 
 /* ---------- Vorschau ---------- */
 
-// Beispieldaten, solange es keine Buchung gibt
+// Echte Daten für die Vorschau, z. B. die letzte Buchung: async (lang) → { data, source } oder null
+let previewSource = null;
+const registerPreviewSource = (fn) => { previewSource = fn; };
+
+// Beispieldaten, solange es keine gibt
 const SAMPLE = {
   booking: {
     id: '00000000-0000-4000-8000-000000000000', number: 'B-2026-00042', status: 'confirmed', kind: 'booking', quantity: 2,
@@ -393,7 +344,7 @@ const SAMPLE = {
   locations: ['Schulungszentrum Wien'],
   proofs: [{ label: 'Kälteschein Kategorie A', participant_id: 'p2', due_date: '2027-03-02', status: 'open' }],
   answers: '<ul><li>Kundennummer: 12345</li></ul><p><b>Max Beispiel:</b></p><ul><li>Essenswünsche: Vegetarisch</li></ul>',
-  url: '(Link zur Buchung)',
+  url: '(Link zur Buchung)', adminUrl: `${config.publicUrl}/admin/bookings/00000000-0000-4000-8000-000000000000`,
 };
 const SAMPLE_EXTRA = {
   nachweis: 'Kälteschein Kategorie A', person: 'Max Beispiel', grund: 'Die Datei ist nicht lesbar.',
@@ -411,128 +362,19 @@ async function preview(key, form = null, lang = i18n.MAIN) {
     const m = render.renderValues(t, setValues(tpl.set.sample(tpl.lang), settings), settings, tpl.lang);
     return { subject: m.subject, html: m.html, source: 'mit Beispieldaten' };
   }
-  const latest = await repo.latestBookingId();
-  const data = latest ? await render.bookingData(latest, tpl.lang) : { ...SAMPLE, lang: tpl.lang };
+  const real = previewSource ? await previewSource(tpl.lang) : null;
+  const data = real ? real.data : { ...SAMPLE, lang: tpl.lang, statusText: tpl.lang === i18n.MAIN ? 'Bestätigt' : i18n.t(tpl.lang, 'booking.status.confirmed') };
   // Beispiel-QR-Code statt des eingebetteten Bilds (cid: zeigt nur ein Mailprogramm an)
   const qr = await sampleQr();
   const extra = { ...SAMPLE_EXTRA, html: { ...SAMPLE_EXTRA.html, ticket: qr } };
   const m = render.renderTemplate(t, data, settings, extra, tpl.lang);
-  return { subject: m.subject, html: m.html, source: latest ? `mit der letzten Buchung ${data.booking.number}` : 'mit Beispieldaten' };
-}
-
-/** Vorlagen, die sich in der Buchung von Hand senden lassen (ohne die, die einen Anlass brauchen) */
-const manualKeys = (key) => {
-  const def = byKey[key];
-  return !!def && !def.set && def.recipient === 'booker' && !['proof_rejected', 'occurrence_cancelled'].includes(key) && def.pdf !== 'invoice';
-};
-
-/* ---------- Auslöser ---------- */
-
-const CREATED = { confirmed: 'booking_confirmed', received: 'booking_received', requested: 'request_received', waitlisted: 'waitlisted' };
-
-const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-/**
- * Was geändert wurde, als HTML ({{aenderung}}). change: aus booking.changed bzw. { type: 'booking_cancelled' };
- * staff: Text fürs Team (deutsch, mit Hinweis auf Erstattung per Überweisung)
- */
-function changeHtml(change, lang, { staff = false, bookingLang = lang } = {}) {
-  const T = (key, vars) => escHtml(i18n.t(lang, key, vars));
-  const money = (c) => require('../bookings/bookings.service').money(c, bookingLang);
-  const lines = [];
-  if (change.type === 'participant_updated') lines.push(change.nameChanged ? T('manage.change.replaced', { before: change.before, after: change.after }) : T('manage.change.updated', { name: change.after }));
-  if (change.type === 'participant_cancelled') lines.push(T('manage.change.person_cancelled', { name: change.name }));
-  if (change.type === 'booking_cancelled') lines.push(T(change.withdrawn ? 'manage.change.request_withdrawn' : 'manage.change.booking_cancelled'));
-  if (change.refundOnline) lines.push(T(staff ? 'manage.change.refund_online_staff' : 'manage.change.refund_online', { amount: money(change.refundOnline) }));
-  if (change.refundManual) lines.push(T(staff ? 'manage.change.refund_manual_staff' : 'manage.change.refund_manual', { amount: money(change.refundManual) }));
-  return lines.map((l) => `<p>${l}</p>`).join('');
-}
-
-const handlers = {
-  async 'booking.created'({ id, status, source, notify, userId, eventRequest }) {
-    // Wartet auf die Online-Zahlung: Mails erst, wenn bezahlt ist (booking.confirmed mit via: 'payment')
-    if (status === 'pending') return;
-    const key = eventRequest ? 'event_request_received' : CREATED[status];
-    if (key && notify !== false) await queueForBooking(key, id, userId ? { userId } : undefined);
-    // In der Verwaltung angelegt: das Team weiß es schon
-    if (source !== 'admin') await queueForBooking('staff_new_booking', id);
-  },
-  async 'booking.confirmed'({ id, from, notify, userId, via }) {
-    const paidNow = via === 'payment' && ['pending', 'expired'].includes(from);
-    if (paidNow) await queueForBooking('staff_new_booking', id);
-    if (notify === false) return;
-    await queueForBooking(['requested', 'waitlisted'].includes(from) ? 'request_confirmed' : 'booking_confirmed', id, { userId });
-  },
-  async 'booking.expired'({ id }) {
-    await queueForBooking('payment_expired', id);
-  },
-  async 'booking.declined'({ id, from, notify, userId }) {
-    if (notify !== false) await queueForBooking(from === 'received' ? 'booking_declined' : 'request_declined', id, { userId });
-  },
-  async 'booking.cancelled'({ id, notify, userId, by, from, refundOnline, refundManual, occurrenceCancelled, refunded }) {
-    if (notify !== false && occurrenceCancelled) {
-      // Termin abgesagt: eigene Vorlage; Online-Erstattung nur nennen, wenn sie eingereiht ist
-      const b = await require('../bookings/bookings.repository').findById(id);
-      if (b) await queueForBooking('occurrence_cancelled', id, { userId, extra: { html: { erstattung: changeHtml({ refundOnline: refunded ? refundOnline : 0, refundManual }, i18n.pick(b.lang)) } } });
-    } else if (notify !== false) await queueForBooking('booking_cancelled', id, { userId });
-    // Selbst storniert bzw. Anfrage zurückgezogen: Hinweis ans Team
-    if (by === 'booker') {
-      await queueForBooking('staff_booking_changed', id, { extra: { html: { aenderung: changeHtml({ type: 'booking_cancelled', withdrawn: from !== 'confirmed', refundOnline, refundManual }, i18n.MAIN, { staff: true, bookingLang: i18n.MAIN }) } } });
-    }
-  },
-  async 'booking.changed'({ id, change, by, notify, userId }) {
-    const b = await require('../bookings/bookings.repository').findById(id);
-    if (!b) return;
-    const lang = i18n.pick(b.lang);
-    if (notify !== false) await queueForBooking('booking_changed', id, { userId, extra: { html: { aenderung: changeHtml(change, lang) } } });
-    if (by === 'booker') {
-      await queueForBooking('staff_booking_changed', id, { extra: { html: { aenderung: changeHtml(change, i18n.MAIN, { staff: true, bookingLang: i18n.MAIN }) } } });
-    }
-  },
-  /** Neue Tickets (booking-tickets): an die Personen schicken, wenn die Buchungsart das will */
-  async 'tickets.issued'({ bookingId, codeIds, mail }) {
-    if (!mail) return;
-    const codes = require('../../lib/codes');
-    const b = await require('../bookings/bookings.repository').findById(bookingId);
-    if (!b) return;
-    const participants = await require('../bookings/bookings.repository').participantsFor(bookingId);
-    for (const id of codeIds) {
-      const code = await codes.byId(id);
-      const p = code && code.target_type === 'participant' && participants.find((x) => x.id === code.target_id);
-      // Die buchende Person bekommt ihre Tickets mit der Bestätigung
-      if (!p || !p.email || p.is_booker || p.email.toLowerCase() === String(b.email || '').toLowerCase()) continue;
-      if (await queueForParticipant(bookingId, code)) await codes.markSent(require('../../db/pool'), code.id);
-    }
-  },
-  async 'proof.rejected'({ id, bookingId, notify, userId }) {
-    if (notify === false || !modules.isEnabled('requirements')) return;
-    const proof = await require('../requirements/requirements.repository').findProof(id);
-    if (!proof) return;
-    const data = await render.bookingData(bookingId);
-    const p = data && data.participants.find((x) => x.id === proof.participant_id);
-    await queueForBooking('proof_rejected', bookingId, {
-      userId, extra: { nachweis: proof.label, person: p ? `${p.first_name} ${p.last_name}` : '', grund: proof.review_note || '' },
-    });
-  },
-};
-
-/** Aufgabe: an fehlende Nachweise erinnern (einmal je Nachweis) */
-async function remindProofs() {
-  if (!isEnabled() || !modules.isEnabled('requirements') || !modules.isEnabled('bookings')) return;
-  const settings = await repo.settings();
-  if (settings.reminder_days == null) return;
-  const def = merge(byKey.proof_reminder, (await repo.templates()).proof_reminder);
-  if (!def.is_active) return;
-  for (const g of await repo.proofsToRemind(settings.reminder_days)) {
-    await queueForBooking('proof_reminder', g.booking_id);
-    await repo.markReminded(g.ids);
-  }
+  return { subject: m.subject, html: m.html, source: real ? real.source : 'mit Beispieldaten' };
 }
 
 module.exports = {
-  registerAttachment, registerTemplates, queueTemplate,
+  registerAttachment, registerTemplates, queueTemplate, ready, localized, enqueue, invoiceAttachments, registerOrderMail, queueForOrder, registerPreviewSource,
   isEnabled, listTemplates, getTemplate, allPlaceholdersFor, toForm, readTemplate, saveTemplate, resetTemplate,
   getTemplateIn, translationStates, saveTemplateTranslation, resetTemplateTranslation, translatable,
-  getSettings, settingsToForm, saveSettings, queueForBooking, queueForParticipant, bookingPdf, deliverEmail, sendTest, preview,
-  handlers, remindProofs, placeholdersFor, manualKeys, viewHtml, attachmentLabels,
+  getSettings, settingsToForm, saveSettings, deliverEmail, sendTest, preview,
+  placeholdersFor, viewHtml, attachmentLabels,
 };

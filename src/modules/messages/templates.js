@@ -2,7 +2,8 @@
 // Nachricht verschickt wird; „Zurücksetzen“ stellt den Text hier wieder her.
 //
 // recipient: booker = buchende Person, staff = Adresse fürs Team (Einstellungen), participant = teilnehmende Person
-// requires: Modul (Name) oder Funktion → true, wenn die Vorlage gilt
+// module: Modul, zu dem die Vorlage gehört; ist es aus, fehlt sie (hier alle außer denen zur Rechnung: bookings)
+// requires: weiteres Modul (Name) oder Funktion → true, wenn die Vorlage gilt
 // pdf: 'invoice' = als Anhang die Rechnung(en) statt der Buchungsbestätigung; nur über das Modul invoices
 // when: wann die Nachricht ausgelöst wird (Anzeige in der Verwaltung)
 
@@ -201,6 +202,9 @@ const TEMPLATES = [
 <p>In der Verwaltung: {{link_verwaltung}}</p>`,
   },
 ];
+
+// Rechnungen gibt es zu jedem Auftrag, alles andere hier gehört zu Buchungen
+for (const t of TEMPLATES) if (t.pdf !== 'invoice') t.module = 'bookings';
 
 // Platzhalter. block: liefert HTML (Liste, Tabelle, Link) und gehört auf eine eigene Zeile.
 // only: nur in diesen Vorlagen sinnvoll

@@ -1,5 +1,6 @@
 // Berichte der Buchungen (lib/reports): Auslastung je Termin und Teilnehmende je Person.
 const db = require('../../db/pool');
+const orders = require('../orders/orders.repository');
 const reports = require('../../lib/reports');
 
 const MODULE = 'bookings';
@@ -18,8 +19,8 @@ const occupancy = {
     const stats = {};
     if (occs.length) {
       const [rows] = await db.query(
-        `SELECT occurrence_id, status, SUM(quantity) AS seats, COUNT(*) AS n, SUM(COALESCE(total_cents, 0)) AS total
-           FROM bookings WHERE occurrence_id IN (?) GROUP BY occurrence_id, status`, [occs.map((o) => o.id)]);
+        `SELECT occurrence_id, status, SUM(quantity) AS seats, COUNT(*) AS n, SUM(COALESCE(oi.total_cents, 0)) AS total
+           FROM bookings b JOIN order_items oi ON oi.id = b.id WHERE occurrence_id IN (?) GROUP BY occurrence_id, status`, [occs.map((o) => o.id)]);
       for (const r of rows) (stats[r.occurrence_id] ||= {})[r.status] = { seats: Number(r.seats), n: Number(r.n), total: Number(r.total) };
     }
     const rows = occs.map((o) => {
@@ -64,12 +65,12 @@ async function participantRows(occs, f) {
   if (!occs.length) return [];
   const byId = new Map(occs.map((o) => [o.id, o]));
   const [rows] = await db.query(
-    `SELECT b.id AS booking_id, b.number, b.status, b.quantity, b.occurrence_id, b.company, b.email AS b_email, b.phone AS b_phone,
-            b.first_name AS b_first, b.last_name AS b_last, b.message, b.created_at,
+    `SELECT b.id AS booking_id, od.number, b.status, b.quantity, b.occurrence_id, od.company, od.email AS b_email, od.phone AS b_phone,
+            od.first_name AS b_first, od.last_name AS b_last, od.message, b.created_at,
             p.id AS participant_id, p.first_name, p.last_name, p.email, p.is_booker
-       FROM bookings b LEFT JOIN booking_participants p ON p.booking_id = b.id AND p.cancelled_at IS NULL
+       FROM bookings b ${orders.join('b')} LEFT JOIN booking_participants p ON p.booking_id = b.id AND p.cancelled_at IS NULL
       WHERE b.occurrence_id IN (?) AND b.status IN (?)
-      ORDER BY b.occurrence_id, COALESCE(p.last_name, b.last_name), COALESCE(p.first_name, b.first_name), b.number`,
+      ORDER BY b.occurrence_id, COALESCE(p.last_name, od.last_name), COALESCE(p.first_name, od.first_name), od.number`,
     [occs.map((o) => o.id), f.statusList]);
   const STATUS = require('./bookings.service').STATUSES;
   return rows.map((r) => {

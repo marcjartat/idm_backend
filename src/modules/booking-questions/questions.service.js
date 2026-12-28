@@ -477,7 +477,7 @@ async function bookingEditSave(booking, data, body, user) {
     if (!changed) return;
     await conn.query('DELETE FROM booking_answers WHERE booking_id = ? AND participant_id IS NULL AND question_key IN (?)', [booking.id, keys]);
     await bookingSave(conn, booking, [], { booking: list, persons: [] });
-    await conn.query('UPDATE bookings SET updated_at = CURRENT_TIMESTAMP(3), updated_by_user_id = ? WHERE id = ?', [user.id, booking.id]);
+    await require('../bookings/bookings.repository').update(conn, booking.id, {}, user.id); // zuletzt geändert
   });
   return changed;
 }

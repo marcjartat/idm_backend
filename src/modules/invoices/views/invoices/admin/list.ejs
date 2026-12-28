@@ -28,7 +28,7 @@
     <td class="small"><%= formatDate(i.invoice_date) %></td>
     <td class="small"><%= i.kind === 'cancellation' ? 'Storno zu ' + i.cancels_number : i.purpose === 'fee' ? 'Stornogebühr' : 'Rechnung' %></td>
     <td><%= i.recipient_company ? i.recipient_company + ', ' : '' %><%= i.recipient_name %></td>
-    <td class="small"><a href="/admin/bookings/<%= i.booking_id %>#rechnungen"><%= i.booking_number %></a><div class="muted"><%= i.event_title %></div></td>
+    <td class="small"><% if (i.order_url) { %><a href="<%= i.order_url %>#rechnungen"><%= i.order_number %></a><% } else { %><%= i.order_number %><% } %><div class="muted"><%= i.title %></div></td>
     <td class="num"><%= formatMoneyBooking(i.gross_cents) %></td>
     <td class="small"><% if (i.cancelled_by_id) { %><span class="pill warn">storniert</span> <span class="muted">(<%= i.cancelled_by_number %>)</span><% } else if (i.kind === 'invoice') { %><%= bookingPaymentText(i.payment_status) %><% } %></td>
   </tr>

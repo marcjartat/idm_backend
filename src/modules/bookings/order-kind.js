@@ -1,0 +1,55 @@
+const repo = require('./bookings.repository');
+const service = require('./bookings.service');
+const db = require('../../db/pool');
+const i18n = require('../../lib/i18n');
+
+// Buchungen als Positionen eines Auftrags (orders/kinds.js): was Rechnung, Zahlung, Gutscheine und Nachrichten wissen müssen
+
+const STATES = {
+  received: 'open', requested: 'open', waitlisted: 'open', pending: 'waiting', expired: 'waiting', confirmed: 'fixed', declined: 'ended', cancelled: 'ended',
+};
+
+/** pages: { renderAdminBooking, renderBookingPage } aus bookings.routes */
+module.exports = (pages) => ({
+  kind: 'booking', module: 'bookings', label: 'Buchung',
+  table: 'bookings', inactive: ['cancelled', 'declined', 'expired'],
+
+  async load(id, { conn, lang }) {
+    const b = await repo.findById(id, conn);
+    if (!b) return null;
+    let title = b.event_title;
+    let statusText = service.STATUSES[b.status] || b.status;
+    if (lang && lang !== i18n.MAIN) {
+      const ev = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
+      if (ev && ev.title) title = ev.title;
+      statusText = i18n.t(lang, `booking.status.${b.status}`);
+    }
+    return {
+      title, from: b.first_date, to: b.last_date, status: b.status, status_text: statusText, state: STATES[b.status],
+      hold_until: b.status === 'pending' ? b.hold_until : null,
+    };
+  },
+  lines: (id, conn) => repo.itemsFor(id, conn),
+  async describe(ids) {
+    const [rows] = await db.query(
+      `SELECT b.id, b.status, e.title,
+         (SELECT COALESCE(-SUM(i.total_cents), 0) FROM booking_items i WHERE i.booking_id = b.id AND i.kind = 'discount') AS discount_cents
+       FROM bookings b JOIN events e ON e.id = b.event_id WHERE b.id IN (?)`, [ids]);
+    return Object.fromEntries(rows.map((r) => [r.id, {
+      title: r.title, status: r.status, status_text: service.STATUSES[r.status] || r.status, discount_cents: Number(r.discount_cents),
+    }]));
+  },
+
+  adminUrl: (id) => `/admin/bookings/${id}`,
+  renderAdmin(req, res, id, opts) {
+    req.params.id = id;
+    return pages.renderAdminBooking(req, res, opts);
+  },
+  pagePath: (token) => `/buchung/${token}`,
+  pageUrl: service.pageUrl,
+  renderPublic: pages.renderBookingPage,
+
+  payable: async (id) => service.onlinePayable(await service.getOr404(id)),
+  hold: service.holdForPayment,
+  markPaid: service.markPaid,
+});

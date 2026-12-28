@@ -39,7 +39,7 @@ async function getOr404(id) {
 async function usage() {
   const [rows] = await db.query(
     `SELECT salutation AS k, COUNT(*) AS n FROM (
-       SELECT salutation FROM bookings WHERE salutation IS NOT NULL
+       SELECT salutation FROM orders WHERE salutation IS NOT NULL
        UNION ALL SELECT salutation FROM booking_participants WHERE salutation IS NOT NULL) x GROUP BY salutation`);
   return Object.fromEntries(rows.map((r) => [r.k, Number(r.n)]));
 }

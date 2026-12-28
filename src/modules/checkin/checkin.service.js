@@ -1,5 +1,6 @@
 const config = require('../../config');
 const db = require('../../db/pool');
+const orders = require('../orders/orders.repository');
 const i18n = require('../../lib/i18n');
 const time = require('../../lib/time');
 const codes = require('../../lib/codes');
@@ -143,12 +144,12 @@ async function attendance(occurrenceId) {
   const tz = o.timezone || config.timezone;
   const days = await daysOf(o.id, o.first_date, o.last_date);
   const [list] = await db.query(
-    `SELECT c.id, c.token, c.target_type, c.target_id, c.seq, b.id AS booking_id, b.number, b.company, b.first_name AS b_first, b.last_name AS b_last,
+    `SELECT c.id, c.token, c.target_type, c.target_id, c.seq, b.id AS booking_id, od.number, od.company, od.first_name AS b_first, od.last_name AS b_last,
             b.quantity, p.first_name, p.last_name
-       FROM access_codes c JOIN bookings b ON b.id = c.ref_id AND c.ref_type = 'booking'
+       FROM access_codes c JOIN bookings b ON b.id = c.ref_id AND c.ref_type = 'booking' ${orders.join('b')}
        LEFT JOIN booking_participants p ON p.id = c.target_id AND c.target_type = 'participant'
       WHERE c.action = ? AND c.revoked_at IS NULL AND b.occurrence_id = ? AND b.status = 'confirmed'
-      ORDER BY COALESCE(p.last_name, b.last_name), COALESCE(p.first_name, b.first_name), b.number, c.seq`, [ACTION, o.id]);
+      ORDER BY COALESCE(p.last_name, od.last_name), COALESCE(p.first_name, od.first_name), od.number, c.seq`, [ACTION, o.id]);
   const scans = await codes.scans(list.map((c) => c.id), { results: ['ok'] });
   const rows = list.map((c) => {
     const byDay = {};

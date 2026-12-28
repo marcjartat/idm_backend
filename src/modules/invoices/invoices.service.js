@@ -9,15 +9,18 @@ const { HttpError, ValidationError } = require('../../lib/errors');
 const { withTransaction } = require('../../db/pool');
 const files = require('../files');
 const storage = require('../files/storage');
-const bookingRepo = require('../bookings/bookings.repository');
-const bookingService = require('../bookings/bookings.service');
+const { nextNumber } = require('../../lib/numbers');
+const { money } = require('../../lib/money');
+const orders = require('../orders/orders.service');
+const orderRepo = require('../orders/orders.repository');
 const messagesRepo = require('../messages/messages.repository');
 const { parseAmount, parseRate } = require('../pricing/pricing.service');
 const repo = require('./invoices.repository');
 const pdf = require('./invoice-pdf');
 
 const isEnabled = () => modules.isEnabled('invoices');
-const money = (c) => bookingService.money(c);
+// invoices.purpose: Rechnung über den Auftrag (sonst „fee“, Stornogebühr). Der Wert heißt seit jeher so.
+const MAIN_PURPOSE = 'booking';
 
 /* ---------- Einstellungen ---------- */
 
@@ -72,8 +75,8 @@ async function missingSellerData() {
 
 /* ---------- Rechnung aufbauen ---------- */
 
-/** Positionen aus den eingefrorenen Positionen der Buchung; lang: Sprache der Buchung */
-function linesFromBooking(items, lang = i18n.MAIN) {
+/** Positionen aus den eingefrorenen Preiszeilen des Auftrags; lang: Sprache des Auftrags */
+function linesFrom(items, lang = i18n.MAIN) {
   const T = (key, vars) => i18n.t(lang, key, vars);
   return items.map((it) => {
     const qty = it.unit === 'flat' ? 1 : it.persons || 1;
@@ -109,10 +112,10 @@ async function sellerSnapshot() {
   };
 }
 
-const recipientOf = (b) => ({
-  recipient_company: b.company || null, recipient_name: `${b.first_name} ${b.last_name}`, recipient_street: b.street || null,
-  recipient_postal_code: b.postal_code || null, recipient_city: b.city || null, recipient_country: b.country || null,
-  recipient_vat_id: b.vat_id || null, recipient_email: b.email || null,
+const recipientOf = (o) => ({
+  recipient_company: o.company || null, recipient_name: `${o.first_name} ${o.last_name}`, recipient_street: o.street || null,
+  recipient_postal_code: o.postal_code || null, recipient_city: o.city || null, recipient_country: o.country || null,
+  recipient_vat_id: o.vat_id || null, recipient_email: o.email || null,
 });
 const RECIPIENT_FIELDS = Object.keys(recipientOf({}));
 
@@ -123,7 +126,7 @@ const RECIPIENT_FIELDS = Object.keys(recipientOf({}));
 async function issue(conn, base, items, layout, userId) {
   const today = time.todayIn(config.timezone);
   const year = today.slice(0, 4);
-  const n = await bookingRepo.nextNumber(conn, 'invoice', year);
+  const n = await nextNumber(conn, 'invoice', year);
   const inv = {
     ...base, ...totals(items), id: crypto.randomUUID(), currency: base.currency || config.currency, invoice_date: today,
     number: `${config.invoice.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, created_by_user_id: userId || null,
@@ -139,55 +142,50 @@ async function issue(conn, base, items, layout, userId) {
 }
 
 /**
- * Rechnung zu einer bestätigten Buchung. Wirft ValidationError, wenn das nicht geht
+ * Rechnung zu einem Auftrag, dessen Positionen fest zugesagt sind. Wirft ValidationError, wenn das nicht geht
  * (nicht bestätigt, Preis offen, nichts zu zahlen, Angaben des Absenders fehlen, schon vorhanden). → Rechnung
  */
-async function createForBooking(bookingId, userId = null) {
+async function createForOrder(orderId, userId = null) {
   if (!isEnabled()) throw new ValidationError({ invoice: 'Das Modul Rechnungen ist ausgeschaltet.' });
-  const b = await bookingRepo.findById(bookingId);
-  if (!b) throw new HttpError(404, 'Buchung nicht gefunden');
-  const problem = await createProblem(b);
+  const order = await orders.load(orderId);
+  if (!order) throw new HttpError(404, 'Auftrag nicht gefunden');
+  const problem = await createProblem(order);
   if (problem) throw new ValidationError({ invoice: problem });
   return withTransaction(async (conn) => {
-    await repo.lockBooking(conn, b.id);
-    if ((await repo.activeForBooking(b.id, conn)).some((i) => i.purpose === 'booking'))
+    await orderRepo.lock(conn, order.id);
+    if ((await repo.activeForOrder(order.id, conn)).some((i) => i.purpose === MAIN_PURPOSE))
       throw new ValidationError({ invoice: 'Zu dieser Buchung gibt es schon eine gültige Rechnung.' });
-    return issueForBooking(conn, b, userId);
+    return issueForOrder(conn, order.id, userId);
   });
 }
 
-/** Rechnung über die (aktuellen) Positionen einer Buchung in der Transaktion ausstellen → Rechnung */
-async function issueForBooking(conn, b, userId) {
-  const items = await bookingRepo.itemsFor(b.id, conn);
+/** Rechnung über die (aktuellen) Positionen eines Auftrags in der Transaktion ausstellen → Rechnung */
+async function issueForOrder(conn, orderId, userId) {
+  // In der Sprache des Auftrags (Titel übersetzt, wo vorhanden)
+  const lang = i18n.pick((await orderRepo.findById(orderId, conn)).lang);
+  const o = await orders.load(orderId, { conn, lang });
   const { seller, layout, dueDays } = await sellerSnapshot();
-  // Rechnung in der Sprache der Buchung (Titel der Veranstaltung übersetzt, wo vorhanden)
-  const lang = i18n.pick(b.lang);
-  let eventTitle = b.event_title;
-  if (lang !== i18n.MAIN) {
-    const ev = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];
-    if (ev && ev.title) eventTitle = ev.title;
-  }
   return issue(conn, {
-    kind: 'invoice', purpose: 'booking', booking_id: b.id, ...recipientOf(b), ...seller, dueDays,
-    service_from: b.first_date, service_to: b.last_date, booking_number: b.number, event_title: eventTitle, currency: b.currency,
-    payment_note: paidNote(b, lang), lang,
+    kind: 'invoice', purpose: MAIN_PURPOSE, order_id: o.id, ...recipientOf(o), ...seller, dueDays,
+    service_from: o.from, service_to: o.to, order_number: o.number, title: o.title.slice(0, 255), currency: o.currency,
+    payment_note: paidNote(o, lang), lang,
     // Mit Wertgutschein bezahlter Teil (Rabattcodes stehen als Position in den Positionen)
-    voucher_code: b.voucher_cents > 0 ? b.voucher_code : null, voucher_cents: b.voucher_cents > 0 ? b.voucher_cents : 0,
-  }, linesFromBooking(items, lang), layout, userId);
+    voucher_code: o.voucher_cents > 0 ? o.voucher_code : null, voucher_cents: o.voucher_cents > 0 ? o.voucher_cents : 0,
+  }, linesFrom(await orders.lines(o, conn), lang), layout, userId);
 }
 
-/** Vermerk für eine schon bezahlte Buchung (z. B. online beim Buchen), statt der Bitte um Überweisung */
+/** Vermerk für einen schon bezahlten Auftrag (z. B. online beim Buchen), statt der Bitte um Überweisung */
 function paidNote(b, lang = i18n.MAIN) {
   if (b.payment_status !== 'paid') return null;
   const when = b.paid_at ? i18n.t(lang, 'inv.paid_on', { date: new Date(b.paid_at).toLocaleDateString(i18n.locale(lang), { timeZone: config.timezone, day: '2-digit', month: '2-digit', year: 'numeric' }) }) : '';
-  const how = b.payment_method === 'online' ? i18n.t(lang, 'inv.paid_online', { provider: bookingService.paymentLabel(b) })
+  const how = b.payment_method === 'online' ? i18n.t(lang, 'inv.paid_online', { provider: orders.paymentLabel(b) })
     : b.payment_method === 'voucher' && b.voucher_code ? i18n.t(lang, 'inv.paid_voucher', { code: b.voucher_code }) : '';
   return i18n.t(lang, 'inv.paid_note', { details: when + how }).slice(0, 255);
 }
 
-/** Warum zu einer Buchung (noch) keine Rechnung möglich ist, oder null */
+/** Warum zu einem Auftrag (noch) keine Rechnung möglich ist, oder null */
 async function createProblem(b) {
-  if (b.status !== 'confirmed') return 'Rechnungen gibt es nur zu bestätigten Buchungen.';
+  if (!b.fixed) return 'Rechnungen gibt es nur zu bestätigten Buchungen.';
   if (b.payment_method === 'external') return 'Abrechnung außerhalb: Rechnungen schreibt die Verwaltung selbst.';
   if (b.total_cents == null) return 'Der Preis ist noch offen.';
   if (!(b.total_cents > 0)) return 'Für diese Buchung ist nichts zu zahlen.';
@@ -204,13 +202,13 @@ async function cancelInConn(conn, original, userId) {
     unit_gross_cents: it.unit_gross_cents == null ? null : -it.unit_gross_cents, gross_cents: -it.gross_cents, tax_rate: it.tax_rate,
   }));
   const { seller, layout } = await sellerSnapshot();
-  const booking = await bookingRepo.findById(original.booking_id);
+  const order = await orderRepo.findById(original.order_id, conn);
   const base = {
-    lang: i18n.pick(booking && booking.lang),
-    kind: 'cancellation', purpose: original.purpose, booking_id: original.booking_id, cancels_invoice_id: original.id,
+    lang: i18n.pick(order && order.lang),
+    kind: 'cancellation', purpose: original.purpose, order_id: original.order_id, cancels_invoice_id: original.id,
     ...Object.fromEntries(RECIPIENT_FIELDS.map((f) => [f, original[f]])), ...seller,
-    service_from: original.service_from, service_to: original.service_to, booking_number: original.booking_number,
-    event_title: original.event_title, currency: original.currency,
+    service_from: original.service_from, service_to: original.service_to, order_number: original.order_number,
+    title: original.title, currency: original.currency,
     pdfExtra: { cancels_number: original.number, cancels_date: original.invoice_date },
   };
   const storno = await issue(conn, base, items, layout, userId);
@@ -218,23 +216,23 @@ async function cancelInConn(conn, original, userId) {
   return storno;
 }
 
-/** Eine Rechnung stornieren (ohne die Buchung zu ändern), z. B. für eine Korrektur → Storno-Rechnung */
+/** Eine Rechnung stornieren (ohne den Auftrag zu ändern), z. B. für eine Korrektur → Storno-Rechnung */
 async function cancelInvoice(invoiceId, user) {
   const inv = await repo.findById(invoiceId);
   if (!inv) throw new HttpError(404, 'Rechnung nicht gefunden');
   return withTransaction(async (conn) => {
-    await repo.lockBooking(conn, inv.booking_id);
+    await orderRepo.lock(conn, inv.order_id);
     const fresh = await repo.findById(invoiceId, conn);
     return cancelInConn(conn, fresh, user.id);
   });
 }
 
-/* ---------- Stornierung der Buchung ---------- */
+/* ---------- Stornierung und kleinere Summe ---------- */
 
 /** Daten für die Felder „Stornogebühr“ im Formular Stornieren, oder null ohne gültige Rechnung */
-async function cancelData(booking) {
+async function cancelData(orderId) {
   if (!isEnabled()) return null;
-  const actives = await repo.activeForBooking(booking.id);
+  const actives = await repo.activeForOrder(orderId);
   if (!actives.length) return null;
   const items = await repo.itemsFor(actives.map((i) => i.id));
   const rates = [...new Set(items.map((it) => it.tax_rate))].sort((a, b) => b - a);
@@ -244,20 +242,20 @@ async function cancelData(booking) {
   };
 }
 
-// Rechnungen, die eine Stornierung erzeugt hat; der Auslöser booking.cancelled verschickt sie
+// Rechnungen, die eine Stornierung erzeugt hat; der Auslöser order.cancelled verschickt sie
 const createdOnCancel = new Map();
 
 /**
  * In der Transaktion der Stornierung: gültige Rechnungen stornieren, Gebühr verrechnen.
- * by booker (selbst storniert über den Link): ohne Gebühr, user null
+ * order: Auftrag mit dem Stand von eben. by booker (selbst storniert über den Link): ohne Gebühr, user null
  */
-async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
+async function onCancel(conn, order, body, user, { by = 'admin' } = {}) {
   if (!isEnabled()) return;
   if (by === 'booker') body = {};
   const userId = user ? user.id : null;
-  await repo.lockBooking(conn, booking.id);
-  const actives = await repo.activeForBooking(booking.id, conn);
-  createdOnCancel.delete(booking.id);
+  await orderRepo.lock(conn, order.id);
+  const actives = await repo.activeForOrder(order.id, conn);
+  createdOnCancel.delete(order.id);
   if (!actives.length) return;
   const fee = parseAmount(body.cancel_fee);
   if (fee.value && !require('../../lib/access').can(user, 'invoices', 'write')) throw new ValidationError({ cancel_fee: 'Für eine Stornogebühr fehlt Ihnen das Recht „Rechnungen bearbeiten“.' });
@@ -276,48 +274,48 @@ async function onCancel(conn, booking, body, user, { by = 'admin' } = {}) {
   for (const inv of actives) created.push(await cancelInConn(conn, inv, userId));
   if (fee.value) {
     const first = actives[0];
-    // Soweit der Wertgutschein die Gebühr deckt, wird sie von ihm einbehalten (siehe bookings.cancel)
-    const fromVoucher = bookingService.voucherFeeShare(booking, fee.value);
-    const covered = booking.payment_status === 'paid' || fromVoucher >= fee.value;
+    // Soweit der Wertgutschein die Gebühr deckt, wird sie von ihm einbehalten (das macht das Modul der Position beim Stornieren)
+    const fromVoucher = orders.voucherFeeShare(order, fee.value);
+    const covered = order.payment_status === 'paid' || fromVoucher >= fee.value;
     const { seller, layout, dueDays } = await sellerSnapshot();
     created.push(await issue(conn, {
-      kind: 'invoice', purpose: 'fee', booking_id: booking.id, ...Object.fromEntries(RECIPIENT_FIELDS.map((f) => [f, first[f]])), ...seller, dueDays,
-      service_from: first.service_from, service_to: first.service_to, booking_number: first.booking_number, event_title: first.event_title, currency: first.currency,
+      kind: 'invoice', purpose: 'fee', order_id: order.id, ...Object.fromEntries(RECIPIENT_FIELDS.map((f) => [f, first[f]])), ...seller, dueDays,
+      service_from: first.service_from, service_to: first.service_to, order_number: first.order_number, title: first.title, currency: first.currency,
       // Schon bezahlt: Gebühr wird vom bezahlten Betrag einbehalten, keine Überweisung nötig
-      payment_note: covered ? i18n.t(booking.lang, 'inv.fee_note') : null, lang: i18n.pick(booking.lang),
-      voucher_code: fromVoucher && !covered ? booking.voucher_code : null, voucher_cents: covered ? 0 : fromVoucher,
+      payment_note: covered ? i18n.t(order.lang, 'inv.fee_note') : null, lang: i18n.pick(order.lang),
+      voucher_code: fromVoucher && !covered ? order.voucher_code : null, voucher_cents: covered ? 0 : fromVoucher,
     }, [{
-      id: crypto.randomUUID(), label: i18n.t(booking.lang, 'inv.fee_label', { n: first.booking_number }), quantity: 1, unit_gross_cents: fee.value, gross_cents: fee.value, tax_rate: rate,
+      id: crypto.randomUUID(), label: i18n.t(order.lang, 'inv.fee_label', { n: first.order_number }), quantity: 1, unit_gross_cents: fee.value, gross_cents: fee.value, tax_rate: rate,
     }], layout, userId));
     // Die Gebühr ist zu zahlen (außer es wurde schon bezahlt; dann ist die Differenz zu erstatten)
-    if (!covered) await bookingRepo.update(conn, booking.id, { payment_status: 'open' }, userId);
+    if (!covered) await orderRepo.update(conn, order.id, { payment_status: 'open' }, userId);
   }
-  createdOnCancel.set(booking.id, created.map((i) => i.id));
+  createdOnCancel.set(order.id, created.map((i) => i.id));
 }
 
-// Rechnungen, die eine Änderung der Summe erzeugt hat; der Auslöser booking.changed verschickt sie
+// Rechnungen, die eine Änderung der Summe erzeugt hat; der Auslöser order.changed verschickt sie
 const createdOnChange = new Map();
 
 /**
- * In der Transaktion: Person storniert, die Summe ist kleiner. Gültige Rechnung über die Buchung stornieren
+ * In der Transaktion: Person storniert, die Summe ist kleiner. Gültige Rechnung über den Auftrag stornieren
  * und eine neue über die übrigen Positionen ausstellen (nichts mehr zu zahlen: keine neue).
  */
-async function onReduce(conn, booking, { newTotal, user }) {
+async function onReduce(conn, order, { newTotal, user }) {
   if (!isEnabled()) return;
-  await repo.lockBooking(conn, booking.id);
-  const actives = (await repo.activeForBooking(booking.id, conn)).filter((i) => i.purpose === 'booking');
-  createdOnChange.delete(booking.id);
+  await orderRepo.lock(conn, order.id);
+  const actives = (await repo.activeForOrder(order.id, conn)).filter((i) => i.purpose === MAIN_PURPOSE);
+  createdOnChange.delete(order.id);
   if (!actives.length) return;
   const userId = user ? user.id : null;
   const created = [];
   for (const inv of actives) created.push(await cancelInConn(conn, inv, userId));
-  if (newTotal > 0) created.push(await issueForBooking(conn, { ...booking, total_cents: newTotal }, userId));
-  createdOnChange.set(booking.id, created.map((i) => i.id));
+  if (newTotal > 0) created.push(await issueForOrder(conn, order.id, userId));
+  createdOnChange.set(order.id, created.map((i) => i.id));
 }
 
 /* ---------- E-Mail ---------- */
 
-/** Bitte um Zahlung (HTML) für Rechnungen mit offenem Betrag; lang: Sprache der Buchung */
+/** Bitte um Zahlung (HTML) für Rechnungen mit offenem Betrag; lang: Sprache des Auftrags */
 function paymentInfo(invoices, settings, paid, lang = i18n.MAIN) {
   // Zu zahlen: Betrag der Rechnung minus mit Wertgutschein bezahlt
   const open = (i) => i.gross_cents - (i.voucher_cents || 0);
@@ -326,32 +324,32 @@ function paymentInfo(invoices, settings, paid, lang = i18n.MAIN) {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Text maskieren, dann die Werte (schon HTML) einsetzen
   const html = (key, vars) => esc(i18n.t(lang, key)).replace(/\{([a-z_]+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
-  if (paid && invoices.every((i) => i.kind === 'invoice' && i.purpose === 'booking')) return `<p>${html('inv.mail.paid', {})}</p>`;
+  if (paid && invoices.every((i) => i.kind === 'invoice' && i.purpose === MAIN_PURPOSE)) return `<p>${html('inv.mail.paid', {})}</p>`;
   if (paid) return `<p>${html('inv.mail.offset', {})}</p>`;
   return due.map((i) => {
     const when = i.due_date && i.due_date !== i.invoice_date ? html('inv.pdf.due_until', { date: `<b>${esc(time.formatDate(i.due_date, { lang }))}</b>` }) : html('inv.pdf.due_now', {});
     const account = settings.iban ? html('inv.mail.account', { iban: esc(formatIban(settings.iban)) }) + (settings.bic ? html('inv.mail.bic', { bic: esc(settings.bic) }) : '') : '';
-    return `<p>${html(i.purpose === 'fee' ? 'inv.mail.transfer_fee' : 'inv.mail.transfer', { amount: `<b>${esc(bookingService.money(open(i), lang))}</b>`, when, account, ref: `<b>${esc(i.number)}</b>` })}</p>`;
+    return `<p>${html(i.purpose === 'fee' ? 'inv.mail.transfer_fee' : 'inv.mail.transfer', { amount: `<b>${esc(money(open(i), lang))}</b>`, when, account, ref: `<b>${esc(i.number)}</b>` })}</p>`;
   }).join('');
 }
 
 /**
  * Mail zu Rechnungen in die Warteschlange (über das Modul messages).
- * invoices: Zeilen derselben Buchung; mit Storno-Rechnung die Vorlage invoice_cancellation. → id oder null
+ * invoices: Zeilen desselben Auftrags; mit Storno-Rechnung die Vorlage invoice_cancellation. → id oder null
  */
 async function queueMail(invoices, userId = null) {
   if (!invoices.length || !modules.isEnabled('messages')) return null;
   const messages = require('../messages/messages.service');
   const storno = invoices.filter((i) => i.kind === 'cancellation');
   const main = storno.length ? storno : invoices;
-  const b = await bookingRepo.findById(invoices[0].booking_id);
+  const b = await orderRepo.findById(invoices[0].order_id);
   const lang = i18n.pick(b && b.lang);
   const settings = await repo.settings();
-  const id = await messages.queueForBooking(storno.length ? 'invoice_cancellation' : 'invoice', invoices[0].booking_id, {
+  const id = await messages.queueForOrder(storno.length ? 'invoice_cancellation' : 'invoice', invoices[0].order_id, {
     userId, force: true, invoiceIds: invoices.map((i) => i.id),
     extra: {
       rechnungsnummer: main.map((i) => i.number).join(', '),
-      rechnungsbetrag: bookingService.money(main.reduce((s, i) => s + i.gross_cents, 0), lang),
+      rechnungsbetrag: money(main.reduce((s, i) => s + i.gross_cents, 0), lang),
       faellig_am: main[0].due_date ? time.formatDate(main[0].due_date, { lang }) : '',
       html: { zahlungsinfo: paymentInfo(invoices, settings, b && b.payment_status === 'paid', lang) },
     },
@@ -371,16 +369,16 @@ async function sendInvoice(invoiceId, user) {
 /* ---------- Auslöser ---------- */
 
 /** Automatisch bei der Bestätigung: Rechnung erstellen und (falls gewünscht) senden */
-async function autoCreate(bookingId, { notify = true, userId = null } = {}) {
+async function autoCreate(orderId, { notify = true, userId = null } = {}) {
   if (!isEnabled()) return;
-  const b = await bookingRepo.findById(bookingId);
-  if (!b || b.status !== 'confirmed' || !(b.total_cents > 0)) return;
+  const order = await orders.load(orderId);
+  if (!order || !order.fixed || !(order.total_cents > 0)) return;
   let inv;
   try {
-    inv = await createForBooking(bookingId, userId);
+    inv = await createForOrder(orderId, userId);
   } catch (err) {
     if (err instanceof ValidationError) {
-      console.warn(`Keine Rechnung für Buchung ${b.number}: ${Object.values(err.errors).join(' ')}`);
+      console.warn(`Keine Rechnung für ${order.label} ${order.number}: ${Object.values(err.errors).join(' ')}`);
       return;
     }
     throw err;
@@ -389,24 +387,21 @@ async function autoCreate(bookingId, { notify = true, userId = null } = {}) {
 }
 
 const handlers = {
-  async 'booking.created'({ id, status, notify, userId }) {
-    if (status === 'confirmed') await autoCreate(id, { notify, userId });
-  },
-  async 'booking.confirmed'({ id, notify, userId }) {
+  async 'order.confirmed'({ id, notify, userId }) {
     await autoCreate(id, { notify, userId });
   },
-  async 'booking.changed'({ id, notify, userId }) {
+  async 'order.changed'({ id, notify, userId }) {
     const ids = createdOnChange.get(id);
     createdOnChange.delete(id);
     if (!ids || !ids.length || notify === false) return;
-    const all = await repo.forBooking(id);
+    const all = await repo.forOrder(id);
     await queueMail(all.filter((i) => ids.includes(i.id)), userId);
   },
-  async 'booking.cancelled'({ id, notify, userId }) {
+  async 'order.cancelled'({ id, notify, userId }) {
     const ids = createdOnCancel.get(id);
     createdOnCancel.delete(id);
     if (!ids || !ids.length || notify === false) return;
-    const all = await repo.forBooking(id);
+    const all = await repo.forOrder(id);
     await queueMail(all.filter((i) => ids.includes(i.id)), userId);
   },
 };
@@ -419,7 +414,7 @@ async function pdfFile(invoiceId) {
   if (!inv || !inv.pdf_file_id) throw new HttpError(404, 'Rechnung nicht gefunden');
   const f = await files.findById(inv.pdf_file_id);
   if (!f) throw new HttpError(404, 'Rechnung nicht gefunden');
-  const b = await bookingRepo.findById(inv.booking_id);
+  const b = await orderRepo.findById(inv.order_id);
   return { filename: pdf.pdfFilename(inv, b && b.lang), content: await fs.readFile(storage.absolutePath(f.storage_key)), invoice: inv };
 }
 
@@ -437,7 +432,12 @@ function readRange(query) {
   return { ...out, errors };
 }
 
-const list = (filter) => repo.list(filter);
+/** Liste mit der Adresse des Auftrags in der Verwaltung (order_url, null: Modul aus) */
+async function list(filter) {
+  const rows = await repo.list(filter);
+  const info = await orders.describe(rows.map((i) => i.order_id));
+  return rows.map((i) => ({ ...i, order_url: (info[i.order_id] || {}).url || null }));
+}
 
 async function getInvoice(id) {
   const inv = await repo.findById(id);
@@ -469,10 +469,10 @@ async function exportCsv({ from, to }) {
     const taxes = pdf.taxesOf(byInvoice.get(i.id) || []);
     for (const t of taxes) {
       rows.push([
-        cell(i.number), time.formatDate(i.invoice_date), kind(i), cell(i.cancels_number || ''), cell(i.booking_number), cell(i.event_title),
+        cell(i.number), time.formatDate(i.invoice_date), kind(i), cell(i.cancels_number || ''), cell(i.order_number), cell(i.title),
         time.formatDate(i.service_from), time.formatDate(i.service_to), cell(i.recipient_company || ''), cell(i.recipient_name),
         i.recipient_country || '', cell(i.recipient_vat_id || ''), String(t.rate).replace('.', ','), amount(t.net), amount(t.tax), amount(t.gross),
-        i.currency, time.formatDate(i.due_date), bookingService.PAYMENT_STATUSES[i.payment_status] || i.payment_status,
+        i.currency, time.formatDate(i.due_date), orders.PAYMENT_STATUSES[i.payment_status] || i.payment_status,
         // Je Rechnung einmal (erste Zeile), nicht je Steuersatz
         cell(i.voucher_code || ''), i.voucher_cents && t === taxes[0] ? amount(i.voucher_cents) : '',
       ].join(';'));
@@ -481,24 +481,24 @@ async function exportCsv({ from, to }) {
   return '﻿' + [head.join(';'), ...rows].join('\r\n') + '\r\n';
 }
 
-/* ---------- Abschnitte in der Buchung ---------- */
+/* ---------- Abschnitte auf den Seiten eines Auftrags ---------- */
 
-async function adminData(booking) {
-  const invoices = await repo.forBooking(booking.id);
-  const canCreate = booking.status === 'confirmed' && !invoices.some((i) => i.kind === 'invoice' && i.purpose === 'booking' && !i.cancelled_by_id);
+async function adminData(orderId) {
+  const [order, invoices] = await Promise.all([orders.load(orderId), repo.forOrder(orderId)]);
+  const canCreate = order.fixed && !invoices.some((i) => i.kind === 'invoice' && i.purpose === MAIN_PURPOSE && !i.cancelled_by_id);
   return {
-    bookingId: booking.id, invoices, canCreate,
-    problem: canCreate ? await createProblem(booking) : null,
+    orderId, invoices, canCreate,
+    problem: canCreate ? await createProblem(order) : null,
     mail: modules.isEnabled('messages'),
   };
 }
 
-async function publicData(booking) {
-  const invoices = await repo.forBooking(booking.id);
+async function publicData(orderId) {
+  const invoices = await repo.forOrder(orderId);
   return invoices.length ? { invoices } : null;
 }
 
 module.exports = {
-  isEnabled, getSettings, settingsToForm, saveSettings, missingSellerData, createForBooking, cancelInvoice, cancelData, onCancel, onReduce,
+  isEnabled, getSettings, settingsToForm, saveSettings, missingSellerData, createForOrder, cancelInvoice, cancelData, onCancel, onReduce,
   sendInvoice, handlers, pdfFile, getInvoice, readRange, list, exportCsv, adminData, publicData, formatIban, TITLES: pdf.TITLES,
 };

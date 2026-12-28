@@ -50,7 +50,7 @@
   <% payments.forEach((p) => { %>
   <tr>
     <td class="small"><%= formatDateTime(p.created_at) %></td>
-    <td class="small"><a href="/admin/bookings/<%= p.booking_id %>#zahlungen"><%= p.booking_number %></a> <%= p.company || [p.first_name, p.last_name].join(' ') %><div class="muted"><%= p.event_title %></div></td>
+    <td class="small"><% if (p.order_url) { %><a href="<%= p.order_url %>#zahlungen"><%= p.order_number %></a><% } else { %><%= p.order_number %><% } %> <%= p.company || [p.first_name, p.last_name].join(' ') %><div class="muted"><%= p.title %></div></td>
     <td class="small"><%= p.provider_label %><% if (p.mode === 'test') { %> <span class="pill bk-pending">Test</span><% } %></td>
     <td class="num"><%= formatMoneyBooking(p.amount_cents) %><% if (p.refunded_cents) { %><div class="small muted">erstattet <%= formatMoneyBooking(p.refunded_cents) %></div><% } %></td>
     <td class="small"><%= p.status_text %><% if (p.last_error) { %><div class="muted"><%= p.last_error %></div><% } %></td>

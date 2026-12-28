@@ -1,20 +1,21 @@
 const time = require('../../lib/time');
 const i18n = require('../../lib/i18n');
-const bookingService = require('../bookings/bookings.service');
+const { money: moneyText } = require('../../lib/money');
+const { amountsVisible } = require('../orders/amounts');
 const { MARGIN, GREY, startDoc, addressLines } = require('./pdf-layout');
 
 // PDF zu einer Buchung (Bestätigung, Anfrage, Warteliste, Storno) im gemeinsamen Layout (pdf-layout.js),
-// in der Sprache von data.lang (render.bookingData: Sprache der Buchung). Texte: pdf.* in src/i18n.
+// in der Sprache von data.lang (bookingData: Sprache der Buchung). Texte: pdf.* in src/i18n.
 
 const TITLE_KEYS = { received: 'pdf.title.received', confirmed: 'pdf.title.confirmed', pending: 'pdf.title.pending', requested: 'pdf.title.requested', waitlisted: 'pdf.title.waitlisted', declined: 'pdf.title.declined', cancelled: 'pdf.title.cancelled' };
 const titleOf = (b, lang) => i18n.t(lang, TITLE_KEYS[b.status] || 'pdf.title.pending');
 
-/** data: render.bookingData(); settings: Einstellungen → Buffer */
+/** data: bookingData() aus booking-data.js; settings: Einstellungen → Buffer */
 async function bookingPdf(data, settings) {
   const b = data.booking;
   const lang = i18n.pick(data.lang || b.lang);
   const T = (key, vars) => i18n.t(lang, key, vars);
-  const money = (c) => bookingService.money(c, lang);
+  const money = (c) => moneyText(c, lang);
   const date = (d) => new Date(d).toLocaleDateString(i18n.locale(lang), { day: '2-digit', month: '2-digit', year: 'numeric' });
   const decimal = (n) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
   const title = `${titleOf(b, lang)} ${b.number}`;
@@ -50,7 +51,7 @@ async function bookingPdf(data, settings) {
 
   // Positionen
   // Abrechnung außerhalb: keine Beträge
-  if (data.items.length && require('../bookings/bookings.service').amountsVisible(b)) {
+  if (data.items.length && amountsVisible(b)) {
     doc.moveDown(1);
     const col = (t) => [{ text: t, w: 100 }];
     doc.fontSize(9);

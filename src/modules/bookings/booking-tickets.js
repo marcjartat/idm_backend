@@ -124,8 +124,9 @@ async function pdfFile(bookingId, { only = null } = {}) {
   if (only) tickets = tickets.filter((t) => only.includes(t.id));
   if (!tickets.length) return null;
   const mrepo = require('../messages/messages.repository');
+  const occ = require('../messages/booking-messages.repository');
   const layout = await mrepo.settings();
-  const [sessions, locations] = await Promise.all([mrepo.sessionsFor(b.occurrence_id), mrepo.locationNamesFor(b.occurrence_id, lang)]);
+  const [sessions, locations] = await Promise.all([occ.sessionsFor(b.occurrence_id), occ.locationNamesFor(b.occurrence_id, lang)]);
   let title = b.event_title;
   if (lang !== i18n.MAIN) {
     const ev = (await require('../events/events.service').tr.forLang([b.event_id], lang))[b.event_id];

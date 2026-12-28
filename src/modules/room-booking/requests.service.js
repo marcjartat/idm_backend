@@ -107,7 +107,7 @@ async function insert(v, { lang, source, user = null }) {
   const token = crypto.randomBytes(32).toString('base64url');
   const number = await withTransaction(async (conn) => {
     const year = String(new Date().getFullYear());
-    const n = await require('../bookings/bookings.repository').nextNumber(conn, 'room_request', year);
+    const n = await require('../../lib/numbers').nextNumber(conn, 'room_request', year);
     const row = { id, access_token: token, number: `RA-${year}-${String(n).padStart(5, '0')}`, currency: config.currency, lang, source, updated_by_user_id: user ? user.id : null, ...v };
     await conn.query('INSERT INTO room_requests SET ?', [row]);
     return row.number;

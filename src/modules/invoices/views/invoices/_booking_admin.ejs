@@ -1,4 +1,4 @@
-<%# Abschnitt Rechnungen auf der Detailseite einer Buchung. ext: { bookingId, invoices, canCreate, problem, mail } %>
+<%# Abschnitt Rechnungen auf der Detailseite einer Buchung. ext: { orderId, invoices, canCreate, problem, mail } %>
 <h2 id="rechnungen">Rechnungen</h2>
 <% const sendBox = ext.mail ? '<label class="check small"><input type="checkbox" name="send" value="1" checked> per E-Mail senden</label>' : ''; %>
 <% if (ext.invoices.length) { %>
@@ -29,7 +29,7 @@
 <% if (ext.canCreate) { %>
   <% if (ext.problem) { %><p class="small muted"><%= ext.problem %></p>
   <% } else { %>
-  <form method="post" action="/admin/invoices/bookings/<%= ext.bookingId %>/create" class="inline-form small">
+  <form method="post" action="/admin/invoices/orders/<%= ext.orderId %>/create" class="inline-form small">
     <button class="btn ghost sm">Rechnung erstellen</button><%- sendBox %>
   </form>
   <% } %>

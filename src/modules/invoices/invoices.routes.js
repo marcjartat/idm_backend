@@ -1,6 +1,7 @@
 const express = require('express');
 const { asyncHandler, ValidationError, HttpError } = require('../../lib/errors');
 const service = require('./invoices.service');
+const orders = require('../orders/orders.service');
 
 const sendPdf = (res, f, { download = false } = {}) => {
   res.type('application/pdf');
@@ -61,68 +62,43 @@ admin.get('/:id/pdf', asyncHandler(async (req, res) => {
   sendPdf(res, await service.pdfFile(req.params.id), { download: req.query.download === '1' });
 }));
 
-/**
- * Aktionen aus der Buchung: bei Fehlern die Buchung mit Meldung zeigen. bookings: das Buchungsmodul
- */
-function bookingActions(bookings) {
-  const r = express.Router();
-  const act = (fn, notice) => asyncHandler(async (req, res) => {
-    let bookingId;
-    try {
-      bookingId = await fn(req);
-    } catch (err) {
-      if (!(err instanceof ValidationError)) throw err;
-      req.params.id = req.params.bookingId || err.bookingId;
-      if (!req.params.id) throw err;
-      return bookings.renderAdminBooking(req, res, { errors: err.errors, status: 422 });
-    }
-    res.redirect(`/admin/bookings/${bookingId}?notice=${notice}#rechnungen`);
-  });
+/* Aktionen aus dem Auftrag: bei Fehlern seine Seite mit Meldung zeigen */
+const orderActions = express.Router();
 
-  r.post('/bookings/:bookingId/create', act(async (req) => {
-    const inv = await service.createForBooking(req.params.bookingId, req.user.id);
-    if (req.body.send === '1') await service.sendInvoice(inv.id, req.user);
-    return req.params.bookingId;
-  }, 'invoice'));
+/** fn(req, orderId) führt die Aktion aus; der Auftrag steht in der Adresse oder ergibt sich aus der Rechnung */
+const act = (fn, notice) => asyncHandler(async (req, res) => {
+  const orderId = req.params.orderId || (await service.getInvoice(req.params.id)).order_id;
+  try {
+    await fn(req, orderId);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return orders.renderAdmin(req, res, orderId, { errors: err.errors, status: 422 });
+  }
+  await orders.adminRedirect(res, orderId, { notice, anchor: 'rechnungen', fallback: '/admin/invoices' });
+});
 
-  r.post('/:id/cancel', act(async (req) => {
-    const inv = await service.getInvoice(req.params.id);
-    try {
-      const storno = await service.cancelInvoice(inv.id, req.user);
-      if (req.body.send === '1') await service.sendInvoice(storno.id, req.user);
-    } catch (err) {
-      if (err instanceof ValidationError) err.bookingId = inv.booking_id;
-      throw err;
-    }
-    return inv.booking_id;
-  }, 'invoice_cancelled'));
+orderActions.post('/orders/:orderId/create', act(async (req, orderId) => {
+  const inv = await service.createForOrder(orderId, req.user.id);
+  if (req.body.send === '1') await service.sendInvoice(inv.id, req.user);
+}, 'invoice'));
 
-  r.post('/:id/send', act(async (req) => {
-    const inv = await service.getInvoice(req.params.id);
-    try {
-      await service.sendInvoice(inv.id, req.user);
-    } catch (err) {
-      if (err instanceof ValidationError) err.bookingId = inv.booking_id;
-      throw err;
-    }
-    return inv.booking_id;
-  }, 'message'));
-  return r;
-}
+orderActions.post('/:id/cancel', act(async (req) => {
+  const storno = await service.cancelInvoice(req.params.id, req.user);
+  if (req.body.send === '1') await service.sendInvoice(storno.id, req.user);
+}, 'invoice_cancelled'));
+
+orderActions.post('/:id/send', act((req) => service.sendInvoice(req.params.id, req.user), 'message'));
 
 /* ---------- Öffentlich ---------- */
 
-/** Rechnung über den geheimen Link der Buchung */
-function makePublic(bookings) {
-  const pub = express.Router();
-  pub.get('/buchung/:token/rechnung/:id', asyncHandler(async (req, res) => {
-    const b = await bookings.bookingByToken(req.params.token);
-    const f = await service.pdfFile(req.params.id).catch(() => null);
-    if (!f || f.invoice.booking_id !== b.id) throw new HttpError(404, 'Rechnung nicht gefunden');
-    res.set('X-Robots-Tag', 'noindex');
-    sendPdf(res, f, { download: req.query.download === '1' });
-  }));
-  return pub;
-}
+/** Rechnung über den geheimen Link des Auftrags */
+const pub = express.Router();
+pub.get('/buchung/:token/rechnung/:id', asyncHandler(async (req, res) => {
+  const order = await orders.byToken(req.params.token);
+  const f = await service.pdfFile(req.params.id).catch(() => null);
+  if (!f || f.invoice.order_id !== order.id) throw new HttpError(404, 'Rechnung nicht gefunden');
+  res.set('X-Robots-Tag', 'noindex');
+  sendPdf(res, f, { download: req.query.download === '1' });
+}));
 
-module.exports = { admin, bookingActions, makePublic };
+module.exports = { admin, orderActions, pub };
