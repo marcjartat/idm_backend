@@ -10,18 +10,23 @@ const BASE = '/admin/rooms/combinations';
 
 const admin = express.Router();
 
-async function renderList(req, res, { errors = {}, form = {}, status = 200 } = {}) {
-  const [rooms, combinations, noise] = await Promise.all([service.overview(), service.combinations(), occupancy.noiseList()]);
+async function renderList(req, res, { errors = {}, form = {}, status = 200, released = null, priceErrors = {} } = {}) {
+  const [rooms, combinations, noise] = await Promise.all([service.overview(released), service.combinations(), occupancy.noiseList()]);
   const trs = await service.tr.allFor(combinations.map((c) => c.id));
   res.status(status).render('room-booking/list', {
-    title: 'Buchbare Räume', rooms, noise, errors, form, notice: NOTICES[req.query.notice] || null,
+    title: 'Buchbare Räume', rooms, noise, errors, form, priceErrors, notice: NOTICES[req.query.notice] || null,
     combinations: combinations.map((c) => ({ ...c, langs: service.tr.status(c, trs[c.id]) })),
   });
 }
 admin.get('/', asyncHandler((req, res) => renderList(req, res)));
 
 admin.post('/', asyncHandler(async (req, res) => {
-  await service.setBookable(req.body, req.user);
+  try {
+    await service.setBookable(req.body, req.user);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return renderList(req, res, { released: req.body, priceErrors: err.errors, status: 422 });
+  }
   res.redirect(303, '/admin/rooms?notice=released');
 }));
 
@@ -61,8 +66,14 @@ admin.post('/combinations/:id', asyncHandler(async (req, res) => {
 }));
 
 admin.post('/combinations/:id/delete', asyncHandler(async (req, res) => {
-  await service.remove(req.params.id);
-  res.redirect(303, '/admin/rooms?notice=deleted');
+  try {
+    await service.remove(req.params.id);
+    res.redirect(303, '/admin/rooms?notice=deleted');
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    const item = await service.getOr404(req.params.id);
+    await renderForm(req, res, { item, form: service.toForm(item), errors: err.errors, status: 422 });
+  }
 }));
 
 /* ---------- Laute Nachbarräume ---------- */

@@ -4,12 +4,12 @@
 <div class="pagehead"><h1><%= tpl.label %></h1><% if (tpl.edited) { %><span class="pill">geändert</span><% } %></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.placeholders) { %><br><%= errors.placeholders %><% } %></p><% } %>
-<p class="small muted"><b>Wann:</b> <%= tpl.when %> <b>An:</b> <%= tpl.recipient === 'staff' ? 'die Team-Adresse aus „Absender und Layout“ (immer deutsch)' : tpl.recipient === 'participant' ? 'jede teilnehmende Person mit E-Mail-Adresse, in der Sprache der Buchung' : 'die buchende Person, in der Sprache der Buchung' %>.</p>
+<p class="small muted"><b>Wann:</b> <%= tpl.when %> <b>An:</b> <%= tpl.recipient === 'staff' ? 'die Team-Adresse aus „Absender und Layout“ (immer deutsch)' : tpl.recipient === 'participant' ? 'jede teilnehmende Person mit E-Mail-Adresse, in der Sprache der Buchung' : tpl.who ? 'die ' + tpl.who + ', in der Sprache der Anfrage' : 'die buchende Person, in der Sprache der Buchung' %>.</p>
 <% if (langs.length > 1) { %>
 <nav class="chips" aria-label="Sprache">
   <% langs.forEach((l) => { %><a class="chip" href="/admin/messages/templates/<%= tpl.key %><%= l === 'de' ? '' : '?sprache=' + l %>"<%- l === tpl.lang ? ' aria-current="true"' : '' %>><%= langLabel(l) %></a><% }) %>
 </nav>
-<% if (!main) { %><p class="small muted"><%= { own: 'Eigener Text für diese Sprache.', shipped: 'Mitgelieferte Übersetzung. Speichern Sie Änderungen, gilt Ihr eigener Text.', main: 'Keine Übersetzung: Mails in dieser Sprache gehen mit dem deutschen Text hinaus. Übersetzen Sie ihn hier.' }[tpl.text.source] %> PDF-Anhang und Versand stellen Sie unter Deutsch ein, sie gelten für alle Sprachen.</p><% } %>
+<% if (!main) { %><p class="small muted"><%= { own: 'Eigener Text für diese Sprache.', shipped: 'Mitgelieferte Übersetzung. Speichern Sie Änderungen, gilt Ihr eigener Text.', main: 'Keine Übersetzung: Mails in dieser Sprache gehen mit dem deutschen Text hinaus. Übersetzen Sie ihn hier.' }[tpl.text.source] %> <%= tpl.set ? 'Den Versand stellen' : 'PDF-Anhang und Versand stellen' %> Sie unter Deutsch ein, das gilt für alle Sprachen.</p><% } %>
 <% } %>
 <div class="layout">
   <form class="panel" method="post" action="/admin/messages/templates/<%= tpl.key %><%= q %>">
@@ -18,7 +18,7 @@
       <%- include('partials/field', { name: 'body', label: main ? 'Text' : 'Text (' + langLabel(tpl.lang) + ')', type: 'richtext', rows: 14, value: f.body, error: errors.body, required: true, wide: true }) %>
     </div>
     <% if (main) { %>
-    <% if (tpl.recipient === 'booker' || tpl.recipient === 'participant') { %><label class="check"><input type="checkbox" name="attach_pdf" value="1"<%= f.attach_pdf === '1' ? ' checked' : '' %>> <%= tpl.recipient === 'participant' ? 'Ticket als PDF anhängen' : 'PDF der Buchung anhängen' %></label><% } %>
+    <% if (!tpl.set && (tpl.recipient === 'booker' || tpl.recipient === 'participant')) { %><label class="check"><input type="checkbox" name="attach_pdf" value="1"<%= f.attach_pdf === '1' ? ' checked' : '' %>> <%= tpl.recipient === 'participant' ? 'Ticket als PDF anhängen' : 'PDF der Buchung anhängen' %></label><% } %>
     <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> wird verschickt (nicht angehakt: diese Nachricht geht nicht hinaus)</label>
     <% } %>
     <div class="actions">
@@ -28,7 +28,7 @@
   </form>
   <aside class="panel side">
     <h2>Platzhalter</h2>
-    <p class="small muted">In Betreff oder Text einfügen, z. B. <code>{{vorname}}</code>. Listen und Tabellen am besten in eine eigene Zeile.<% if (!main) { %> Die Namen bleiben in jeder Sprache deutsch, die Werte kommen in der Sprache der Buchung.<% } %></p>
+    <p class="small muted">In Betreff oder Text einfügen, z. B. <code>{{vorname}}</code>. Listen und Tabellen am besten in eine eigene Zeile.<% if (!main) { %> Die Namen bleiben in jeder Sprache deutsch, die Werte kommen in der Sprache der Empfänger:innen.<% } %></p>
     <dl class="meta small ph-list">
       <% placeholders.forEach((p) => { %><dt><code>{{<%= p.key %>}}</code></dt><dd><%= p.label %></dd><% }) %>
     </dl>

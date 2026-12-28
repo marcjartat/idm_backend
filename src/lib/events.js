@@ -10,6 +10,8 @@
 //   booking.declined   { id, notify, userId }
 //   booking.cancelled  { id, notify, userId, by, from, refundOnline, refundManual, occurrenceCancelled, refunded }
 //                      occurrenceCancelled: weil der Termin abgesagt ist; refunded: Online-Erstattung ist eingereiht
+//   room.requested     { id, source }                 Raum angefragt (room-booking)
+//   room.decided       { id, status, notify, userId } Raumanfrage zugesagt, abgesagt oder storniert
 //   proof.rejected     { id, bookingId, notify, userId }  Nachweis abgelehnt
 const handlers = new Map();
 

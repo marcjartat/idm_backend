@@ -243,6 +243,20 @@ const PLACEHOLDERS = [
 ];
 
 const byKey = Object.fromEntries(TEMPLATES.map((t) => [t.key, t]));
-const placeholdersFor = (key) => PLACEHOLDERS.filter((p) => !p.only || p.only.includes(key));
+/**
+ * Vorlagen anderer Module, die nicht zu einer Buchung gehören (z. B. Raumanfragen).
+ * set: { module, refType, placeholders, templates, shipped: { <sprache>: { <key>: { subject, body } } },
+ *        async load(id, { staff }) → { to, lang, values: { text, html } } | null, sample(lang) → { text, html } }
+ * recipient: booker (übersetzbar; who: Bezeichnung in der Verwaltung) oder staff
+ */
+function registerTemplates(set) {
+  for (const t of set.templates) {
+    const def = { attachPdf: false, requires: set.module, ...t, set };
+    TEMPLATES.push(def);
+    byKey[t.key] = def;
+  }
+}
 
-module.exports = { TEMPLATES, PLACEHOLDERS, byKey, placeholdersFor };
+const placeholdersFor = (key) => ((byKey[key] && byKey[key].set) ? byKey[key].set.placeholders : PLACEHOLDERS).filter((p) => !p.only || p.only.includes(key));
+
+module.exports = { registerTemplates, TEMPLATES, PLACEHOLDERS, byKey, placeholdersFor };

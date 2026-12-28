@@ -1,0 +1,32 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/rooms/requests">‹ Raumanfragen</a></p>
+<div class="pagehead"><h1>Freien Raum finden</h1><a class="btn ghost" href="/admin/rooms/requests/new">Ohne Suche eintragen</a></div>
+<p class="muted small">Für Anfragen per Telefon oder Mail: Zeitraum eingeben, passenden Raum wählen, Kontakt eintragen.</p>
+<form class="panel" method="get" action="/admin/rooms/requests/find">
+  <div class="grid room-find">
+    <%- include('partials/field', { name: 'first_date', label: 'Erster Tag', type: 'date', required: true, value: q.first_date, error: errors.first_date }) %>
+    <%- include('partials/field', { name: 'start_time', label: 'Ab', type: 'time', value: q.start_time, error: errors.start_time, hint: 'Leer = ab Tagesbeginn' }) %>
+    <%- include('partials/field', { name: 'last_date', label: 'Letzter Tag', type: 'date', value: q.last_date, error: errors.last_date, hint: 'Leer = nur ein Tag' }) %>
+    <%- include('partials/field', { name: 'end_time', label: 'Bis', type: 'time', value: q.end_time, error: errors.end_time, hint: 'Leer = bis Tagesende' }) %>
+    <%- include('partials/field', { name: 'persons', label: 'Personen', type: 'number', min: 1, value: q.persons, error: errors.persons }) %>
+  </div>
+  <div class="actions"><button class="btn" type="submit">Räume zeigen</button></div>
+</form>
+<% if (result) { %>
+<h2><%= result.when %></h2>
+<% if (!result.rooms.length) { %><p class="muted">Es ist noch kein Raum freigegeben. Das geht unter <a href="/admin/rooms">Buchbare Räume</a>.</p><% } else { %>
+<p class="small muted"><%= result.free %> von <%= result.rooms.length %> frei<%= q.persons ? ' und groß genug' : '' %>. Preise sind Richtpreise für diesen Zeitraum.</p>
+<div class="scroll"><table class="table">
+  <thead><tr><th>Raum</th><th>Plätze</th><th>Preis</th><th>In diesem Zeitraum</th><th></th></tr></thead>
+  <tbody><% result.rooms.forEach((r) => { %><tr<%= r.state === 'busy' ? ' class="inactive"' : '' %>>
+    <td><b><%= r.name %></b><% if (r.rooms.length || r.site) { %><div class="small muted"><%= r.rooms.join(', ') || r.site %></div><% } %></td>
+    <td class="small"><%= r.capacity || '–' %><% if (r.small) { %><div class="fp-warn">zu klein</div><% } %></td>
+    <td class="small"><%= r.price %></td>
+    <td class="small"><span class="pill <%= r.state === 'busy' ? 'st-archived' : 'bk-confirmed' %>"><%= r.state === 'busy' ? 'Belegt' : 'Frei' %></span>
+      <% r.issues.forEach((i) => { %><div><a href="<%= i.href %>"><%= i.text %></a></div><% }) %>
+      <% if (r.open.length) { %><div>Offene Anfragen: <% r.open.forEach((x, i) => { %><%= i ? ', ' : '' %><a href="/admin/rooms/requests/<%= x.id %>"><%= x.number %></a><% }) %></div><% } %></td>
+    <td><% if (can('rooms', 'write')) { %><a class="btn sm<%= r.state === 'busy' || r.small ? ' ghost' : '' %>" href="/admin/rooms/requests/new?<%= new URLSearchParams({ target: r.id, ...q }).toString() %>">Eintragen</a><% } %></td>
+  </tr><% }) %></tbody>
+</table></div>
+<% } } %>
+<%- include('partials/foot') %>

@@ -22,7 +22,8 @@
     has.edit && ['aendern', 'Ändern, kopieren, absagen'],
     has.plans && ['raumplaene', 'Räume im Plan einzeichnen'],
     has.rooms && ['belegung', 'Belegung der Räume'],
-    has.rooms && ['buchbare-raeume', 'Räume zur Buchung freigeben'],
+    has.rooms && ['buchbare-raeume', 'Räume zur Anfrage freigeben'],
+    has.rooms && ['raumanfragen', 'Raumanfragen beantworten'],
     has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
     has.proofs && ['nachweise', 'Nachweise prüfen'],
     has.participants && ['teilnehmer', 'Teilnehmerlisten'],
@@ -135,13 +136,28 @@
 </section>
 
 <section class="panel" id="buchbare-raeume">
-  <h2>Räume zur Buchung freigeben</h2>
-  <p>Unter <%- link('/admin/rooms', 'Buchbare Räume') %> legen Sie fest, was später gebucht werden kann. Die Buchung selbst folgt noch, öffentlich ist nichts zu sehen.</p>
+  <h2>Räume zur Anfrage freigeben</h2>
+  <p>Unter <%- link('/admin/rooms', 'Buchbare Räume') %> legen Sie fest, welche Räume man über die Webseite anfragen kann. Alles Freigegebene steht der Webseite sofort zur Verfügung.</p>
   <ol>
     <li>Unter „Einzeln buchbar“ alle Räume anhaken, die man allein buchen kann. Räume, die es nur gemeinsam mit anderen gibt, bleiben ohne Häkchen.</li>
     <li>Mit „+ Neue Kombination“ mehrere Räume zusammenfassen, z. B. zwei Säle mit offener Trennwand, und einen eigenen Namen und die Platzzahl angeben.</li>
+    <li>Wenn Sie möchten, je Raum und Kombination einen Richtpreis pro Tag und pro Stunde eintragen. Ohne Preis steht „auf Anfrage“. Der Stundenpreis gilt an einem Tag mit Uhrzeit, höchstens aber der Tagespreis; über mehrere Tage zählt der Tagespreis.</li>
   </ol>
   <p class="small muted">Ist eine Kombination gebucht, sind alle ihre Räume belegt. Ist einer ihrer Räume belegt, ist die Kombination nicht mehr verfügbar.<% if (on('floor-plans')) { %> Sind im Raumplan Zugänge erfasst, sehen Sie zusätzlich, durch welche Räume der Weg führt und welche Räume abgeschnitten wären. In „Belegung durchspielen“ lassen sich mehrere angeklickte Räume gleich „Als Kombination anlegen“.<% } %></p>
+</section>
+<% } %>
+
+<% if (has.rooms) { %>
+<section class="panel" id="raumanfragen">
+  <h2>Raumanfragen beantworten</h2>
+  <p>Neue Anfragen stehen unter <%- link('/admin/rooms/requests', 'Raumanfragen') %> mit dem Status „Offen“. Eine offene Anfrage belegt den Raum noch nicht, erst Ihre Zusage.</p>
+  <ol>
+    <li>Anfrage öffnen und die Hinweise oben lesen: Ist der Raum schon belegt? Gibt es weitere offene Anfragen für denselben Zeitraum?</li>
+    <li>Bei Bedarf über „Bearbeiten“ Raum, Zeitraum oder Angaben anpassen.</li>
+    <li>Preis prüfen, eine Nachricht dazuschreiben und „Zusagen“ oder „Absagen“. Hinweise verhindern eine Zusage nicht, Sie entscheiden.</li>
+  </ol>
+  <p>Bei Anfragen per Telefon oder Mail hilft „+ Neue Anfrage“: Zeitraum und Personenzahl eingeben, dann sehen Sie, welche Räume frei und groß genug sind und was sie kosten. Mit „Eintragen“ erfassen Sie den Kontakt und können gleich zusagen. Eine Zusage lässt sich später stornieren, dann ist der Raum wieder frei.</p>
+  <% if (on('messages')) { %><p class="small muted">Bei Zusage, Absage und Storno geht eine Mail hinaus, wenn das Häkchen gesetzt ist. Nach „Bearbeiten“ geht keine Mail hinaus.<% if (has.messages) { %> Die Texte ändern Sie unter <%- link('/admin/messages/templates', 'Vorlagen') %>.<% } %></p><% } %>
 </section>
 <% } %>
 

@@ -1,0 +1,30 @@
+<%- include('partials/head') %>
+<% const f = form; const isNew = !item; %>
+<p class="crumb"><a href="/admin/rooms/requests<%= isNew ? '' : '/' + item.id %>">‹ <%= isNew ? 'Raumanfragen' : item.number %></a></p>
+<div class="pagehead"><h1><%= isNew ? 'Neue Raumanfrage' : item.number + ' bearbeiten' %></h1></div>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.request) { %><br><%= errors.request %><% } %></p><% } %>
+<% if (isNew) { %><p class="muted small">Für Anfragen per Telefon oder Mail. Ob ein Raum frei ist, zeigt <a href="/admin/rooms/requests/find">Freien Raum finden</a>.</p><% } else if (item.status === 'confirmed') { %><p class="notice warn">Diese Anfrage ist schon zugesagt. Bei Änderungen geht keine Mail hinaus; bitte geben Sie der Person selbst Bescheid.</p><% } %>
+<form class="panel" method="post" action="/admin/rooms/requests<%= isNew ? '' : '/' + item.id %>">
+  <div class="grid">
+    <%- include('partials/field', { name: 'target', label: 'Raum oder Kombination', type: 'select', required: true, wide: true, value: f.target, error: errors.target, options: targets.map((t) => ({ value: t.id, label: t.name + (t.rooms.length ? ' (' + t.rooms.join(', ') + ')' : '') + (t.site ? ' – ' + t.site : '') })) }) %>
+    <%- include('partials/field', { name: 'first_date', label: 'Erster Tag', type: 'date', required: true, value: f.first_date, error: errors.first_date }) %>
+    <%- include('partials/field', { name: 'start_time', label: 'Ab', type: 'time', value: f.start_time, error: errors.start_time, hint: 'Leer = ab Tagesbeginn' }) %>
+    <%- include('partials/field', { name: 'last_date', label: 'Letzter Tag', type: 'date', value: f.last_date, error: errors.last_date, hint: 'Leer = nur ein Tag' }) %>
+    <%- include('partials/field', { name: 'end_time', label: 'Bis', type: 'time', value: f.end_time, error: errors.end_time, hint: 'Leer = bis Tagesende' }) %>
+    <%- include('partials/field', { name: 'persons', label: 'Personen', type: 'number', min: 1, value: f.persons, error: errors.persons }) %>
+    <%- include('partials/field', { name: 'price', label: 'Preis', value: f.price, error: errors.price, hint: isNew ? 'Leer = Richtpreis des Raums' : 'Leer = „auf Anfrage“' }) %>
+    <%- include('partials/field', { name: 'first_name', label: 'Vorname', required: true, value: f.first_name, error: errors.first_name }) %>
+    <%- include('partials/field', { name: 'last_name', label: 'Nachname', required: true, value: f.last_name, error: errors.last_name }) %>
+    <%- include('partials/field', { name: 'company', label: 'Firma bzw. Organisation', value: f.company, error: errors.company }) %>
+    <%- include('partials/field', { name: 'email', label: 'E-Mail', type: 'email', value: f.email, error: errors.email, hint: 'Leer = keine Mails' }) %>
+    <%- include('partials/field', { name: 'phone', label: 'Telefon', value: f.phone, error: errors.phone }) %>
+    <%- include('partials/field', { name: 'message', label: 'Anliegen', type: 'textarea', wide: true, value: f.message, error: errors.message }) %>
+    <%- include('partials/field', { name: 'staff_note', label: 'Interne Notiz', type: 'textarea', wide: true, value: f.staff_note, error: errors.staff_note, hint: 'Nur in der Verwaltung sichtbar.' }) %>
+  </div>
+  <% if (isNew) { %>
+  <label class="check"><input type="checkbox" name="confirm" value="1"<%= f.confirm === '1' ? ' checked' : '' %>> Gleich zusagen, der Raum ist damit belegt</label>
+  <% if (mails) { %><label class="check room-notify"><input type="checkbox" name="notify" value="1"<%= f.notify === '1' ? ' checked' : '' %>> Zusage per Mail senden, wenn eine E-Mail-Adresse angegeben ist</label><% } %>
+  <% } %>
+  <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anfrage anlegen' : 'Änderungen speichern' %></button></div>
+</form>
+<%- include('partials/foot') %>

@@ -6,12 +6,14 @@
   <% if (!isNew && !item.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %>
 </div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
-<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.</p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.delete) { %><br><%= errors.delete %><% } %></p><% } %>
 <div class="layout">
   <form class="panel" method="post" action="<%= isNew ? '/admin/rooms/combinations' : '/admin/rooms/combinations/' + item.id %>">
     <div class="grid">
       <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, placeholder: 'z. B. Saal 1 und 2' }) %>
       <%- include('partials/field', { name: 'capacity', label: 'Plätze (Richtwert)', type: 'number', min: 1, value: f.capacity, error: errors.capacity, hint: 'Eigene Angabe, sie wird nicht aus den Räumen berechnet.' }) %>
+      <%- include('partials/field', { name: 'price_day', label: 'Richtpreis pro Tag', value: f.price_day, error: errors.price_day, hint: 'Ohne Preis steht „auf Anfrage“.' }) %>
+      <%- include('partials/field', { name: 'price_hour', label: 'Richtpreis pro Stunde', value: f.price_hour, error: errors.price_hour, hint: 'Gilt an einem Tag mit Uhrzeit, höchstens der Tagespreis.' }) %>
     </div>
     <%- include('room-booking/_pick', { rooms, label: 'Räume', error: errors.rooms }) %>
     <%- include('partials/trfields', { fields: [{ name: 'name', label: 'Name' }], tr: trForm, de: f, errors }) %>

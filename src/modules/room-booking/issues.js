@@ -1,6 +1,6 @@
 // Konflikte zwischen gleichzeitigen Belegungen, ohne Datenbank.
 //
-// Belegung: { source, kind: 'occurrence' | 'block', start, end (ms), ids: [Orte] }
+// Belegung: { source, kind: 'occurrence' | 'rental' | 'block', start, end (ms), ids: [Orte] }
 //   source fasst zusammen, was zusammengehört (alle Tage eines Termins); innerhalb gibt es keine Konflikte.
 // ctx: { family(id) → [ids samt Unterorten], noise: [[a, b]], effectsFor(gruppen) → [{ cut: [{ id }] }] oder null }
 

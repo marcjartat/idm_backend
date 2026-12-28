@@ -1,14 +1,17 @@
 const path = require('path');
 const modules = require('../../lib/modules');
 const locations = require('../locations');
+const events = require('../../lib/events');
 const routes = require('./rooms.routes');
+const requests = require('./requests.routes');
 
 // Optionales Modul: Räume vermieten. Braucht nur die Orte. Ist das Modul „Raumpläne“ an, kommen Hinweise zur Erreichbarkeit dazu.
-// Belegung ergibt sich aus Terminen und Sperren. Konflikte sind Hinweise und verhindern nichts. Die Buchung selbst folgt.
+// Belegung ergibt sich aus Terminen, zugesagten Anfragen und Sperren. Konflikte sind Hinweise und verhindern nichts.
+// Freigegebene Räume lassen sich öffentlich und über die API anfragen; fest wird es mit der Zusage des Teams.
 module.exports = {
   name: 'room-booking',
   label: 'Raumbuchung',
-  description: 'Belegung der Räume nach Datum, Hinweise bei Doppelbelegung, Räume sperren und zur Buchung freigeben. Im Aufbau: Die Buchung selbst folgt.',
+  description: 'Belegung der Räume nach Datum, Hinweise bei Doppelbelegung, Räume sperren, freigeben und auf Anfrage vermieten.',
   optional: true,
   defaultEnabled: false,
   viewsDir: path.join(__dirname, 'views'),
@@ -20,14 +23,26 @@ module.exports = {
       isEnabled: () => modules.isEnabled('room-booking'),
       warnings: (occurrence) => require('./occupancy.service').warningsFor(occurrence),
     });
-    const inTx = async (conn, sql) => Number((await conn.query(sql))[0][0].n);
-    require('../../lib/reset').registerPart({
+    const reset = require('../../lib/reset');
+    reset.registerPart({
       key: 'room_blocks', label: 'Gesperrte Räume', hint: 'Sperren von Hand; Räume, Kombinationen und Freigaben bleiben.', order: 60, optional: true,
-      count: (conn) => inTx(conn, 'SELECT COUNT(*) AS n FROM room_blocks'),
+      count: reset.count('SELECT COUNT(*) AS n FROM room_blocks'),
       run: (conn) => conn.query('DELETE FROM room_blocks'),
     });
+    locations.registerReference('room_requests', 'location_id', 'Raumanfrage(n)');
+    reset.registerPart({
+      key: 'room_requests', label: 'Raumanfragen', order: 20,
+      count: reset.count('SELECT COUNT(*) AS n FROM room_requests'),
+      run: (conn) => conn.query('DELETE FROM room_requests'),
+    });
+    require('./mails').register(events);
+    app.use(modules.gate('room-booking', requests.pub));
+    app.use('/api/rooms', modules.gate('room-booking', requests.api));
+    app.use('/api/room-requests', modules.gate('room-booking', requests.tokenApi));
+    app.use('/admin/rooms/requests', modules.gate('room-booking', requests.admin));
     app.use('/admin/rooms', modules.gate('room-booking', routes.admin));
     const nav = { group: 'content', module: 'room-booking', sub: true };
-    app.locals.nav.push({ href: '/admin/rooms/occupancy', label: 'Belegung', order: 15.2, ...nav }, { href: '/admin/rooms', label: 'Buchbare Räume', order: 15.3, ...nav });
+    app.locals.nav.push({ href: '/admin/rooms/occupancy', label: 'Belegung', order: 15.2, ...nav }, { href: '/admin/rooms', label: 'Buchbare Räume', order: 15.3, ...nav },
+      { href: '/admin/rooms/requests', label: 'Raumanfragen', order: 14.5, group: 'sales', module: 'room-booking' });
   },
 };

@@ -17,7 +17,7 @@
 </section>
 <% } %>
 
-<p class="small occ-legend"><span class="occ-chip">Termin</span> <span class="occ-chip draft">Entwurf</span> <span class="occ-chip block">Gesperrt</span> <span class="muted">Leer = frei. Wer ein Stockwerk oder Gebäude belegt, belegt alle Räume darin.</span></p>
+<p class="small occ-legend"><span class="occ-chip">Termin</span> <span class="occ-chip draft">Entwurf</span> <span class="occ-chip rental">Vermietet</span> <span class="occ-chip block">Gesperrt</span> <span class="muted">Leer = frei. Wer ein Stockwerk oder Gebäude belegt, belegt alle Räume darin.</span></p>
 <% if (!o.count) { %><p class="muted">In diesen Tagen ist nichts belegt.</p><% } %>
 <div class="scroll"><table class="table occ-table">
   <thead><tr><th scope="col">Ort</th><% o.days.forEach((d) => { %><th scope="col"<%= d.date === o.today ? ' class="today"' : '' %>><%= d.label %></th><% }) %></tr></thead>
@@ -26,7 +26,7 @@
   <tr>
     <th scope="row"><span class="indent" style="--depth: <%= r.depth %>"></span><%= r.name %></th>
     <% r.cells.forEach((c) => { %><td>
-      <% c.entries.forEach((e) => { %><a class="occ-chip<%= e.kind === 'block' ? ' block' : e.draft ? ' draft' : '' %>" href="<%= e.href %>" title="<%= e.title %>"><b><%= e.time %></b> <%= e.title %></a><% }) %>
+      <% c.entries.forEach((e) => { %><a class="occ-chip<%= e.kind !== 'occurrence' ? ' ' + e.kind : e.draft ? ' draft' : '' %>" href="<%= e.href %>" title="<%= e.title %>"><b><%= e.time %></b> <%= e.title %></a><% }) %>
       <% if (!c.entries.length && c.part) { %><span class="muted small">teilweise belegt</span><% } %>
       <% if (!c.entries.length && c.cut) { %><span class="small fp-warn">zeitweise nicht erreichbar</span><% } else if (!c.entries.length && c.needed) { %><span class="muted small">als Zugang gebraucht</span><% } %>
     </td><% }) %>

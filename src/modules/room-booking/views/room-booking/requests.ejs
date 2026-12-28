@@ -1,0 +1,19 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Raumanfragen</h1><% if (can('rooms', 'write')) { %><a class="btn" href="/admin/rooms/requests/find">+ Neue Anfrage</a><% } %></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<nav class="chips" aria-label="Status">
+  <a class="chip" href="/admin/rooms/requests" aria-current="<%= !status %>">Alle</a>
+  <% Object.entries(statuses).forEach(([k, label]) => { %><a class="chip" href="?status=<%= k %>" aria-current="<%= status === k %>"><%= label %><span class="cnt"><%= counts[k] || 0 %></span></a><% }) %>
+</nav>
+<% if (!list.length) { %><p class="muted">Keine Anfragen<%= status ? ' mit diesem Status' : '. Sie kommen über die Webseite oder von Ihnen selbst über „+ Neue Anfrage“' %>.</p><% } else { %>
+<div class="scroll"><table class="table">
+  <thead><tr><th>Nummer</th><th>Raum</th><th>Zeitraum</th><th>Von</th><th>Preis</th><th>Status</th></tr></thead>
+  <tbody><% list.forEach((r) => { %><tr>
+    <td><a href="/admin/rooms/requests/<%= r.id %>"><b><%= r.number %></b></a><div class="small muted"><%= formatDateTime(r.created_at) %></div></td>
+    <td><%= r.target.name %></td><td class="small"><%= r.when %></td>
+    <td class="small"><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %></td>
+    <td class="small"><%= r.price %></td><td><span class="pill bk-<%= r.status %>"><%= statuses[r.status] %></span></td>
+  </tr><% }) %></tbody>
+</table></div>
+<% } %>
+<%- include('partials/foot') %>

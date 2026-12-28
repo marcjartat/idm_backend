@@ -52,6 +52,11 @@ module.exports = {
       try { return new URL(s.trim()).origin; } catch (err) { return null; }
     }).filter((o) => o && o !== 'null'),
   },
+  // Seite einer Raumanfrage in einem eigenen Frontend, mit {token} als Platzhalter. Leer = die Seite dieser App.
+  roomRequestPageUrl: (() => {
+    const v = (process.env.ROOM_REQUEST_PAGE_URL || '').trim();
+    try { return v.includes('{token}') && /^https?:$/.test(new URL(v.replace('{token}', 'x')).protocol) ? v : null; } catch (err) { return null; }
+  })(),
   // Rechnungen (Modul invoices): Präfix der Rechnungsnummer, z. B. R-2026-00001
   invoice: {
     numberPrefix: process.env.INVOICE_NUMBER_PREFIX || 'R',

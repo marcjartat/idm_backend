@@ -8,7 +8,7 @@ const files = require('../files');
 const repo = require('./messages.repository');
 const render = require('./render');
 const pdf = require('./pdf');
-const { TEMPLATES, byKey, placeholdersFor } = require('./templates');
+const { TEMPLATES, byKey, placeholdersFor, registerTemplates } = require('./templates');
 const SHIPPED = require('./templates.i18n');
 const i18n = require('../../lib/i18n');
 
@@ -59,21 +59,23 @@ function readTemplate(key, body, extra = []) {
   if (!v.body) errors.body = 'Bitte einen Text angeben.';
   else if (v.body.length > 100000) errors.body = 'Der Text ist zu lang.';
   const allowed = new Set([...placeholdersFor(key).map((p) => p.key), ...extra]);
-  const unknown = [...render.unknownPlaceholders(v.subject, extra), ...render.unknownPlaceholders(v.body, extra)];
-  const wrong = [...new Set([...unknown, ...[...`${v.subject || ''} ${v.body || ''}`.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g)].map((m) => m[1]).filter((k) => !allowed.has(k) && !unknown.includes(k))])];
+  const wrong = render.usedPlaceholders(`${v.subject || ''} ${v.body || ''}`).filter((k) => !allowed.has(k));
   if (wrong.length) errors.placeholders = `Unbekannte oder hier nicht verfügbare Platzhalter: ${wrong.map((k) => `{{${k}}}`).join(', ')}`;
   return { values: v, errors };
 }
 
+/** Platzhalter anderer Module; sie gehören zu Buchungen, nicht zu Vorlagen mit eigenen Platzhaltern */
+const dynamicFor = async (key) => (byKey[key] && byKey[key].set ? [] : render.dynamicPlaceholders());
+
 /** Schlüssel der Platzhalter anderer Module */
-const dynamicKeys = async () => (await render.dynamicPlaceholders()).map((p) => p.key);
+const dynamicKeys = async (key) => (await dynamicFor(key)).map((p) => p.key);
 
 /** Platzhalter einer Vorlage samt denen anderer Module (für die Liste im Formular) */
-const allPlaceholdersFor = async (key) => [...placeholdersFor(key), ...(await render.dynamicPlaceholders())];
+const allPlaceholdersFor = async (key) => [...placeholdersFor(key), ...(await dynamicFor(key))];
 
 async function saveTemplate(key, body, user) {
   await getTemplate(key);
-  const r = readTemplate(key, body, await dynamicKeys());
+  const r = readTemplate(key, body, await dynamicKeys(key));
   if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
   await repo.saveTemplate(key, r.values, user.id);
 }
@@ -87,7 +89,10 @@ async function resetTemplate(key) {
 
 // Nachrichten ans Team bleiben deutsch
 const translatable = (def) => def.recipient === 'booker' || def.recipient === 'participant';
-const shipped = (key, lang) => (SHIPPED[lang] && SHIPPED[lang][key]) || null;
+const shipped = (key, lang) => {
+  const from = byKey[key] && byKey[key].set ? byKey[key].set.shipped : SHIPPED;
+  return (from && from[lang] && from[lang][key]) || null;
+};
 
 /**
  * Text einer Vorlage in einer Sprache: eigener Text, sonst mitgeliefert, sonst Deutsch.
@@ -125,7 +130,7 @@ async function translationStates() {
 async function saveTemplateTranslation(key, lang, body, user) {
   const tpl = await getTemplate(key);
   if (lang === i18n.MAIN || !i18n.isActive(lang) || !translatable(tpl)) throw new HttpError(404, 'Sprache nicht gefunden');
-  const r = readTemplate(key, body, await dynamicKeys());
+  const r = readTemplate(key, body, await dynamicKeys(key));
   delete r.errors.attach_pdf;
   if (Object.keys(r.errors).length) throw new ValidationError(r.errors);
   const s = shipped(key, lang);
@@ -227,6 +232,29 @@ async function queueForBooking(key, bookingId, { extra = {}, userId = null, forc
       to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo,
       attachments,
     },
+  });
+}
+
+/** Werte einer Vorlage mit eigenen Platzhaltern; html-Werte sind Blöcke */
+const setValues = (v, settings) => ({ text: { absender: settings.sender_name || '', ...v.text }, html: v.html, blocks: new Set(Object.keys(v.html)) });
+
+/** Nachricht nach einer Vorlage aus registerTemplates einreihen. id: Datensatz des Moduls → id des Eintrags oder null */
+async function queueTemplate(key, id, { userId = null } = {}) {
+  const def = byKey[key];
+  if (!isEnabled() || !available(def) || !def.set) return null;
+  const tpl = merge(def, (await repo.templates())[key]);
+  if (!tpl.is_active) return null;
+  const settings = await repo.settings();
+  const staff = def.recipient === 'staff';
+  const data = await def.set.load(id, { staff });
+  const to = staff ? settings.staff_email : data && data.to;
+  if (!data || !to) return null;
+  const { lang } = data;
+  const t = textIn(tpl, lang, lang === i18n.MAIN ? {} : await repo.templateTranslations());
+  const m = render.renderValues(t, setValues(data.values, settings), settings, lang);
+  return outbox.enqueue({
+    channel: 'email', label: key, refType: def.set.refType, refId: id, userId,
+    payload: { to, subject: m.subject, html: m.html, text: m.text, fromName: settings.sender_name || null, replyTo: (staff && data.to) || settings.reply_to || null, attachments: [] },
   });
 }
 
@@ -379,6 +407,10 @@ async function preview(key, form = null, lang = i18n.MAIN) {
   const tpl = await getTemplateIn(key, lang);
   const t = form ? { subject: text(form.subject) || '', body: richText(form.body) || '' } : tpl.text;
   const settings = await repo.settings();
+  if (tpl.set) {
+    const m = render.renderValues(t, setValues(tpl.set.sample(tpl.lang), settings), settings, tpl.lang);
+    return { subject: m.subject, html: m.html, source: 'mit Beispieldaten' };
+  }
   const latest = await repo.latestBookingId();
   const data = latest ? await render.bookingData(latest, tpl.lang) : { ...SAMPLE, lang: tpl.lang };
   // Beispiel-QR-Code statt des eingebetteten Bilds (cid: zeigt nur ein Mailprogramm an)
@@ -391,7 +423,7 @@ async function preview(key, form = null, lang = i18n.MAIN) {
 /** Vorlagen, die sich in der Buchung von Hand senden lassen (ohne die, die einen Anlass brauchen) */
 const manualKeys = (key) => {
   const def = byKey[key];
-  return !!def && def.recipient === 'booker' && !['proof_rejected', 'occurrence_cancelled'].includes(key) && def.pdf !== 'invoice';
+  return !!def && !def.set && def.recipient === 'booker' && !['proof_rejected', 'occurrence_cancelled'].includes(key) && def.pdf !== 'invoice';
 };
 
 /* ---------- Auslöser ---------- */
@@ -498,7 +530,7 @@ async function remindProofs() {
 }
 
 module.exports = {
-  registerAttachment,
+  registerAttachment, registerTemplates, queueTemplate,
   isEnabled, listTemplates, getTemplate, allPlaceholdersFor, toForm, readTemplate, saveTemplate, resetTemplate,
   getTemplateIn, translationStates, saveTemplateTranslation, resetTemplateTranslation, translatable,
   getSettings, settingsToForm, saveSettings, queueForBooking, queueForParticipant, bookingPdf, deliverEmail, sendTest, preview,

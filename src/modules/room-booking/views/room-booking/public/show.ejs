@@ -1,0 +1,15 @@
+<%- include('partials/head') %>
+<article class="public booking-doc">
+  <div class="pagehead"><h1><%= t('room.request') %> <%= r.number %></h1><span class="pill bk-<%= r.status %>"><%= t('room.status.' + r.status) %></span></div>
+  <p><%= t('room.note.' + r.status) %></p>
+  <dl class="meta two">
+    <dt><%= t('room.room') %></dt><dd><b><%= r.target.name %></b><% if (r.target.rooms.length) { %><br><%= r.target.rooms.join(', ') %><% } %></dd>
+    <dt><%= t('room.when') %></dt><dd><%= r.when %></dd>
+    <% if (r.persons) { %><dt><%= t('erq.persons') %></dt><dd><%= r.persons %></dd><% } %>
+    <% if (['requested', 'confirmed'].includes(r.status)) { %><dt><%= t(r.status === 'requested' ? 'room.price_guide' : 'form.price') %></dt><dd><%= price %></dd><% } %>
+    <dt><%= t('room.requested_by') %></dt><dd><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %><% if (r.email) { %><br><%= r.email %><% } %></dd>
+  </dl>
+  <% if (r.reply) { %><h2><%= t('room.reply') %></h2><p class="pre"><%= r.reply %></p><% } %>
+  <% if (r.message) { %><h2><%= t('page.your_message') %></h2><p class="small pre"><%= r.message %></p><% } %>
+</article>
+<%- include('partials/foot') %>

@@ -14,7 +14,6 @@ const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => 
 
 const TOKEN_RE = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;
 const BLOCKS = new Set(PLACEHOLDERS.filter((p) => p.block).map((p) => p.key));
-const KNOWN = new Set(PLACEHOLDERS.map((p) => p.key));
 
 /* ---------- Platzhalter anderer Module ---------- */
 
@@ -43,8 +42,8 @@ async function dynamicValues(b, lang) {
   return out;
 }
 
-/** Unbekannte Platzhalter in einem Text: ['xyz', …]; extra: weitere bekannte Schlüssel (Platzhalter der Module) */
-const unknownPlaceholders = (s, extra = []) => [...new Set([...String(s || '').matchAll(TOKEN_RE)].map((m) => m[1]).filter((k) => !KNOWN.has(k) && !extra.includes(k)))];
+/** Alle Platzhalter in einem Text: ['vorname', …] */
+const usedPlaceholders = (s) => [...new Set([...String(s || '').matchAll(TOKEN_RE)].map((m) => m[1]))];
 
 
 /* ---------- Daten einer Buchung ---------- */
@@ -249,9 +248,13 @@ function withAutoBlocks(html, key) {
  * → { subject, html (ganze Mail), text, body (nur der gefüllte Text) }
  */
 function renderTemplate(tpl, data, settings, extra, lang = data.lang || i18n.MAIN) {
-  const v = values(data, settings, extra, lang);
-  const body = fillHtml(withAutoBlocks(tpl.body, tpl.key), v);
+  return renderValues({ ...tpl, body: withAutoBlocks(tpl.body, tpl.key) }, values(data, settings, extra, lang), settings, lang);
+}
+
+/** Vorlage mit fertigen Werten füllen. v: { text, html, blocks } (values) */
+function renderValues(tpl, v, settings, lang = i18n.MAIN) {
+  const body = fillHtml(tpl.body, v);
   return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings, lang), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
 }
 
-module.exports = { bookingData, renderTemplate, unknownPlaceholders, registerPlaceholders, dynamicPlaceholders, wrapMail, htmlToText, STATUS_TEXT, statusText, decimal };
+module.exports = { bookingData, renderTemplate, renderValues, usedPlaceholders, registerPlaceholders, dynamicPlaceholders, wrapMail, htmlToText, STATUS_TEXT, statusText, decimal };

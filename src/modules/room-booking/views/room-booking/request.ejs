@@ -1,0 +1,53 @@
+<%- include('partials/head') %>
+<% const write = can('rooms', 'write'); const f = form; const base = '/admin/rooms/requests/' + r.id; const mailable = mails && r.email; %>
+<p class="crumb"><a href="/admin/rooms/requests">‹ Raumanfragen</a></p>
+<div class="pagehead"><h1><%= r.number %></h1><span class="pill bk-<%= r.status %>"><%= statuses[r.status] %></span></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+<% issues.forEach((i) => { %><p class="notice warn"><%= i.text %> <a href="<%= i.href %>">Ansehen</a></p><% }) %>
+<% if (rivals.length) { %><div class="notice warn">Weitere offene Anfragen für denselben Zeitraum: <% rivals.forEach((x, i) => { %><%= i ? ', ' : '' %><a href="/admin/rooms/requests/<%= x.id %>"><%= x.number %></a> (<%= x.target.name %>, <%= x.first_name %> <%= x.last_name %>)<% }) %></div><% } %>
+<% if (r.persons && r.target.capacity && r.persons > r.target.capacity) { %><p class="notice warn"><%= r.target.name %> hat <%= r.target.capacity %> Plätze als Richtwert, angefragt sind <%= r.persons %>.</p><% } %>
+<div class="layout">
+  <div>
+    <section class="panel">
+      <dl class="meta two">
+        <dt>Raum</dt><dd><b><%= r.target.name %></b><% if (r.target.rooms.length) { %><br><span class="small muted"><%= r.target.rooms.join(', ') %></span><% } %></dd>
+        <dt>Zeitraum</dt><dd><%= r.when %></dd>
+        <dt>Personen</dt><dd><%= r.persons || '–' %></dd>
+        <dt><%= r.status === 'requested' ? 'Richtpreis' : 'Preis' %></dt><dd><%= price %></dd>
+        <dt>Anfrage von</dt><dd><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %><% if (r.email) { %><br><a href="mailto:<%= r.email %>"><%= r.email %></a><% } %><% if (r.phone) { %><br><%= r.phone %><% } %></dd>
+        <dt>Eingegangen</dt><dd><%= formatDateTime(r.created_at) %><% if (r.source === 'admin') { %>, vom Team angelegt<% } %></dd>
+      </dl>
+      <% if (r.message) { %><h2>Nachricht</h2><p class="pre"><%= r.message %></p><% } %>
+      <% if (r.reply) { %><h2>Unsere Antwort</h2><p class="pre"><%= r.reply %></p><% } %>
+      <% if (r.staff_note) { %><h2>Interne Notiz</h2><p class="pre"><%= r.staff_note %></p><% } %>
+      <% if (write && ['requested', 'confirmed'].includes(r.status)) { %><p><a class="btn ghost sm" href="<%= base %>/edit">Bearbeiten</a></p><% } %>
+    </section>
+    <% if (mails) { %><section class="panel"><h2>Nachrichten</h2>
+      <% if (!entries.length) { %><p class="small muted">Noch keine Nachrichten.</p><% } else { %><ul class="plain small"><% entries.forEach((e) => { %><li><%= formatDateTime(e.created_at) %>: <% if (canPath('/admin/messages/outbox/' + e.id, 'GET')) { %><a href="/admin/messages/outbox/<%= e.id %>"><%= e.payload.subject %></a><% } else { %><%= e.payload.subject %><% } %> an <%= e.payload.to %> <span class="pill ob-<%= e.status %>"><%= outboxStatuses[e.status] %></span></li><% }) %></ul><% } %>
+    </section><% } %>
+  </div>
+  <aside class="panel side">
+    <% const block = (action) => { const mine = f.action === action; %>
+      <label class="field"><span class="lbl">Nachricht dazu (optional)</span><textarea name="reply" rows="4"><%= mine ? f.reply : '' %></textarea></label>
+      <% if (mailable) { %><label class="check"><input type="checkbox" name="notify" value="1"<%= !mine || f.notify === '1' ? ' checked' : '' %>> Mail an <%= r.email %> senden</label><% } else { %><p class="small muted">Es geht keine Mail hinaus: <%= r.email ? 'Das Modul „Nachrichten“ ist aus.' : 'Es ist keine E-Mail-Adresse angegeben.' %></p><% } %>
+    <% }; %>
+    <% if (write && r.status === 'requested') { %>
+    <h2>Zusagen</h2>
+    <form method="post" action="<%= base %>/confirm" class="stack"<% if (issues.length) { %> onsubmit="return confirm('Zu diesem Zeitraum gibt es Hinweise (siehe oben). Trotzdem zusagen?')"<% } %>>
+      <label class="field"><span class="lbl">Vereinbarter Preis</span><input name="price" inputmode="decimal" value="<%= f.action === 'confirm' ? f.price : priceInput %>"><small class="hint">Leer = „auf Anfrage“</small></label>
+      <% block('confirm'); %>
+      <button class="btn ok">Zusagen</button>
+    </form>
+    <h2>Absagen</h2>
+    <form method="post" action="<%= base %>/decline" class="stack"><% block('decline'); %><button class="btn ghost danger">Absagen</button></form>
+    <% } else if (write && r.status === 'confirmed') { %>
+    <h2>Stornieren</h2>
+    <form method="post" action="<%= base %>/cancel" class="stack" onsubmit="return confirm('Diese Zusage stornieren? Der Raum wird wieder frei.')"><% block('cancel'); %><button class="btn ghost danger">Stornieren</button></form>
+    <% } %>
+    <p class="small"><a href="/raumanfrage/<%= r.access_token %>" target="_blank" rel="noopener">Seite der anfragenden Person ↗</a></p>
+    <p class="small"><a href="/admin/rooms/occupancy?datum=<%= r.first_date %>">Belegung in dieser Woche</a></p>
+    <% if (r.updated_by_name) { %><p class="small muted">Zuletzt bearbeitet: <%= formatDateTime(r.updated_at) %>, <%= r.updated_by_name %></p><% } %>
+  </aside>
+</div>
+<%- include('partials/foot') %>

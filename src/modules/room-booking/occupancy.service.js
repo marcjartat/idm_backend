@@ -1,4 +1,4 @@
-// Belegung: Was ist wann belegt? Aus Terminen (samt Entwürfen, ohne abgesagte) und Sperren von Hand.
+// Belegung: Was ist wann belegt? Aus Terminen (samt Entwürfen, ohne abgesagte), zugesagten Raumanfragen und Sperren von Hand.
 // Ein Ort belegt immer auch alle Orte darin. Konflikte sind Hinweise für die Verwaltung und verhindern nichts.
 const crypto = require('crypto');
 const config = require('../../config');
@@ -9,6 +9,7 @@ const occRepo = require('../events/occurrences.repository');
 const occService = require('../events/occurrences.service');
 const locations = require('../locations/locations.service');
 const rooms = require('./rooms.service');
+const requests = require('./requests.service');
 const { findIssues, slices } = require('./issues');
 const { text, lengthErrors } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
@@ -136,6 +137,18 @@ function sessionSpan(s, tz) {
   return [ms(s.session_date, s.start_time, tz), s.end_time ? ms(time.sessionEndDate(s), s.end_time, tz) : ms(nextDay(s.session_date), null, tz)];
 }
 
+/** Raumanfrage als Belegung; Zeitzone vom (ersten) Raum */
+function requestItem(r, tree) {
+  const n = tree.byId.get(r.target.ids[0]);
+  const tz = (n && n.effective.timezone.value) || config.timezone;
+  const oneDay = r.first_date === r.last_date;
+  return {
+    source: r.id, kind: 'rental', title: `${r.company || `${r.first_name} ${r.last_name}`} (${r.number})`, draft: false, href: `/admin/rooms/requests/${r.id}`, ids: r.target.ids,
+    start: ms(r.first_date, r.start_time, tz), end: r.end_time ? ms(r.last_date, r.end_time, tz) : ms(nextDay(r.last_date), null, tz),
+    day: r.first_date, time: !r.start_time && !r.end_time ? 'ganztägig' : oneDay ? `${r.start_time || '00:00'}–${r.end_time || '24:00'}` : r.when, when: r.when,
+  };
+}
+
 /** Alle Belegungen, die den Zeitraum berühren (lokale Tage); ein Tag Rand wegen Zeitzonen und Blöcken über Mitternacht */
 async function occupations(from, to, tree) {
   const range = { from: time.addDays(from, -1), to: time.addDays(to, 1) };
@@ -153,6 +166,7 @@ async function occupations(from, to, tree) {
       });
     }
   }
+  for (const r of await requests.find({ status: ['confirmed'], ...range })) out.push(requestItem(r, tree));
   for (const b of await blocks({ ...range, tree })) {
     // Orte einer Sperre können in verschiedenen Zeitzonen liegen
     for (const n of b.rooms) {
@@ -202,9 +216,9 @@ function describe(issues, tree, focus = null) {
       textOut = focus ? `Doppelt belegt: ${r} ${many ? 'sind' : 'ist'} am ${when} auch durch ${nameOf(other)} belegt.`
         : `Doppelt belegt: ${r} am ${when} durch ${nameOf(g.a)} und ${both(by.map(nameOf))}.`;
     } else if (g.type === 'cut') {
-      textOut = `Nicht erreichbar: ${r}${focus === g.a.source ? '' : ` für ${nameOf(g.a)}`} am ${when}, weil ${both(by.map((x) => (x.source === focus ? 'dieser Termin' : nameOf(x))))} den Weg dorthin belegt.`;
+      textOut = `Nicht erreichbar: ${r}${focus === g.a.source ? '' : ` für ${nameOf(g.a)}`} am ${when}, weil ${both(by.map((x) => (x.source === focus ? (x.kind === 'rental' ? 'diese Anfrage' : 'dieser Termin') : nameOf(x))))} den Weg dorthin belegt.`;
     } else {
-      textOut = `Möglicherweise laut: ${r} sind am ${when} gleichzeitig belegt, durch ${focus ? `diesen Termin und ${nameOf(other)}` : `${nameOf(g.a)} und ${both(by.map(nameOf))}`}.`;
+      textOut = `Möglicherweise laut: ${r} sind am ${when} gleichzeitig belegt, durch ${focus ? `${[g.a, ...by].find((x) => x.source === focus).kind === 'rental' ? 'diese Anfrage' : 'diesen Termin'} und ${nameOf(other)}` : `${nameOf(g.a)} und ${both(by.map(nameOf))}`}.`;
     }
     return { type: g.type, text: textOut, href: other.href };
   });
@@ -217,6 +231,35 @@ async function warningsFor(occurrence) {
   const items = await occupations(occurrence.first_date, occurrence.last_date, tree);
   if (!items.some((x) => x.source === occurrence.id)) return [];
   return describe(await findIssues(items, await context(tree), occurrence.id), tree, occurrence.id);
+}
+
+/** Hinweise zu einer offenen oder zugesagten Raumanfrage, so als wäre sie zugesagt */
+async function warningsForRequest(r) {
+  const tree = await locations.loadTree();
+  const items = (await occupations(r.first_date, r.last_date, tree)).filter((x) => x.source !== r.id);
+  return describe(await findIssues([requestItem(r, tree), ...items], await context(tree), r.id), tree, r.id);
+}
+
+/**
+ * Freigegebene Räume und Kombinationen für einen Zeitraum, passende zuerst. span: aus requests.readSpan
+ * → { when, free, rooms: [{ ...Raum, state: free | busy, small, issues, open, price }] }
+ */
+async function findRooms(span) {
+  const [tree, targets, open] = await Promise.all([locations.loadTree(), requests.targets(), requests.find({ status: ['requested'], from: span.first_date, to: span.last_date })]);
+  const [items, ctx] = await Promise.all([occupations(span.first_date, span.last_date, tree), context(tree)]);
+  const list = [];
+  for (const t of targets) {
+    const r = { ...span, id: 'suche', first_name: '', last_name: '', number: '', when: '', target: t };
+    const issues = describe(await findIssues([requestItem(r, tree), ...items], ctx, r.id), tree, r.id);
+    const cents = requests.estimate(t, span);
+    list.push({
+      ...t, issues, state: issues.some((i) => i.type === 'double') ? 'busy' : 'free', small: !!(span.persons && t.capacity && span.persons > t.capacity),
+      open: await requests.rivals(r, { tree, open }), price: requests.priceLine({ price_cents: cents }),
+    });
+  }
+  const rank = (x) => (x.state === 'busy' ? 2 : 0) + (x.small ? 1 : 0);
+  list.sort((a, b) => rank(a) - rank(b));
+  return { when: requests.spanText(span), free: list.filter((x) => !rank(x)).length, rooms: list };
 }
 
 /* ---------- Übersicht ---------- */
@@ -235,7 +278,7 @@ async function dayState(items, date, tree) {
     for (const id of x.ids) for (const a of tree.byId.get(id).ancestors) state.get(a.id).part = true;
   }
   const parts = slices(today, start, end).map((l) => l.flatMap((x) => x.ids));
-  const users = today.filter((x) => x.kind === 'occurrence'); // ein gesperrter Raum braucht keinen Zugang
+  const users = today.filter((x) => x.kind !== 'block'); // ein gesperrter Raum braucht keinen Zugang
   const effects = today.length ? await rooms.reach([...parts, ...users.map((x) => x.ids)]) : null;
   if (effects) {
     effects.slice(0, parts.length).forEach((e) => e.cut.forEach((x) => { state.get(x.id).cut = true; }));
@@ -289,4 +332,4 @@ async function dayForPlan(value) {
   return { date, label: time.formatDate(date, { weekday: true }), places };
 }
 
-module.exports = { blockOr404, blockForm, saveBlock, removeBlock, noiseList, addNoise, removeNoise, warningsFor, overview, dayForPlan, describe };
+module.exports = { blockOr404, blockForm, saveBlock, removeBlock, noiseList, addNoise, removeNoise, warningsFor, warningsForRequest, findRooms, overview, dayForPlan, describe };
