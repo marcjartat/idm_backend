@@ -8,6 +8,7 @@
     edit: can('events', 'write'),
     plans: on('floor-plans') && can('locations', 'write'),
     rooms: on('room-booking') && can('rooms', 'write'),
+    products: on('products') && can('products', 'write'),
     bookings: on('bookings') && can('bookings', 'write'),
     participants: on('bookings') && can('participants', 'read'),
     proofs: on('bookings') && on('requirements') && can('requirements', 'write'),
@@ -25,6 +26,7 @@
     has.rooms && ['belegung', 'Belegung der Räume'],
     has.rooms && ['buchbare-raeume', 'Räume freigeben und Art zu buchen'],
     has.rooms && ['raumanfragen', 'Raumanfragen und Raumbuchungen'],
+    has.products && ['produkte', 'Produkte und Zusätze'],
     has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
     has.proofs && ['nachweise', 'Nachweise prüfen'],
     has.participants && ['teilnehmer', 'Teilnehmerlisten'],
@@ -194,6 +196,31 @@
   <p>Bei Anfragen per Telefon oder Mail hilft „+ Raum eintragen“: Zeitraum und Personenzahl eingeben, dann sehen Sie, welche Räume frei und groß genug sind und was sie kosten. Mit „Eintragen“ erfassen Sie den Kontakt und können gleich zusagen. Eine Zusage lässt sich später stornieren, dann ist der Raum wieder frei.</p>
   <p>Bei „Rechnung“ ist die Adresse nötig<% if (on('invoices')) { %>, die Rechnung entsteht mit der Zusage<% } %>. Bei „Online-Zahlung“ bekommt die Person einen Link zum Bezahlen<% if (on('invoices')) { %>, die Rechnung entsteht mit der Zahlung<% } %>. Überweisungen tragen Sie rechts unter „Abrechnung“ mit „Als bezahlt markieren“ ein.</p>
   <% if (on('messages')) { %><p class="small muted">Bei Zusage, Absage und Storno geht eine Mail hinaus, wenn das Häkchen gesetzt ist. Nach „Bearbeiten“ geht keine Mail hinaus.<% if (has.messages) { %> Die Texte ändern Sie unter <%- link('/admin/messages/templates', 'Vorlagen') %>.<% } %></p><% } %>
+</section>
+<% } %>
+
+<% if (has.products) { %>
+<section class="panel" id="produkte">
+  <h2>Produkte und Zusätze</h2>
+  <p>Produkte sind Dinge, die man zu einem Termin oder Raum dazunimmt, z. B. Mittagessen, Beamer oder Technikbetreuung. Es braucht zwei Schritte: das Produkt anlegen und es dort anbieten, wo man es wählen kann.</p>
+  <ol>
+    <li>Unter <%- link('/admin/products', 'Produkte') %> „+ Neues Produkt“ wählen, Name und Art angeben<% if (on('pricing')) { %> und die Preise eintragen<% } %>.</li>
+    <li>Unter „Zusätze“ mit „+ Zusatz anbieten“ hinzufügen:<% if (has.edit) { %> an der <%- link('/admin/events', 'Veranstaltung') %> (gilt für alle ihre Termine) oder an einem einzelnen Termin<% } %><% if (has.rooms) { %><%= has.edit ? ', bei Räumen' : '' %> unter <%- link('/admin/rooms', 'Buchbare Räume') %> im Reiter „Zusätze“. Am Standort gilt es für alle Räume darin<% } %>.</li>
+  </ol>
+  <dl class="help-list">
+    <dt>Art des Produkts</dt>
+    <dd>Eine <b>Ware</b> wird verbraucht: Jede Buchung verringert den Bestand. <b>Leihgegenstand</b> und <b>Dienstleistung</b> sind danach wieder da: Der Bestand sagt, wie viele zur selben Zeit möglich sind. Ohne Bestand gibt es keine Grenze.</dd>
+    <dt>Gleich gebucht oder auf Anfrage</dt>
+    <dd>„Gilt gleich mit der Buchung“ folgt dem Termin bzw. Raum. „Nur auf Anfrage“ bleibt offen, bis Sie entscheiden. Der Termin oder Raum ist trotzdem gebucht, und der offene Zusatz zählt noch nicht zur Summe.</dd>
+    <dt>Menge</dt>
+    <dd>Wählbar, nur ja oder nein, oder für alle Personen. Bei „Für alle Personen“ rechnet das System mit der Personenzahl.</dd>
+    <dt>Immer dabei, vorgewählt oder wählbar</dt>
+    <dd>Das stellen Sie je Angebot ein. „Immer dabei“ lässt sich nicht abwählen und wird mitgerechnet.</dd>
+    <dt>Ein Termin oder Raum soll eine Ausnahme sein</dt>
+    <dd>Dort dasselbe Produkt eintragen. Der eigene Eintrag ersetzt den übernommenen, „Hier nicht anbieten“ nimmt ihn weg.</dd>
+    <dt>Zusätze einer Buchung ändern</dt>
+    <dd>In der Buchung unter „Zusätze“ offene zusagen oder ablehnen, Mengen ändern, etwas hinzufügen oder entfernen. Summe<% if (on('invoices')) { %> und Rechnung<% } %> ziehen mit. Ist schon bezahlt, geht nur noch, was nichts zusätzlich kostet.<% if (mails) { %> Eine Mail geht nur hinaus, wenn Sie das Häkchen setzen.<% } %></dd>
+  </dl>
 </section>
 <% } %>
 

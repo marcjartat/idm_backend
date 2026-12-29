@@ -1,0 +1,6 @@
+<%# Zusätze für die ganze Buchung. ext: Angebot aus provider.form %>
+<% const own = ext.offers.filter((o) => o.per !== 'person' || !ext.names); if (own.length || errors.addons) { %>
+<h2 id="zusaetze"><%= t('addons.label') %></h2>
+<% if (errors.addons) { %><p class="errmsg"><%= errors.addons %></p><% } %>
+<%- include('_choices', { offers: own, form, name: (o) => 'ad_' + o.id }) %>
+<% } %>

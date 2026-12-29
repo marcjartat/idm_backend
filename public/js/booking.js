@@ -1,4 +1,19 @@
 // Öffentliches Buchungsformular: Personen hinzufügen und entfernen, „Ich nehme selbst teil“, Gesamtpreis.
+/** Betrag der gewählten Zusätze in root (skip: Teil, der nicht dazugehört). group: Preisgruppe, persons: Personen */
+function addonSum(root, { group, persons, skip = '' }) {
+  let sum = 0;
+  root.querySelectorAll('[data-addon]').forEach((el) => {
+    if (skip && el.closest(skip)) return;
+    const n = el.type === 'checkbox' ? (el.checked ? 1 : 0) : Math.max(0, Math.floor(Number(el.value) || 0));
+    const a = JSON.parse(el.dataset.addon);
+    if (!n || a.open || a.free || !a.prices.length) return;
+    const p = a.prices.find((x) => x.g === group) || a.prices[0];
+    sum += p.f ? p.t : p.t * (a.persons ? persons : n);
+  });
+  return sum;
+}
+const PERSON = '[data-bk-self-fields], [data-bk-person]';
+
 document.querySelectorAll('[data-booking-form]').forEach((form) => {
   const qty = form.querySelector('[data-bk-qty]');
   if (qty) { quantityTotal(form, qty); return; }
@@ -38,6 +53,10 @@ document.querySelectorAll('[data-booking-form]').forEach((form) => {
     if (self.checked) add(selfFields && selfFields.querySelector('[data-bk-price]'));
     rows.forEach((r) => add(r.querySelector('[data-bk-price]')));
     const count = rows.length + (self.checked ? 1 : 0);
+    const groupIn = (row) => { const sel = row && row.querySelector('[data-bk-price]'); return sel ? sel.value.split('|')[0] : totalBox.dataset.singleGroup; };
+    const active = [...(self.checked && selfFields ? [selfFields] : []), ...rows];
+    active.forEach((r) => { sum += addonSum(r, { group: groupIn(r), persons: 1 }); });
+    sum += addonSum(form, { group: groupIn(active[0]), persons: count, skip: PERSON });
     totalBox.hidden = !count || !complete;
     totalBox.querySelector('[data-bk-sum]').textContent = money(sum);
   }
@@ -72,16 +91,18 @@ function quantityTotal(form, qty) {
   if (!totalBox) return;
   const money = (cents) => new Intl.NumberFormat(form.dataset.locale || 'de-AT', { style: 'currency', currency: form.dataset.currency || 'EUR' }).format(cents / 100);
   const update = () => {
-    let sum = 0; let count = 0;
-    qty.querySelectorAll('input[data-total]').forEach((el) => {
+    let sum = 0; let count = 0; let group = null;
+    qty.querySelectorAll('input').forEach((el) => {
       const n = Math.max(0, Math.floor(Number(el.value) || 0));
       if (!n) return;
       count += n;
-      sum += el.dataset.flat === '1' ? Number(el.dataset.total) : n * Number(el.dataset.total);
+      if (group === null) group = el.dataset.group || totalBox.dataset.singleGroup;
+      if (el.dataset.total) sum += el.dataset.flat === '1' ? Number(el.dataset.total) : n * Number(el.dataset.total);
     });
+    sum += addonSum(form, { group, persons: count });
     totalBox.hidden = !count;
     totalBox.querySelector('[data-bk-sum]').textContent = money(sum);
   };
-  qty.addEventListener('input', update);
+  form.addEventListener('input', update);
   update();
 }

@@ -1,0 +1,18 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/products">‹ Produkte</a></p>
+<h1>Produktgruppen</h1>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+<p class="muted small">Zum Ordnen, z. B. Verpflegung oder Technik. Beim Buchen stehen die Produkte unter der Überschrift ihrer Gruppe, im Bericht „Zusätze“ lässt sich danach filtern.</p>
+<% const line = (g) => { %>
+<form class="panel" method="post" action="/admin/products/groups<%= g ? '/' + g.id : '' %>">
+  <div class="grid">
+    <%- include('partials/field', { name: 'label', label: g ? 'Name' : 'Neue Gruppe', value: g ? g.label : '', required: true }) %>
+    <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', value: g ? String(g.sort_order) : '' }) %>
+    <% i18nOthers().forEach((l) => { %><%- include('partials/field', { name: 'label_' + l, label: 'Name (' + langLabel(l) + ')', value: (g && g.tr[l]) || '' }) %><% }) %>
+  </div>
+  <div class="actions"><button class="btn sm"><%= g ? 'Speichern' : 'Anlegen' %></button><% if (g) { %> <button class="btn ghost danger sm" formaction="/admin/products/groups/<%= g.id %>/delete" formnovalidate onclick="return confirm('Diese Gruppe löschen? Ihre Produkte bleiben.')">Löschen</button> <span class="small muted"><%= g.n %> Produkt(e)</span><% } %></div>
+</form>
+<% }; %>
+<% groups.forEach((g) => line(g)); line(null); %>
+<%- include('partials/foot') %>

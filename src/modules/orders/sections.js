@@ -7,8 +7,8 @@
  *   async publicData(order) → Daten für publicView oder null      Partial: { ext, booking, token }
  *   async cancelData(order) → Daten für cancelView oder null      Felder im Formular „Stornieren“
  *   async onCancel(conn, order, body, user, { by })               in der Transaktion der Stornierung; by: admin | booker
- *   async onReduce(conn, order, { oldTotal, newTotal, refund, user })   in der Transaktion: Betrag geändert
- *   async apiData(order)    → Teil der API unter dem Namen des Abschnitts oder null
+ *   async onReduce(conn, order, { oldTotal, newTotal, refund, user })   in der Transaktion: Betrag geändert (weniger oder mehr)
+ *   async apiData(order, lang) → Teil der API unter dem Namen des Abschnitts oder null
  * order: der Auftrag (id, Spalten von orders)
  */
 const list = [];
@@ -46,10 +46,10 @@ async function onReduce(conn, order, ctx) {
 }
 
 /** { [Name]: Daten } aller Abschnitte, die etwas zu sagen haben */
-async function apiData(order) {
+async function apiData(order, lang) {
   const out = {};
   for (const s of active()) {
-    const d = s.apiData ? await s.apiData(order) : null;
+    const d = s.apiData ? await s.apiData(order, lang) : null;
     if (d) out[s.name] = d;
   }
   return out;

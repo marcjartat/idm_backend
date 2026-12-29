@@ -30,15 +30,17 @@ function summarizeFrom(prices) {
   });
 }
 
-/** Preisart und Anzeige aus dem Formular */
-const readSettings = (body) => ({
-  mode: calc.MODES.includes(body.pricing_mode) ? body.pricing_mode : null,
+/** Preisart und Anzeige aus dem Formular. modes: Preisarten des Ziels */
+const readSettings = (body, modes = calc.MODES) => ({
+  mode: modes.includes(body.pricing_mode) ? body.pricing_mode : null,
   display: DISPLAYS.includes(body.pricing_display) ? body.pricing_display : 'all',
 });
 
 function makeExtensions(target, isEnabled) {
   const parent = { table: target.table, fk: target.fk, settings: target.settings, keepRowsWithoutMode: true };
   const child = target.children ? { table: target.children.table, fk: target.children.fk, settings: target.children.settings } : null;
+  const modes = target.modes || calc.MODES;
+  const modeLabels = Object.fromEntries(Object.entries(service.MODE_LABELS).filter(([m]) => modes.includes(m)));
   const unitLabels = { ...service.UNIT_LABELS, ...(target.unitLabels || {}) };
 
   /** Gemeinsame Formulardaten */
@@ -51,7 +53,7 @@ function makeExtensions(target, isEnabled) {
       tree,
       currency: config.currency,
       unitLabels,
-      modeLabels: service.MODE_LABELS,
+      modeLabels,
       defaultTax: service.rateToInput(config.defaultTaxRate),
       groups: groups.filter((g) => g.is_active || usedGroups.has(g.id)).map((g) => ({ value: g.id, label: g.label + (g.is_active ? '' : ' – deaktiviert') })),
       locationOptions: locationOptions(tree, new Set(used)),
@@ -118,7 +120,7 @@ function makeExtensions(target, isEnabled) {
 
     async read(body, { entity }) {
       if (body.pricing_present !== '1') return { values: null, errors: {} };
-      const settings = readSettings(body);
+      const settings = readSettings(body, modes);
       const currentRows = entity && entity.id ? await repo.rowsFor(parent, [entity.id]) : [];
       const { rows, errors } = service.readRows(body, {
         groups: await repo.listGroups(), tree: await service.loadTree(), currentRows, dateWindow: true,

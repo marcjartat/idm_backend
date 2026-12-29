@@ -1,5 +1,6 @@
 const db = require('../../db/pool');
 const orders = require('../orders/orders.repository');
+const addons = require('../orders/addons');
 
 /* ---------- Buchungsart ---------- */
 
@@ -109,7 +110,9 @@ const ITEM_FIELDS = [
   'unit', 'quantity', 'persons', 'unit_amount_cents', 'total_cents', 'tax_rate',
 ];
 
+/** Zusätze (kind addon) führt orders/addons.js, sie stehen nicht in booking_items */
 async function replaceItems(conn, bookingId, items) {
+  items = items.filter((it) => it.kind !== 'addon');
   await conn.query('DELETE FROM booking_items WHERE booking_id = ?', [bookingId]);
   if (!items.length) return;
   await conn.query(
@@ -178,9 +181,15 @@ async function lockBooking(conn, id) {
   await conn.query('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [id]);
 }
 
+/** Preiszeilen: Teilnahmen, geltende Zusätze (kind addon), Rabatt */
 async function itemsFor(bookingId, conn = db) {
   const [rows] = await conn.query('SELECT * FROM booking_items WHERE booking_id = ? ORDER BY sort_order', [bookingId]);
-  return rows.map((it) => ({ ...it, quantity: Number(it.quantity), tax_rate: it.tax_rate == null ? null : Number(it.tax_rate) }));
+  const items = rows.map((it) => ({ ...it, quantity: Number(it.quantity), tax_rate: it.tax_rate == null ? null : Number(it.tax_rate) }));
+  const extra = await addons.active(bookingId, conn);
+  if (!extra.length) return items;
+  const names = extra.some((r) => r.participant_id) ? await require('./booking-addons').kind.personNames(bookingId, conn) : {};
+  const discount = (it) => it.kind === 'discount';
+  return [...items.filter((it) => !discount(it)), ...extra.map((r) => addons.line(r, names[r.participant_id])), ...items.filter(discount)];
 }
 
 /** Einzelne Angaben ändern (Status, Zahlung, Notiz, Summe); jede landet dort, wo sie hingehört: Buchung, Position oder Auftrag */

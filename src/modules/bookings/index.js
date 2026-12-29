@@ -107,7 +107,8 @@ module.exports = {
     const orderOf = (booking) => ({ ...booking, id: booking.order_id });
     orderSections.onRegister((s) => {
       const section = { name: s.name, isEnabled: s.isEnabled, adminView: s.adminView, publicView: s.publicView, cancelView: s.cancelView };
-      for (const f of ['adminData', 'publicData', 'cancelData', 'apiData']) if (s[f]) section[f] = (booking) => s[f](orderOf(booking));
+      for (const f of ['adminData', 'publicData', 'cancelData']) if (s[f]) section[f] = (booking) => s[f](orderOf(booking));
+      if (s.apiData) section.apiData = (booking, participants, lang) => s.apiData(orderOf(booking), lang);
       for (const f of ['onCancel', 'onReduce']) if (s[f]) section[f] = (conn, booking, ...rest) => s[f](conn, orderOf(booking), ...rest);
       service.extensions.extend(section);
     });

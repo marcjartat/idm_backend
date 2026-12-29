@@ -55,4 +55,5 @@ module.exports = (pages) => ({
   payable: async (id) => service.onlinePayable(await service.getOr404(id)),
   hold: service.holdForPayment,
   markPaid: service.markPaid,
+  ...require('./booking-addons').kind,
 });

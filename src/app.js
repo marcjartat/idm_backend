@@ -23,6 +23,7 @@ const modules = [
   require('./modules/custom-fields'), // optional, ebenso
   require('./modules/pricing'), // optional, ebenso
   require('./modules/bookings'), // optional, erweitert Veranstaltungen und Termine, nutzt pricing
+  require('./modules/products'), // optional, Produkte als Zusätze zu Terminen und Räumen (nutzt pricing)
   require('./modules/salutations'), // optional, Anreden beim Buchen (braucht bookings)
   require('./modules/booking-questions'), // optional, Buchungsfragen je Buchung bzw. Person (braucht bookings)
   require('./modules/site-content'), // optional, Texte und Links (Einleitungen, Impressum, Datenschutz …)

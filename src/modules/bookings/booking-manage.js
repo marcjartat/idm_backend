@@ -9,6 +9,7 @@
 const { withTransaction } = require('../../db/pool');
 const repo = require('./bookings.repository');
 const settings = require('./bookings.settings');
+const addons = require('../orders/addons');
 const extensions = require('./booking-extensions');
 const service = require('./bookings.service');
 const events = require('../../lib/events');
@@ -139,6 +140,51 @@ async function updateParticipant(b, participantId, body, { by = 'admin', user = 
   return { changed };
 }
 
+/* ---------- Betrag nachziehen ---------- */
+
+/**
+ * Nach geänderten Preiszeilen (Person storniert, Zusätze) in derselben Transaktion: Rabatt, Summe, Wertgutschein, Zahlungsstatus,
+ * Rechnung und Erstattung. items: die übrigen Preiszeilen samt Zusätzen, values: weitere Spalten der Buchung
+ * → { refundOnline, refundManual, opened: jetzt erst etwas zu zahlen }
+ */
+async function settle(conn, b, items, { by = 'admin', user = null, participant = null, note = '', values = {} }) {
+  const result = { refundOnline: 0, refundManual: 0, opened: false };
+  let rest = items;
+  const userId = user ? user.id : null;
+  // Rabattcode: Rabatt auf die neue Summe (Prozent neu gerechnet, Betrag höchstens die Summe), auch unter dem Mindestbetrag
+  const vs = b.voucher_id ? require('../vouchers/vouchers.service') : null;
+  if (vs && rest.some((it) => it.kind === 'discount')) rest = vs.applyDiscount(rest, await vs.findById(b.voucher_id), i18n.pick(b.lang), { ignoreMin: true });
+  const oldTotal = b.total_cents;
+  const newTotal = rest.some((it) => it.total_cents == null) ? null : rest.reduce((s, it) => s + it.total_cents, 0);
+  if (b.payment_status === 'paid' && newTotal > (oldTotal || 0)) throw new ValidationError({ addons: 'Schon bezahlt: Ein Aufpreis lässt sich nicht mehr verrechnen. Bitte ohne Berechnung (Preis 0) ergänzen oder eine eigene Buchung anlegen.' });
+  await repo.replaceItems(conn, b.id, rest);
+  const v = { ...values, total_cents: newTotal };
+  // Wertgutschein: höchstens die neue Summe bleibt angerechnet, der Rest geht zurück auf den Gutschein.
+  // Bar bzw. online Bezahltes wird zuerst erstattet.
+  const oldCover = b.voucher_cents || 0;
+  const newCover = newTotal == null ? oldCover : Math.min(oldCover, Math.max(0, newTotal));
+  if (newCover !== oldCover) {
+    v.voucher_cents = newCover;
+    await vs.release(conn, b.voucher_id, b.order_id, oldCover - newCover, { userId, note });
+  }
+  const newDue = newTotal == null ? null : newTotal - newCover;
+  if (b.payment_status === 'open' && !(newTotal > 0)) v.payment_status = 'none';
+  else if (b.payment_status === 'open' && newCover > 0 && newDue <= 0) Object.assign(v, { payment_status: 'paid', paid_at: new Date(), payment_method: 'voucher' });
+  else if (b.payment_status === 'none' && newTotal > 0 && b.payment_method !== 'external' && ['received', 'confirmed'].includes(b.status)) {
+    v.payment_status = 'open';
+    result.opened = b.status === 'confirmed';
+  }
+  await repo.update(conn, b.id, v, userId);
+  if (oldTotal != null && newTotal != null && newTotal !== oldTotal) {
+    // Zu erstatten: bisher bar bzw. online bezahlt minus, was davon noch zu zahlen bleibt
+    const refund = b.payment_status === 'paid' ? Math.max(0, (oldTotal - oldCover) - newDue) : 0;
+    if (b.payment_method === 'online') result.refundOnline = refund;
+    else result.refundManual = refund;
+    await extensions.onReduce(conn, { ...b, ...v }, { participant, oldTotal, newTotal, refund, by, user });
+  }
+  return result;
+}
+
 /* ---------- Person stornieren ---------- */
 
 /** Person stornieren. by: 'booker' (nur wenn erlaubt) oder 'admin'. → { refundOnline, refundManual } in Cent */
@@ -159,34 +205,11 @@ async function cancelParticipant(b, participantId, { by = 'admin', user = null, 
     if (!fresh.some((x) => x.id === p.id)) throw new ValidationError({ manage: T('manage.err.already_cancelled') });
     if (fresh.length < 2) throw new ValidationError({ manage: T('manage.err.last_person') });
     await repo.updateParticipant(conn, p.id, { cancelled_at: new Date() });
-    const items = await repo.itemsFor(b.id, conn);
-    let rest = items.filter((it) => it.participant_id !== p.id);
-    // Rabattcode: Rabatt auf die neue Summe (Prozent neu gerechnet, Betrag höchstens die Summe), auch unter dem Mindestbetrag
-    const vs = b.voucher_id ? require('../vouchers/vouchers.service') : null;
-    if (vs && rest.some((it) => it.kind === 'discount')) rest = vs.applyDiscount(rest, await vs.findById(b.voucher_id), i18n.pick(b.lang), { ignoreMin: true });
-    const oldTotal = b.total_cents;
-    const newTotal = rest.some((it) => it.total_cents == null) ? null : rest.reduce((s, it) => s + it.total_cents, 0);
-    await repo.replaceItems(conn, b.id, rest);
-    const v = { quantity: Math.max(1, b.quantity - 1), total_cents: newTotal };
-    // Wertgutschein: höchstens die neue Summe bleibt angerechnet, der Rest geht zurück auf den Gutschein.
-    // Bar bzw. online Bezahltes wird zuerst erstattet.
-    const oldCover = b.voucher_cents || 0;
-    const newCover = newTotal == null ? oldCover : Math.min(oldCover, Math.max(0, newTotal));
-    if (newCover !== oldCover) {
-      v.voucher_cents = newCover;
-      await vs.release(conn, b.voucher_id, b.order_id, oldCover - newCover, { userId: user ? user.id : null, note: `${nameOf(p)} storniert` });
-    }
-    const newDue = newTotal == null ? null : newTotal - newCover;
-    if (b.payment_status === 'open' && !(newTotal > 0)) v.payment_status = 'none';
-    else if (b.payment_status === 'open' && newCover > 0 && newDue <= 0) Object.assign(v, { payment_status: 'paid', paid_at: new Date(), payment_method: 'voucher' });
-    await repo.update(conn, b.id, v, user ? user.id : null);
-    if (oldTotal != null && newTotal != null && newTotal < oldTotal) {
-      // Zu erstatten: bisher bar bzw. online bezahlt minus, was davon noch zu zahlen bleibt
-      const refund = b.payment_status === 'paid' ? Math.max(0, (oldTotal - oldCover) - newDue) : 0;
-      if (b.payment_method === 'online') result.refundOnline = refund;
-      else result.refundManual = refund;
-      await extensions.onReduce(conn, { ...b, ...v }, { participant: p, oldTotal, newTotal, refund, by, user });
-    }
+    await repo.replaceItems(conn, b.id, (await repo.itemsFor(b.id, conn)).filter((it) => it.participant_id !== p.id));
+    await addons.personCancelled(conn, b.id, p.id);
+    const r = await settle(conn, b, await repo.itemsFor(b.id, conn), { by, user, participant: p, note: `${nameOf(p)} storniert`, values: { quantity: Math.max(1, b.quantity - 1) } });
+    result.refundOnline = r.refundOnline;
+    result.refundManual = r.refundManual;
   });
   await events.emit('booking.changed', {
     id: b.id, by, notify, userId: user ? user.id : null,
@@ -205,4 +228,4 @@ async function cancelByBooker(b, { lang = null } = {}) {
   await service.cancel(b.id, null, { notify: true, by: 'booker' });
 }
 
-module.exports = { state, settingFor, editContext, bodyFromJson, updateParticipant, cancelParticipant, cancelByBooker };
+module.exports = { settle, state, settingFor, editContext, bodyFromJson, updateParticipant, cancelParticipant, cancelByBooker };

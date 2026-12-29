@@ -1,0 +1,12 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/rooms">‹ Buchbare Räume</a></p>
+<div class="pagehead"><h1><%= place.name %></h1></div>
+<% if (place.path.length) { %><p class="muted small"><%= place.path.join(' › ') %></p><% } %>
+<%- include('room-booking/_tabs', { id, on: 'addons' }) %>
+<p class="muted">Was Kund:innen zu diesem <%= place.combination ? 'Angebot' : 'Raum' %> dazunehmen können<%= place.inner ? '. Es gilt auch für alle Räume darin' : '' %>.</p>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben. Es wurde noch nichts gespeichert.</p><% } %>
+<form class="panel" method="post" action="/admin/rooms/addons/<%= id %>">
+  <%- include(view, { ext, errors }) %>
+  <% if (can('rooms', 'write')) { %><div class="actions"><button class="btn">Speichern</button></div><% } %>
+</form>
+<%- include('partials/foot') %>

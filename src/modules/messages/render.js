@@ -181,6 +181,7 @@ ${head}${bodyHtml}${foot}</div></body></html>`;
 // Blöcke, die in bestimmten Vorlagen nicht fehlen dürfen (auch in eigenen Texten ohne den Platzhalter):
 // Bitte um Online-Zahlung, Hinweis auf die Tickets. Leer bleiben sie ohnehin, wenn nichts zu sagen ist.
 const AUTO_BLOCKS = [
+  ['zusaetze', []],
   ['zahlung', ['booking_confirmed', 'request_confirmed']],
   ['tickets', ['booking_confirmed', 'request_confirmed', 'booking_changed']],
 ];

@@ -2,8 +2,10 @@
 const config = require('../../config');
 const i18n = require('../../lib/i18n');
 const service = require('./requests.service');
+const addons = require('../orders/addons');
 const { paymentProviders } = require('../orders/amounts');
 
+const WITH_ADDONS = ['room_request_received', 'room_request_confirmed', 'room_booking_confirmed', 'staff_room_request', 'staff_room_booking'];
 const PLACEHOLDERS = [
   { key: 'vorname', label: 'Vorname der anfragenden Person' },
   { key: 'nachname', label: 'Nachname der anfragenden Person' },
@@ -15,6 +17,7 @@ const PLACEHOLDERS = [
   { key: 'zeitraum', label: 'Tag(e) und Uhrzeit' },
   { key: 'anzahl', label: 'Anzahl Personen (leer ohne Angabe)' },
   { key: 'preis', label: 'Richtpreis bzw. nach der Zusage der vereinbarte Preis, sonst „auf Anfrage“' },
+  { key: 'zusaetze', label: 'Gewählte Zusätze mit Preisen und die Summe (leer ohne Zusätze)', block: true, only: WITH_ADDONS },
   { key: 'nachricht', label: 'Nachricht der anfragenden Person', block: true },
   { key: 'antwort', label: 'Ihre Nachricht bei Zusage, Absage oder Storno (leer ohne Nachricht)', block: true },
   { key: 'zahlung', label: 'Bitte um Online-Zahlung mit Link, solange sie offen ist (sonst leer)', block: true, only: ['room_request_confirmed', 'room_booking_confirmed'] },
@@ -22,7 +25,6 @@ const PLACEHOLDERS = [
   { key: 'link_verwaltung', label: 'Link in die Verwaltung', block: true, only: ['staff_room_request', 'staff_room_booking', 'staff_room_cancelled'] },
   { key: 'absender', label: 'Name des Absenders (Einstellungen)' },
 ];
-
 const who = 'anfragende bzw. buchende Person';
 const TEMPLATES = [
   {
@@ -47,7 +49,6 @@ const TEMPLATES = [
 <p>{{zahlung}}</p>
 <p>Alle Angaben finden Sie hier: {{link}}</p>
 <p>Freundliche Grüße<br>{{absender}}</p>`,
-    autoBlocks: ['zahlung'],
   },
   {
     key: 'room_booking_confirmed', label: 'Raum direkt gebucht', recipient: 'booker', who,
@@ -59,7 +60,6 @@ const TEMPLATES = [
 <p>{{zahlung}}</p>
 <p>Alle Angaben finden Sie hier: {{link}}</p>
 <p>Freundliche Grüße<br>{{absender}}</p>`,
-    autoBlocks: ['zahlung'],
   },
   {
     key: 'room_request_declined', label: 'Raumanfrage abgesagt', recipient: 'booker', who,
@@ -107,6 +107,8 @@ const TEMPLATES = [
 <p>Ansehen: {{link_verwaltung}}</p>`,
   },
 ];
+
+for (const t of TEMPLATES) t.autoBlocks = [...(WITH_ADDONS.includes(t.key) ? ['zusaetze'] : []), ...(['room_request_confirmed', 'room_booking_confirmed'].includes(t.key) ? ['zahlung'] : [])];
 
 const SHIPPED = {
   en: {
@@ -252,21 +254,21 @@ const pre = (s) => (s ? `<p>${esc(s).replace(/\n/g, '<br>')}</p>` : '');
 const link = (url) => `<a href="${esc(url)}">${esc(url)}</a>`;
 
 /** Zugesagt, online bezahlbar und noch offen: Bitte mit Link zur Bezahlung */
-const payLine = (r, lang) => (r.status === 'confirmed' && ['online', 'both'].includes(r.payment_options) && r.payment_status === 'open' && r.price_cents > 0 && paymentProviders().length
-  ? `<p>${esc(i18n.t(lang, 'msg.pay_online', { amount: service.money(r.price_cents, lang) }))} ${link(`${service.pageUrl(r.access_token)}#bezahlen`)}</p>` : '');
+const payLine = (r, lang) => (r.status === 'confirmed' && ['online', 'both'].includes(r.payment_options) && r.payment_status === 'open' && r.total_cents > 0 && paymentProviders().length
+  ? `<p>${esc(i18n.t(lang, 'msg.pay_online', { amount: service.money(r.total_cents, lang) }))} ${link(`${service.pageUrl(r.access_token)}#bezahlen`)}</p>` : '');
 
 /** Werte der Platzhalter → { text, html } */
-const values = (r, lang) => ({
+const values = (r, lang, extra = []) => ({
   text: {
     vorname: r.first_name, nachname: r.last_name, firma: r.company || '', email: r.email || '', telefon: r.phone || '',
     anfragenummer: r.number, raum: r.target.name, zeitraum: r.when, anzahl: r.persons == null ? '' : String(r.persons), preis: service.priceLine(r, lang),
   },
-  html: { nachricht: pre(r.message), antwort: pre(r.reply), zahlung: payLine(r, lang), link: link(service.pageUrl(r.access_token)), link_verwaltung: link(`${config.publicUrl}/admin/rooms/requests/${r.id}`) },
+  html: { zusaetze: extra.length ? `${addons.html(extra, lang)}<p><b>${esc(i18n.t(lang, 'addons.total'))}: ${esc(service.totalLine(r, lang))}</b></p>` : '', nachricht: pre(r.message), antwort: pre(r.reply), zahlung: payLine(r, lang), link: link(service.pageUrl(r.access_token)), link_verwaltung: link(`${config.publicUrl}/admin/rooms/requests/${r.id}`) },
 });
 
 const SAMPLE = {
   id: 'beispiel', access_token: 'beispiel', number: 'A-2026-00042', status: 'confirmed', payment_options: 'both', payment_status: 'open', first_name: 'Maria', last_name: 'Muster', company: 'Muster GmbH', email: 'maria@example.com', phone: '+43 1 234567',
-  target: { name: 'Großer Saal' }, first_date: '2027-03-09', last_date: '2027-03-09', start_time: '09:00', end_time: '17:00', persons: 40, price_cents: 48000,
+  target: { name: 'Großer Saal' }, first_date: '2027-03-09', last_date: '2027-03-09', start_time: '09:00', end_time: '17:00', persons: 40, price_cents: 48000, total_cents: 54000,
   message: 'Wir planen eine Tagung mit Mittagessen.', reply: 'Der Raum ist ab 8 Uhr für Sie offen.',
 };
 
@@ -278,9 +280,9 @@ const SET = {
     if (!r0) return null;
     const lang = staff ? i18n.MAIN : i18n.pick(r0.lang);
     const r = lang === i18n.MAIN ? r0 : (await service.find({ id, lang }))[0];
-    return { to: r.email, lang, values: values(r, lang) };
+    return { to: r.email, lang, values: values(r, lang, (await addons.list(id)).filter((x) => ['active', 'requested'].includes(x.status))) };
   },
-  sample: (lang) => values({ ...SAMPLE, when: service.spanText(SAMPLE, lang) }, lang),
+  sample: (lang) => values({ ...SAMPLE, when: service.spanText(SAMPLE, lang) }, lang, addons.isOn() ? [{ label: 'Beamer', quantity: 1, status: 'active', total_cents: 6000 }] : []),
 };
 
 const DECIDED = { confirmed: 'room_request_confirmed', declined: 'room_request_declined', cancelled: 'room_request_cancelled' };

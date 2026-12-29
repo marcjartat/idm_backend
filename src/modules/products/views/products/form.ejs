@@ -1,0 +1,58 @@
+<%- include('partials/head', { editor: true }) %>
+<% const f = form; const isNew = !product; const base = '/admin/products'; %>
+<p class="crumb"><a href="<%= base %>">‹ Produkte</a></p>
+<div class="pagehead"><h1><%= title %></h1><% if (!isNew && !product.is_active) { %><span class="pill st-archived">deaktiviert</span><% } %></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= errors.delete || errors.upload || 'Bitte prüfen Sie die markierten Angaben.' %></p><% } %>
+<div class="layout">
+  <form class="panel" method="post" action="<%= base %><%= isNew ? '' : '/' + product.id %>">
+    <% const radios = (name, list) => { %><% Object.entries(list).forEach(([v, l]) => { %><label class="check"><input type="radio" name="<%= name %>" value="<%= v %>"<%= f[name] === v ? ' checked' : '' %>> <%= l %></label><% }) %><% if (errors[name]) { %><small class="errmsg"><%= errors[name] %></small><% } %><% }; %>
+    <div class="grid">
+      <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, wide: true }) %>
+      <%- include('partials/field', { name: 'text', label: 'Beschreibung', type: 'richtext', rows: 3, value: f.text, error: errors.text, wide: true }) %>
+    </div>
+    <h2>Art</h2>
+    <% radios('kind', kinds); %>
+    <h2>Buchen</h2>
+    <% radios('booking_mode', booking); %>
+    <h3>Menge</h3>
+    <% radios('counting', counting); %>
+    <div class="grid">
+      <%- include('partials/field', { name: 'max_quantity', label: 'Höchstens je Buchung bzw. Person', value: f.max_quantity, error: errors.max_quantity, hint: 'Nur bei wählbarer Menge. Leer = ohne Grenze' }) %>
+      <%- include('partials/field', { name: 'stock', label: !isNew && product.kind === 'goods' ? 'Noch verfügbar' : 'Bestand', value: f.stock, error: errors.stock, hint: 'Leer = unbegrenzt. Ware: was noch da ist, jede Buchung verringert es. Leihgegenstand und Dienstleistung: wie viele zur selben Zeit möglich sind' }) %>
+    </div>
+    <input type="hidden" name="stock_was" value="<%= f.stock_was === undefined ? '' : f.stock_was %>">
+    <h2>Ordnung</h2>
+    <div class="grid">
+      <%- include('partials/field', { name: 'group_id', label: 'Gruppe', type: 'select', value: f.group_id, placeholder: '– keine –', options: groups, error: errors.group_id }) %>
+      <%- include('partials/field', { name: 'sort_order', label: 'Reihenfolge', value: f.sort_order, error: errors.sort_order, hint: 'Leer = am Ende' }) %>
+    </div>
+    <label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: kann gebucht werden</label>
+    <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, errors }) %><% }) %>
+    <%- include('partials/trfields', { fields: [{ name: 'name', label: 'Name', wide: true }, { name: 'text', label: 'Beschreibung', type: 'richtext', rows: 3, wide: true }], tr, de: f, errors }) %>
+    <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Anlegen' : 'Änderungen speichern' %></button></div>
+  </form>
+  <% if (!isNew) { %>
+  <aside class="panel side">
+    <h2>Bild</h2>
+    <% if (product.image_file_id) { %><p><img src="/files/<%= product.image_file_id %>" alt="" style="max-width:100%"></p>
+    <form method="post" action="<%= base %>/<%= product.id %>/image/delete"><button class="btn ghost danger sm">Bild entfernen</button></form><% } %>
+    <form method="post" action="<%= base %>/<%= product.id %>/image" enctype="multipart/form-data">
+      <label class="field"><span class="lbl"><%= product.image_file_id ? 'Anderes Bild' : 'Bild' %></span><input type="file" name="image" accept="image/*" required></label>
+      <label class="field"><span class="lbl">Alternativtext</span><input name="alt_text" maxlength="255" required></label>
+      <button class="btn ghost sm">Hochladen</button>
+    </form>
+    <h2>Angeboten</h2>
+    <% if (!offers.length) { %><p class="small muted">Noch nirgends. Im Formular einer Veranstaltung oder eines Termins unter „Zusätze“, bei Räumen unter Orte → Raum → „Art zu buchen“ → „Zusätze“.</p><% } else { %>
+    <ul class="plain small"><% offers.forEach((o) => { %><li><% if (o.occurrence_id) { %>Termin <a href="/admin/occurrences/<%= o.occurrence_id %>"><%= o.event_title %>, <%= formatDate(o.first_date) %></a><% } else if (o.event_id) { %><a href="/admin/events/<%= o.event_id %>"><%= o.event_title %></a><% } else { %><a href="/admin/rooms/<%= o.location_id || o.combination_id %>/addons"><%= o.location_name || o.combination_name %></a><% } %> <span class="muted">· <%= o.mode === 'none' ? 'hier nicht' : modes[o.mode] %></span></li><% }) %></ul><% } %>
+    <h2>Verwendung</h2>
+    <p class="small"><b><%= product.usage_count %></b> Mal in Aufträgen</p>
+    <% if (!product.usage_count) { %><form method="post" action="<%= base %>/<%= product.id %>/delete" onsubmit="return confirm('Dieses Produkt löschen?')"><button class="btn ghost danger sm">Löschen</button></form>
+    <% } else { %><p class="small muted">Löschen geht nur, solange es in keinem Auftrag steht. Bitte stattdessen deaktivieren.</p><% } %>
+    <dl class="meta">
+      <dt>Zuletzt geändert</dt><dd><%= formatDateTime(product.updated_at) %><br><span class="muted"><%= product.updated_by_name || '–' %></span></dd>
+    </dl>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

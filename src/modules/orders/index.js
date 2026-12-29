@@ -20,6 +20,7 @@ module.exports = {
       key: 'orders', label: 'Aufträge', prefixes: ['/admin/orders'],
       hint: 'Gemeinsame Liste. Sie zeigt nur, was die Person auch sonst ansehen darf (Buchungen, Raumbuchung); dort wird auch bearbeitet',
     });
+    require('./sections').register(require('./addons.manage').section);
     app.use('/admin/orders', require('./orders.routes').admin);
     app.locals.nav.push({
       href: '/admin/orders', label: 'Aufträge', order: 14, group: 'sales', when: () => kinds.enabled().length > 0,

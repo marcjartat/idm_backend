@@ -1,0 +1,12 @@
+<%# Auswahl von Zusätzen. offers, form, name(o) → Feldname, amounts %>
+<% let group = null; offers.forEach((o) => { const n = name(o); const raw = form[n]; const val = raw == null ? '' : String(raw); const out = o.left === 0 && !(val && val !== '0'); %>
+<% if (o.group !== group) { group = o.group; if (group) { %><p class="small"><b><%= group %></b></p><% } } %>
+<label class="addon<%= out ? ' muted' : '' %>">
+  <% if (o.input === 'checkbox') { %><input type="checkbox" name="<%= n %>" value="1"<%= val === '1' || (!form.submitted && o.preselected && !out) ? ' checked' : '' %><%= out ? ' disabled' : '' %> data-addon='<%= JSON.stringify({ free: o.free, open: o.on_request, persons: o.counting === 'persons', prices: o.options.map((x) => ({ g: x.key, t: x.total, f: x.unit === 'flat' })) }) %>'><% } %>
+  <% if (o.input === 'none') { %><input type="checkbox" checked disabled data-addon='<%= JSON.stringify({ free: o.free, open: o.on_request, persons: o.counting === 'persons' || o.per === 'person', prices: o.options.map((x) => ({ g: x.key, t: x.total, f: x.unit === 'flat' })) }) %>'><% } %>
+  <span><b><%= o.name %></b><% if (o.required) { %> <span class="pill"><%= t('addons.included') %></span><% } %>
+    <% if (o.text) { %><small class="rt"><%- o.text %></small><% } %>
+    <small class="muted"><%= [o.price_text, o.on_request ? t('addons.on_request') : '', out ? t('addons.sold_out') : o.left != null && o.left <= 10 ? t('addons.left', { n: o.left }) : ''].filter(Boolean).join(' · ') %></small></span>
+  <% if (o.input === 'number') { %><input type="number" name="<%= n %>" min="<%= o.required ? 1 : 0 %>"<%= o.max ? ' max=' + o.max : '' %> value="<%= val || (o.required || (!form.submitted && o.preselected && !out) ? '1' : '') %>"<%= out ? ' disabled' : '' %> aria-label="<%= t('addons.quantity', { name: o.name }) %>" data-addon='<%= JSON.stringify({ free: o.free, open: o.on_request, prices: o.options.map((x) => ({ g: x.key, t: x.total, f: x.unit === 'flat' })) }) %>'><% } %>
+</label>
+<% }) %>

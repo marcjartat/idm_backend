@@ -1,6 +1,6 @@
 # Konzept: Aufträge, Produkte und Warenkorb
 
-Stand 28.12.2026. Die Grundfragen sind entschieden (Kapitel 12). Gebaut sind die Schritte 1 bis 3.
+Stand 29.12.2026. Die Grundfragen sind entschieden (Kapitel 12). Gebaut sind die Schritte 1 bis 4.
 
 ## 1. Ziel
 
@@ -257,7 +257,8 @@ Jeder Schritt ist für sich lauffähig und wird einzeln übernommen.
 
 Offen für die nächsten Schritte:
 - **Räume und Termine:** Wer im Backend einen Termin in einen direkt gebuchten Raum legt, bekommt wie bisher nur einen Hinweis.
-- **Schritt 4:** Vorlagen „Rechnung“ und „Storno-Rechnung“ sprechen von „Ihrer Buchung“ und „am {{termin}}“. Für Aufträge ohne Termin (Produkte) braucht es einen passenden Text.
+- **Schritt 4, gebaut:** Zusätze zu Terminen und Räumen. Noch nicht dabei: Pakete mit Gesamtpreis, Varianten, „eines aus einer Gruppe“, Einstellungen je Produktgruppe und Ändern der Zusätze durch die Buchenden. Kommt nach der Zahlung etwas Kostenpflichtiges dazu, braucht es eine zweite Zahlung je Auftrag; das kommt mit Schritt 5.
+- **Schritt 5:** Vorlagen „Rechnung“ und „Storno-Rechnung“ sprechen von „Ihrer Buchung“ und „am {{termin}}“. Für Aufträge ohne Termin (Produkte) braucht es einen passenden Text.
 - **Schritt 5:** Eine von mehreren Positionen stornieren, mit neuer Rechnung über den Rest, sowie mehrere Zahlungen je Auftrag. Die Datenbank ist vorbereitet, die Abläufe gibt es noch nicht.
 
 **Größtes Risiko** sind die Schritte 1 und 2, weil sie den Geldweg berühren, ohne dass man etwas Neues sieht. Dafür wird danach jeder weitere Schritt deutlich kleiner.

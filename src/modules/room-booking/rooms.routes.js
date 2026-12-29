@@ -3,11 +3,14 @@ const express = require('express');
 const service = require('./rooms.service');
 const occupancy = require('./occupancy.service');
 const rules = require('./rules');
+const addons = require('../orders/addons');
+const { levelsOf } = require('./room-addons');
+const { withTransaction } = require('../../db/pool');
 const prices = require('./prices');
 const locations = require('../locations/locations.service');
 const { asyncHandler, HttpError, ValidationError } = require('../../lib/errors');
 
-const NOTICES = { rules: 'Art zu buchen gespeichert.', prices: 'Preise gespeichert.', released: 'Freigaben gespeichert.', created: 'Kombination angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Kombination gelöscht. Die Räume sind noch da.',
+const NOTICES = { rules: 'Art zu buchen gespeichert.', addons: 'Zusätze gespeichert.', prices: 'Preise gespeichert.', released: 'Freigaben gespeichert.', created: 'Kombination angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Kombination gelöscht. Die Räume sind noch da.',
   blocked: 'Räume gesperrt.', block_saved: 'Sperre gespeichert.', unblocked: 'Sperre aufgehoben.', noise: 'Gespeichert.' };
 const BASE = '/admin/rooms/combinations';
 
@@ -80,9 +83,10 @@ admin.post('/combinations/:id/delete', asyncHandler(async (req, res) => {
 async function rulePlace(id) {
   const [{ byId }, set] = await Promise.all([locations.loadTree(), rules.load()]);
   const n = byId.get(id);
-  if (n && !n.is_online) return { ref: { location_id: id }, name: n.name, path: n.ancestors.map((a) => a.name), inner: n.children.length > 0, own: set.own(id), above: set.aboveLocation(n) };
+  if (n && !n.is_online) return { ref: { location_id: id }, name: n.name, path: n.ancestors.map((a) => a.name), inner: n.children.length > 0, levels: levelsOf([n]).slice(1), own: set.own(id), above: set.aboveLocation(n) };
   const c = await service.getOr404(id);
-  return { ref: { combination_id: id }, name: c.name, path: [], inner: false, combination: true, own: set.own(id), above: set.aboveCombination(c.rooms) };
+  const nodes = c.rooms.map((r) => byId.get(r.id)).filter(Boolean);
+  return { levels: levelsOf(nodes, id).slice(1), ref: { combination_id: id }, name: c.name, path: [], inner: false, combination: true, own: set.own(id), above: set.aboveCombination(c.rooms) };
 }
 
 async function renderRules(req, res, { form = null, errors = {}, status = 200 } = {}) {
@@ -126,6 +130,26 @@ admin.post('/prices/:id', pricesOn, asyncHandler(async (req, res) => {
     return renderPrices(req, res, { body: req.body, errors: err.errors, status: 422 });
   }
   res.redirect(303, '/admin/rooms?notice=prices');
+}));
+
+/* ---------- Zusätze (Modul products) ---------- */
+
+async function renderAddons(req, res, { body = null, errors = {}, status = 200 } = {}) {
+  const provider = addons.provider();
+  if (!provider) throw new HttpError(404, 'Das Modul „Produkte“ ist ausgeschaltet.');
+  const place = await rulePlace(req.params.id);
+  const column = Object.keys(place.ref)[0];
+  res.status(status).render('room-booking/addons', { title: `Zusätze: ${place.name}`, id: req.params.id, place, errors, view: provider.offersView, ext: await provider.offersForm(column, req.params.id, place.levels, body) });
+}
+admin.get('/addons/:id', asyncHandler((req, res) => renderAddons(req, res)));
+admin.post('/addons/:id', asyncHandler(async (req, res) => {
+  const provider = addons.provider();
+  if (!provider) return renderAddons(req, res);
+  const { ref } = await rulePlace(req.params.id);
+  const { values, errors } = await provider.offersRead(req.body);
+  if (Object.keys(errors).length) return renderAddons(req, res, { body: req.body, errors, status: 422 });
+  if (values) await withTransaction((conn) => provider.offersSave(conn, Object.keys(ref)[0], req.params.id, values));
+  res.redirect(303, '/admin/rooms?notice=addons');
 }));
 
 /* ---------- Laute Nachbarräume ---------- */

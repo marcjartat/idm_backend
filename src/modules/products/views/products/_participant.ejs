@@ -1,0 +1,4 @@
+<%# Zusätze einer Person. ext: Angebot, i: Index der Person %>
+<% const own = ext.offers.filter((o) => o.per === 'person'); if (ext.names && own.length) { %>
+<%- include('_choices', { offers: own, form, name: (o) => 'p' + i + '_ad_' + o.id }) %>
+<% } %>

@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<div class="pagehead">
+  <h1>Produkte</h1>
+  <a class="btn" href="/admin/products/new">+ Neues Produkt</a>
+  <a class="btn ghost" href="/admin/products/groups">Gruppen</a>
+</div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<p class="muted small">Zusätze zu Terminen und Räumen, z. B. Mittagessen oder Beamer. Angeboten wird ein Produkt erst, wenn es an einer Veranstaltung, einem Termin oder einem Raum steht.</p>
+<% if (!products.length) { %>
+<p class="panel muted">Noch keine Produkte.</p>
+<% } else { %>
+<div class="scroll">
+<table class="table">
+  <thead><tr><th>Name</th><th>Art</th><th>Gruppe</th><th>Bestand</th><th>Angeboten</th></tr></thead>
+  <tbody>
+  <% products.forEach((p) => { %>
+  <tr<%= p.is_active ? '' : ' class=inactive' %>>
+    <td><a href="/admin/products/<%= p.id %>"><b><%= p.name %></b></a><% if (!p.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %><% if (p.booking_mode === 'request') { %> <span class="pill">auf Anfrage</span><% } %></td>
+    <td class="small"><%= kinds[p.kind] %></td>
+    <td class="small"><%= p.group_label || '' %></td>
+    <td class="small"><%= p.stock == null ? 'unbegrenzt' : p.kind === 'goods' ? 'noch ' + p.free : p.free + ' gleichzeitig' %></td>
+    <td class="small"><%= p.offer_count ? p.offer_count + ' ×' : 'nirgends' %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

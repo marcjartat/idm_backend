@@ -1,0 +1,27 @@
+<%# Welche Produkte hier als Zusatz angeboten werden. ext: { rows, inherited, products, modes, per } (offers.js) %>
+<h2 id="zusaetze">Zusätze</h2>
+<input type="hidden" name="offers_present" value="1">
+<% if (ext.inherited.length) { %>
+<p class="small"><b>Übernommen:</b></p>
+<ul class="plain small"><% ext.inherited.forEach((o) => { %><li><b><%= o.name %></b> von <%= o.from %>: <%= o.mode %>, <%= o.per %><%= o.until_days == null ? '' : ', bis ' + o.until_days + ' Tage vor Beginn' %></li><% }) %></ul>
+<p class="small muted">Ein eigener Eintrag für dasselbe Produkt ersetzt das hier. „Hier nicht anbieten“ nimmt es weg.</p>
+<% } %>
+<% if (!ext.products.length) { %><p class="small muted">Es gibt noch kein aktives Produkt. <a href="/admin/products">Produkte</a></p><% } else { %>
+<% const row = (r, i) => { const err = errors['of' + i]; %>
+<div class="offer-row<%= err ? ' err' : '' %>" data-of-row>
+  <label class="field"><span class="lbl">Produkt</span><select name="of<%= i %>_product"><option value="">– bitte wählen –</option><% ext.products.forEach((p) => { %><option value="<%= p.value %>"<%= r.product === p.value ? ' selected' : '' %>><%= p.label %></option><% }) %></select></label>
+  <label class="field"><span class="lbl">Angebot</span><select name="of<%= i %>_mode"><% Object.entries(ext.modes).forEach(([v, l]) => { %><option value="<%= v %>"<%= r.mode === v ? ' selected' : '' %>><%= l %></option><% }) %></select></label>
+  <label class="field"><span class="lbl">Gewählt wird</span><select name="of<%= i %>_per"><% Object.entries(ext.per).forEach(([v, l]) => { %><option value="<%= v %>"<%= r.per === v ? ' selected' : '' %>><%= l %></option><% }) %></select></label>
+  <label class="field"><span class="lbl">Tage vorher</span><input name="of<%= i %>_until" inputmode="numeric" value="<%= r.until %>"></label>
+  <button type="button" class="btn ghost sm danger" data-of-remove aria-label="Zusatz entfernen">✕</button>
+  <% if (err) { %><small class="errmsg"><%= err %></small><% } %>
+</div>
+<% }; %>
+<div data-offers>
+  <div data-of-rows><% ext.rows.forEach((r) => row(r, r.index)); %></div>
+  <template><% row({ product: '', mode: 'optional', per: 'booking', until: '' }, '__i__'); %></template>
+  <p><button type="button" class="btn ghost sm" data-of-add>+ Zusatz anbieten</button></p>
+</div>
+<p class="small muted">„Je Person“: Bei Buchungen mit Namen wählt jede Person für sich, sonst wird die Zahl angegeben. „Tage vorher“: So viele Tage vor Beginn endet das Angebot. Leer = bis zuletzt.</p>
+<script src="/static/js/offers.js" defer></script>
+<% } %>

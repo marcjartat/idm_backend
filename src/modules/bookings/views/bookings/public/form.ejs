@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <%# Buchungsformular (öffentlich in der Sprache der Anfrage, ?lang; in der Verwaltung deutsch mit adm) %>
-<% const f = form; const opts = ctx.pricing.options; const a = ctx.availability; const hasPrices = ctx.pricing.mode === 'prices'; const adm = !!ctx.admin; %>
+<% const f = form; const opts = ctx.pricing.options; const a = ctx.availability; const hasPrices = ctx.pricing.mode === 'prices'; const canPay = hasPrices || ctx.extraPaid; const sum = canPay && (opts.length || ctx.extraPaid) && (hasPrices ? opts.length : true); const adm = !!ctx.admin; %>
 <% if (adm) { %><p class="crumb"><a href="/admin/bookings?occurrence=<%= o.id %>">‹ Buchungen dieses Termins</a> · <a href="/admin/occurrences/<%= o.id %>">Termin</a></p>
 <% } else { %><p class="crumb"><a href="/veranstaltungen/<%= o.event_slug %><%= lang !== 'de' ? '?lang=' + lang : '' %>">‹ <%= o.event_title %></a></p><% } %>
 <article class="public booking-form">
@@ -45,12 +45,13 @@
       <%- include('partials/field', { name: 'company', label: t('field.company'), value: f.company, error: errors.company, wide: true, required: ctx.required.company }) %>
     </div>
     <% ctx.sections.filter((s) => s.bookingView).forEach((s) => { %><%- include(s.bookingView, { ext: s.data, form: f, errors }) %><% }) %>
-    <% if (hasPrices) { %>
+    <% if (canPay) { %>
     <h3><%= t('form.billing_address') %></h3>
+    <% if (!hasPrices) { %><p class="small muted"><%= t('addons.address_note') %></p><% } %>
     <div class="grid">
-      <%- include('partials/field', { name: 'street', label: t('field.street'), value: f.street, error: errors.street, required: true, wide: true }) %>
-      <%- include('partials/field', { name: 'postal_code', label: t('field.postal_code'), value: f.postal_code, error: errors.postal_code, required: true }) %>
-      <%- include('partials/field', { name: 'city', label: t('field.city'), value: f.city, error: errors.city, required: true }) %>
+      <%- include('partials/field', { name: 'street', label: t('field.street'), value: f.street, error: errors.street, required: hasPrices, wide: true }) %>
+      <%- include('partials/field', { name: 'postal_code', label: t('field.postal_code'), value: f.postal_code, error: errors.postal_code, required: hasPrices }) %>
+      <%- include('partials/field', { name: 'city', label: t('field.city'), value: f.city, error: errors.city, required: hasPrices }) %>
       <label class="field<%= errors.country ? ' err' : '' %>"><span class="lbl"><%= t('field.country') %></span>
         <select name="country" autocomplete="country">
           <option value=""><%= t('form.please_choose') %></option>
@@ -68,14 +69,13 @@
     <div class="bk-qty<%= errors.quantity ? ' err' : '' %>" data-bk-qty>
       <% if (opts.length > 1) { %>
       <% opts.forEach((x) => { const n = qtyField(ctx, x.key); %>
-      <label class="bk-qty-row"><input type="number" name="<%= n %>" min="0" max="<%= ctx.maxPerBooking %>" step="1" value="<%= f[n] || '' %>" inputmode="numeric" data-total="<%= x.price.total %>" data-flat="<%= x.price.unit === 'flat' ? 1 : 0 %>"> <span><%= x.label %></span></label>
+      <label class="bk-qty-row"><input type="number" name="<%= n %>" data-group="<%= x.price.group.key %>" min="0" max="<%= ctx.maxPerBooking %>" step="1" value="<%= f[n] || '' %>" inputmode="numeric" data-total="<%= x.price.total %>" data-flat="<%= x.price.unit === 'flat' ? 1 : 0 %>"> <span><%= x.label %></span></label>
       <% }) %>
       <% } else { %>
       <label class="bk-qty-row"><input type="number" name="quantity" min="1" max="<%= ctx.maxPerBooking %>" step="1" value="<%= f.quantity || '1' %>" inputmode="numeric"<% if (opts.length) { %> data-total="<%= opts[0].price.total %>" data-flat="<%= opts[0].price.unit === 'flat' ? 1 : 0 %>"<% } %>> <span><%= opts.length ? opts[0].label : t('form.seats') %></span></label>
       <% } %>
       <% if (errors.quantity) { %><small class="errmsg"><%= errors.quantity %></small><% } %>
     </div>
-    <% if (hasPrices && opts.length) { %><p class="bk-total" data-bk-total hidden><%= t('form.total') %>: <b data-bk-sum></b> <span class="small muted"><%= t('form.incl_vat') %></span></p><% } %>
     <% } else { %>
     <h2><%= t('form.participants') %></h2>
     <div class="bk-person bk-self<%= errors.self_price || errors.pself ? ' err' : '' %>">
@@ -90,6 +90,7 @@
           <% if (errors.self_price) { %><small class="errmsg"><%= errors.self_price %></small><% } %></label>
         <% } %>
         <% ctx.sections.filter((s) => s.view).forEach((s) => { %><%- include(s.view, { ext: s.data, i: 'self', form: f, errors }) %><% }) %>
+        <% if (ctx.addons) { %><%- include(ctx.addons.participantView, { ext: ctx.addons, i: 'self', form: f }) %><% } %>
         <% if (errors.pself) { %><small class="errmsg"><%= errors.pself %></small><% } %>
       </div>
     </div>
@@ -99,9 +100,11 @@
     <template data-bk-template><%- include('_participant', { r: { salutation: '', first: '', last: '', email: '', price: '' }, i: '__i__', ctx, form: {}, errors: {} }) %></template>
     <p><button type="button" class="btn ghost sm" data-bk-add>+ <%= adm ? 'Person hinzufügen' : t('form.add_person') %></button></p>
     <% if (opts.length === 1) { %><p class="small muted"><%= t('form.price_per_person', { price: opts[0].label }) %></p><% } %>
-    <% if (hasPrices && opts.length) { %><p class="bk-total" data-bk-total data-single="<%= opts.length === 1 ? opts[0].price.total : '' %>" data-single-flat="<%= opts.length === 1 && opts[0].price.unit === 'flat' ? 1 : 0 %>" hidden><%= t('form.total') %>: <b data-bk-sum></b> <span class="small muted"><%= t('form.incl_vat') %></span></p><% } %>
     <% } %>
 
+    <% if (ctx.addons) { %><%- include(ctx.addons.view, { ext: ctx.addons, form: f, errors }) %><% } %>
+    <% if (sum) { %><p class="bk-total" data-bk-total data-single="<%= opts.length === 1 ? opts[0].price.total : opts.length ? '' : 0 %>" data-single-group="<%= opts.length === 1 ? opts[0].price.group.key : '' %>" data-single-flat="<%= opts.length === 1 && opts[0].price.unit === 'flat' ? 1 : 0 %>" hidden><%= t('form.total') %>: <b data-bk-sum></b> <span class="small muted"><%= t('form.incl_vat') %></span></p><% } %>
+    <% if (ctx.payment && !hasPrices) { %><p class="small muted"><%= t('addons.payment_note') %></p><% } %>
     <% if (ctx.payment) { const p = ctx.payment; const sel = f.payment || (p.invoice ? '' : p.online[0].key); %>
     <h2><%= t('form.payment') %></h2>
     <div class="bk-pay<%= errors.payment ? ' err' : '' %>">

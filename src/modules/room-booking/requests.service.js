@@ -18,6 +18,8 @@ const { withRooms } = require('./lock');
 const prices = require('./prices');
 const { parseMoney, moneyInput } = require('./price');
 const orders = require('../orders/orders.repository');
+const addons = require('../orders/addons');
+const roomAddons = require('./room-addons');
 const sections = require('../orders/sections');
 const modules = require('../../lib/modules');
 const countries = require('../../lib/countries');
@@ -120,15 +122,18 @@ const pick = (v, keys) => Object.fromEntries(keys.filter((k) => v[k] !== undefin
 
 const refs = (t) => ({ location_id: t.kind === 'room' ? t.id : null, combination_id: t.kind === 'combination' ? t.id : null });
 
-/** Auftrag, Position und Raumbuchung anlegen, in der Transaktion conn. t: Raum bzw. Kombination → { id, token, number } */
-async function insert(conn, t, v, { lang, source, user = null }) {
-  const id = crypto.randomUUID();
+/** Raum samt Zusätzen; ohne Preis des Raums offen */
+const withExtra = (cents, rows) => (cents == null ? null : cents + addons.sumOf(rows));
+
+/** Auftrag, Position und Raumbuchung anlegen, in der Transaktion conn. extra: Zusätze (Zeilen aus addons.choose). t: Raum bzw. Kombination → { id, token, number } */
+async function insert(conn, t, v, { lang, source, user = null, id = crypto.randomUUID(), extra = [] }) {
   const token = crypto.randomBytes(32).toString('base64url');
   const number = await orders.newNumber(conn);
   await orders.create(conn, id, { ...v, access_token: token, number, currency: config.currency, lang, source, internal_note: v.staff_note });
-  await orders.addItem(conn, { id, order_id: id, kind: 'room', label: t.name, total_cents: v.price_cents });
+  await orders.addItem(conn, { id, order_id: id, kind: 'room', label: t.name, total_cents: withExtra(v.price_cents, extra) });
   await conn.query('INSERT INTO room_bookings SET ?', [{ id, ...pick(v, OWN), ...refs(t) }]);
   if (v.price_lines) await prices.saveLines(conn, id, v.price_lines);
+  await addons.insert(conn, id, extra);
   if (user) await conn.query('UPDATE orders SET updated_by_user_id = ? WHERE id = ?', [user.id, id]);
   return { id, token, number };
 }
@@ -138,7 +143,7 @@ async function update(conn, id, v, userId, from = null) {
   const own = { ...pick(v, OWN), updated_at: new Date() };
   const [r] = await conn.query(`UPDATE room_bookings SET ? WHERE id = ?${from ? ' AND status IN (?)' : ''}`, from ? [own, id, from] : [own, id]);
   if (!r.affectedRows) return false;
-  if ('price_cents' in v) await orders.setItemTotal(conn, id, v.price_cents);
+  if ('price_cents' in v) await orders.setItemTotal(conn, id, withExtra(v.price_cents, await addons.list(id, conn)));
   if (v.price_lines) await prices.saveLines(conn, id, v.price_lines);
   const o = { ...pick(v, orders.FIELDS), ...('staff_note' in v ? { internal_note: v.staff_note } : {}) };
   await orders.update(conn, await orders.orderIdOf(conn, id), o, userId);
@@ -155,24 +160,28 @@ const paymentState = (options, cents) => ({
 const privacyUrl = async (lang) => (await require('../site-content/site-content.service').linkUrl('privacy', lang)) || config.booking.privacyUrl;
 
 /** Öffentliche Anfrage → { id, token, number } */
-async function create(targetId, body, { lang, source }) {
+async function create(targetId, body, { lang, source, json = null }) {
   lang = i18n.pick(lang);
   const t = await targetOr404(targetId, lang);
   if (text(body.bk_hp)) throw new ValidationError({ request: i18n.t(lang, 'booking.err.rejected') }); // Falle für Bots
   const privacy = await privacyUrl(lang);
   const { v, errors } = read(body, { lang, privacy });
+  const spanOk = !errors.first_date && !errors.last_date && !errors.start_time && !errors.end_time;
+  const quote = spanOk ? prices.quote(t.pricing, v, { group: text(body.price_group), lang }) : null;
+  const picked = quote ? roomAddons.choose(await roomAddons.offer(t, v, { lang }), body, json, { persons: v.persons, group: quote.group && quote.group.key }) : addons.NONE;
+  Object.assign(errors, picked.errors);
   if (Object.keys(errors).length) throw new ValidationError(errors);
   const r = await withTransaction((conn) => insert(conn, t, {
-    ...v, kind: 'request', status: 'requested', ...quoted(prices.quote(t.pricing, v, { group: text(body.price_group), lang })), privacy_accepted_at: privacy ? new Date() : null,
+    ...v, kind: 'request', status: 'requested', ...quoted(quote), privacy_accepted_at: privacy ? new Date() : null,
     payment_options: rules.usablePayment(t.rules.payment_options), payment_method: 'external',
-  }, { lang, source }));
+  }, { lang, source, extra: picked.rows }));
   await events.emit('room.requested', { id: r.id, source });
   return r;
 }
 
 /* ---------- Laden ---------- */
 
-const COLS = `r.*, oi.order_id, oi.total_cents AS price_cents, ${orders.FIELDS.map((f) => `od.${f}`).join(', ')}, od.internal_note AS staff_note, DATE_FORMAT(r.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(r.last_date, '%Y-%m-%d') AS last_date,
+const COLS = `r.*, oi.order_id, oi.total_cents AS stored_cents, oi.total_cents - ${addons.sumSql('oi')} AS price_cents, ${addons.sumSql('oi')} AS addons_cents, ${orders.FIELDS.map((f) => `od.${f}`).join(', ')}, od.internal_note AS staff_note, DATE_FORMAT(r.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(r.last_date, '%Y-%m-%d') AS last_date,
   TIME_FORMAT(r.start_time, '%H:%i') AS start_time, TIME_FORMAT(r.end_time, '%H:%i') AS end_time, u.name AS updated_by_name`;
 
 /** Zeitraum in Worten: 'Sa., 12.12.2026, 09:00–17:00' oder 'Fr., 11.12.2026, 18:00 – So., 13.12.2026' */
@@ -196,7 +205,7 @@ async function find({ id = null, token = null, status = null, from = null, to = 
     `SELECT ${COLS} FROM room_bookings r ${orders.join('r')} LEFT JOIN users u ON u.id = od.updated_by_user_id ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.created_at DESC`, params);
   if (!rows.length) return [];
   const byId = new Map((await targets(lang, { all: true })).map((t) => [t.id, t]));
-  return rows.map((r) => ({ ...r, tax_rate: r.tax_rate == null ? null : Number(r.tax_rate), target: byId.get(r.location_id || r.combination_id), when: spanText(r, lang) }));
+  return rows.map((r) => ({ ...r, price_cents: r.price_cents == null ? null : Number(r.price_cents), addons_cents: Number(r.addons_cents), total_cents: r.stored_cents == null ? null : Number(r.stored_cents), tax_rate: r.tax_rate == null ? null : Number(r.tax_rate), target: byId.get(r.location_id || r.combination_id), when: spanText(r, lang) }));
 }
 
 async function getOr404(id) {
@@ -249,7 +258,7 @@ function billingProblem(v, options, cents) {
 
 /** Ereignis für Rechnungen. „Nur online“: erst mit der Zahlung (booking.service), sonst mit der Zusage */
 async function emitFixed(r, { notify, userId }) {
-  if (r.payment_options === 'online' && r.price_cents > 0 && r.payment_status !== 'paid') return;
+  if (r.payment_options === 'online' && r.total_cents > 0 && r.payment_status !== 'paid') return;
   await events.emit('order.confirmed', { id: r.order_id, itemId: r.id, notify, userId });
 }
 
@@ -289,11 +298,16 @@ async function save(id, body, user) {
     priced = same ? { price_cents: price, tax_rate: old.tax_rate } : agreed(t, price, tax);
   }
   const cents = priced.price_cents;
+  // Zusätze ziehen mit: andere Dauer oder Personenzahl. Rechnung und Zahlung gelten für Raum und Zusätze zusammen
+  const extra = old ? await addons.list(id) : [];
+  const spanOk = v.first_date && v.last_date;
+  const adjusted = spanOk ? roomAddons.adjust(extra, v) : extra;
+  const total = withExtra(cents, adjusted);
   const fixed = old ? old.status === 'confirmed' : body.confirm === '1';
-  const problem = fixed ? billingProblem(v, options, cents) : null;
+  const problem = fixed ? billingProblem(v, options, total) : null;
   if (problem) errors.street = problem;
   if (old && old.status === 'confirmed' && ['paid', 'refunded'].includes(old.payment_status)) {
-    if (cents !== old.price_cents) errors.price = 'Schon bezahlt: Der Preis lässt sich nicht mehr ändern.';
+    if (total !== old.total_cents) errors.price = 'Schon bezahlt: Der Preis lässt sich nicht mehr ändern.';
     if (options !== old.payment_options) errors.payment_options = 'Schon bezahlt: Die Abrechnung lässt sich nicht mehr ändern.';
   }
   if (Object.keys(errors).length) throw new ValidationError(errors);
@@ -303,28 +317,31 @@ async function save(id, body, user) {
     await events.emit('room.requested', { id: r.id, source: 'admin' });
     return r.id;
   }
-  await saveChanges(old, t, row, user);
+  await saveChanges(old, t, row, user, { before: extra, after: adjusted, force: body.force_addons === '1' });
   return id;
 }
 
 /** Änderung speichern; bei Zugesagtem Zahlung und Rechnung nachziehen */
-async function saveChanges(old, t, row, user) {
+async function saveChanges(old, t, row, user, { before, after, force }) {
   const fixed = old.status === 'confirmed';
   const settled = ['paid', 'refunded'].includes(old.payment_status);
-  const changed = INVOICED.some((k) => (row[k] == null ? null : row[k]) !== (old[k] == null ? null : old[k]));
+  const total = withExtra(row.price_cents, after);
+  const changed = total !== old.total_cents || INVOICED.some((k) => (row[k] == null ? null : row[k]) !== (old[k] == null ? null : old[k]));
   const billing = row.payment_options !== old.payment_options;
-  const pay = fixed && !settled ? paymentState(row.payment_options, row.price_cents) : {};
+  const pay = fixed && !settled ? paymentState(row.payment_options, total) : {};
   // Schon gewählte Online-Zahlung bei „Online oder Rechnung“ bleibt
   if (pay.payment_method === 'invoice' && row.payment_options === 'both' && old.payment_method === 'online') delete pay.payment_method;
-  await withRooms([...old.target.ids, ...t.ids], async (conn) => {
+  await addons.inLine(fixed ? after : [], () => withRooms([...old.target.ids, ...t.ids], async (conn) => {
+    if (fixed) await addons.lock(conn, after);
+    if (fixed && ['first_date', 'start_time', 'last_date', 'end_time', 'persons'].some((k) => row[k] !== old[k])) await roomAddons.claim(conn, { ...row, id: old.id, target: t }, after, { force });
+    await roomAddons.saveAdjusted(conn, before, after);
     if (!await update(conn, old.id, { ...row, ...pay }, user.id, [old.status])) throw new ValidationError({ request: 'Der Status hat sich inzwischen geändert. Bitte neu ansehen.' });
     await conn.query('UPDATE order_items SET label = ? WHERE id = ?', [t.name, old.id]);
     if (fixed && (changed || billing)) {
       const order = await orders.findById(old.order_id, conn);
-      const total = row.payment_options === 'external' ? 0 : row.price_cents || 0;
-      await sections.onReduce(conn, order, { oldTotal: old.price_cents || 0, newTotal: total, refund: 0, user });
+      await sections.onReduce(conn, order, { oldTotal: old.total_cents || 0, newTotal: row.payment_options === 'external' ? 0 : total || 0, refund: 0, user });
     }
-  });
+  }));
   if (!fixed || !(changed || billing)) return;
   await events.emit('order.changed', { id: old.order_id, itemId: old.id, notify: false, userId: user.id });
   // Jetzt erst ein Betrag bzw. eine Rechnung: wie bei einer Zusage
@@ -344,13 +361,15 @@ async function decide(id, action, body, user) {
   const price = action === 'confirm' ? parseMoney(body.price) : null;
   if (price === undefined) errors.price = 'Bitte einen Betrag wie 480,00 angeben oder leer lassen.';
   const set = { status: to, reply, decided_at: new Date(), hold_until: null };
+  const extra = action === 'confirm' ? await addons.active(id) : [];
+  const total = withExtra(price == null ? null : price, extra);
   if (action === 'confirm') {
     set.payment_options = rules.PAYMENTS[body.payment_options] ? body.payment_options : old.payment_options;
     // Bleibt der Preis, bleiben auch seine Zeilen; Anfragen von früher haben noch keinen Steuersatz
     if (price === old.price_cents && (old.tax_rate != null || (await prices.linesOf(id)).length)) set.price_cents = price;
     else Object.assign(set, agreed(old.target, price, old.tax_rate));
-    Object.assign(set, paymentState(set.payment_options, price));
-    const problem = billingProblem(old, set.payment_options, price);
+    Object.assign(set, paymentState(set.payment_options, total));
+    const problem = billingProblem(old, set.payment_options, total);
     if (problem) errors.payment_options = `${problem} Bitte zuerst unter „Bearbeiten“ ergänzen oder „Abrechnung außerhalb“ wählen.`;
     if (set.payment_options === 'online' && rules.usablePayment('online') !== 'online') errors.payment_options = 'Es ist kein Zahlungsanbieter eingerichtet.';
   }
@@ -358,9 +377,11 @@ async function decide(id, action, body, user) {
   const notify = body.notify === '1';
   if (action === 'cancel') await cancelIn(old, set, body, user, 'admin');
   else {
-    await withRooms(old.target.ids, async (conn) => {
+    await addons.inLine(extra, () => withRooms(old.target.ids, async (conn) => {
+      await addons.lock(conn, extra);
+      if (action === 'confirm') await roomAddons.claim(conn, old, extra, { force: body.force_addons === '1' });
       if (!await update(conn, id, set, user.id, from)) throw stale();
-    });
+    }));
   }
   await events.emit('room.decided', { id, status: to, notify, userId: user.id });
   if (action === 'confirm') await emitFixed(await getOr404(id), { notify, userId: user.id });
@@ -404,13 +425,18 @@ const targetToApi = (t, lang) => ({
 
 const priceLine = (r, lang) => (r.price_cents == null ? i18n.t(lang, 'room.on_request') : money(r.price_cents, lang));
 
+/** Raum und Zusätze zusammen */
+const totalLine = (r, lang) => priceLine({ price_cents: r.total_cents }, lang);
+
 const toApi = (r, lang) => ({
   number: r.number, kind: r.kind, lang: i18n.pick(r.lang), status: r.status, status_text: i18n.t(lang, `room.status.${r.status}`), room: { id: r.target.id, kind: r.target.kind, name: r.target.name },
   first_date: r.first_date, start_time: r.start_time, last_date: r.last_date, end_time: r.end_time, when_text: r.when, persons: r.persons,
   requester: { first_name: r.first_name, last_name: r.last_name, company: r.company, email: r.email, phone: r.phone, street: r.street, postal_code: r.postal_code, city: r.city, country: r.country, vat_id: r.vat_id }, message: r.message, reply: r.reply,
-  price: { cents: r.price_cents, currency: r.currency, text: priceLine(r, lang), group: r.price_group_label, final: r.kind === 'booking' || r.status === 'confirmed' }, note: i18n.t(lang, `room.note.${r.status}`), page_url: pageUrl(r.access_token),
+  price: { cents: r.price_cents, currency: r.currency, text: priceLine(r, lang), group: r.price_group_label, final: r.kind === 'booking' || r.status === 'confirmed' },
+  // Raum und Zusätze zusammen; price ist der Raum allein
+  total: { cents: r.total_cents, currency: r.currency, text: totalLine(r, lang), addons_cents: r.addons_cents }, note: i18n.t(lang, `room.note.${r.status}`), page_url: pageUrl(r.access_token),
 });
 
 module.exports = {
-  STATUSES, ADDRESS, statusText, read, insert, update, cancelIn, emitFixed, paymentOptions, targets, targetOr404, priceText, priceLine, privacyUrl, readSpan, create, confirmNew, quoted, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, sizeText: dimensions.text, money, moneyInput,
+  STATUSES, ADDRESS, statusText, read, insert, update, cancelIn, emitFixed, paymentOptions, targets, targetOr404, billingProblem, priceText, priceLine, totalLine, privacyUrl, readSpan, create, confirmNew, quoted, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, sizeText: dimensions.text, money, moneyInput,
 };

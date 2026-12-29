@@ -222,7 +222,9 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
       terms_url: ctx.termsUrl,
       // privacy_url gesetzt: privacy_accepted: true Pflicht
       privacy_url: ctx.privacyUrl,
+      // conditional: nur nötig, wenn gewählte Zusätze etwas kosten (Termin selbst kostenlos), ebenso payment
       address_required: ctx.pricing.mode === 'prices',
+      address_conditional: !!ctx.extraPaid,
       // Anreden (null = Modul aus, dann kein Feld salutation) und Pflichtangaben über Name und E-Mail hinaus
       salutations: ctx.salutations,
       required: ctx.required,
@@ -331,7 +333,7 @@ const admin = express.Router();
 
 const NOTICES = {
   created: 'Buchung angelegt.', proof: 'Nachweis aktualisiert.', proof_entered: 'Nachweis erfasst und als geprüft markiert.', confirmed: 'Buchung bestätigt.', declined: 'Anfrage abgelehnt.', cancelled: 'Buchung storniert.',
-  payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.', payment_checked: 'Status beim Zahlungsanbieter abgefragt.', refund: 'Erstattung eingereiht, sie wird beim Anbieter ausgeführt.',
+  addons: 'Zusätze geändert.', payment: 'Zahlungsstatus geändert.', note: 'Notiz gespeichert.', payment_checked: 'Status beim Zahlungsanbieter abgefragt.', refund: 'Erstattung eingereiht, sie wird beim Anbieter ausgeführt.',
   message: 'Nachricht eingereiht.', person: 'Person geändert.', person_unchanged: 'Keine Änderung.', answers: 'Angaben zur Buchung gespeichert.', person_cancelled: 'Person storniert.', occurrence: 'Termin zugewiesen.', invoice: 'Rechnung erstellt.', invoice_cancelled: 'Rechnung storniert (Storno-Rechnung erstellt).', retry: 'Nachricht wird erneut versucht.', resent: 'Nachricht erneut eingereiht.',
 };
 
@@ -406,6 +408,7 @@ async function renderDetail(req, res, { errors = {}, status = 200, id = req.para
 }
 
 admin.get('/:id', asyncHandler((req, res) => renderDetail(req, res)));
+admin.use('/:id/addons', require('../orders/addons.routes')(renderDetail, (id) => `/admin/bookings/${id}`));
 
 const action = (fn, notice) => asyncHandler(async (req, res) => {
   try {

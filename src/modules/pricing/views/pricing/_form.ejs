@@ -23,13 +23,14 @@
         <% if (!ext.child) { %><option value="">Keine Angabe</option><% } %>
         <% Object.entries(ext.modeLabels).forEach(([v, l]) => { %><option value="<%= v %>"<%= ext.mode === v ? ' selected' : '' %>><%= l %></option><% }) %>
       </select>
-      <small class="hint">Abrechnung außerhalb: Der Preis steht nur als Information da (z. B. in einem Inhaltsfeld). Buchungsseite, Mails und PDF zeigen keine Beträge, es gibt keine Zahlung, keinen Gutschein und keine Rechnung über das System.</small>
+      <% if (ext.target.hint) { %><small class="hint"><%= ext.target.hint %></small><% } %>
+      <% if (ext.modeLabels.external) { %><small class="hint">Abrechnung außerhalb: Der Preis steht nur als Information da (z. B. in einem Inhaltsfeld). Buchungsseite, Mails und PDF zeigen keine Beträge, es gibt keine Zahlung, keinen Gutschein und keine Rechnung über das System.</small><% } %>
       <% if (errors.pricing) { %><small class="errmsg"><%= errors.pricing %></small><% } %></label>
     <div data-pr-list<%= ext.mode === 'prices' ? '' : ' hidden' %>>
       <% if (!ext.groups.length) { %>
       <p class="notice warn small">Es gibt keine aktive Preisgruppe. <a href="/admin/price-groups/new">Preisgruppe anlegen</a></p>
       <% } %>
-      <label class="check"><input type="checkbox" name="pricing_display" value="from"<%= ext.display === 'from' ? ' checked' : '' %>> Öffentlich je Preisgruppe nur den günstigsten Preis als „ab …“ zeigen (z. B. bei vielen Tisch- oder Bereichspreisen)</label>
+      <% if (!ext.target.modes) { %><label class="check"><input type="checkbox" name="pricing_display" value="from"<%= ext.display === 'from' ? ' checked' : '' %>> Öffentlich je Preisgruppe nur den günstigsten Preis als „ab …“ zeigen (z. B. bei vielen Tisch- oder Bereichspreisen)</label><% } %>
       <div class="price-rows" data-pr-rows>
         <% ext.rows.forEach((r) => { %><%- include('_row', { r, i: r.index, ext, errors }) %><% }) %>
       </div>

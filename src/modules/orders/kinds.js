@@ -26,6 +26,14 @@ const modules = require('../../lib/modules');
  *   pagePath(token)         Seite des Kunden in dieser App
  *   pageUrl(token)          Adresse für den Kunden (eigenes Frontend oder diese App)
  *   async renderPublic(req, res, { errors, status })       Seite des Kunden mit Fehlermeldung (req.params.token)
+ * Für Zusätze (addons.js), z. B. Mittagessen oder Beamer:
+ *   holding                 { always: [Status], until: [Status, solange hold_until nicht vorbei ist] }, in denen sie den Bestand verbrauchen
+ *   async periods(ids, { from, to }, conn) → { [id]: [{ from, to }] } in ms; darf alles weglassen, was den Zeitraum nicht berührt
+ *   async addonContext(id)  → Kontext für addons.form, dazu group (Preisgruppe), quantity (Personen), participants [{ id, name }], lang
+ *   async retotal(conn, id, user, oldSum) nach geänderten Zusätzen (vorher zusammen oldSum) Betrag, Rabatt und Zahlung nachziehen → { confirm: jetzt erst etwas zu zahlen }
+ *   async reportItems(f)    → [{ id, title, from, to, place }] nach den Filtern eines Berichts (lib/reports)
+ *   async personNames(id, conn)  → { [Person]: Name } für Zusätze je Person
+ *   showsLines              true: die Seiten zeigen die Preiszeilen samt Zusätzen schon selbst
  * Nur wenn online bezahlt werden kann:
  *   payTexts                { held, expired } Schlüssel der Hinweise an der Bezahl-Box (ohne: pay.held_until, pay.expired_note)
  *   async payable(id)       → Anbieter [{ key, label, hint }] oder null
@@ -58,7 +66,15 @@ function stateSql(alias, state) {
   return parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
 }
 
+/** SQL mit einem Parameter (jetzt): Hält die Position (Alias alias), was dazu gebucht ist? */
+function holdingSql(alias) {
+  const list = (a) => a.map((s) => `'${s}'`).join(', ');
+  const parts = [...kinds.values()].filter((k) => k.holding).map((k) => `(${alias}.kind = '${k.kind}' AND EXISTS (SELECT 1 FROM ${k.table} x WHERE x.id = ${alias}.id
+    AND (x.status IN (${list(k.holding.always)}) OR (x.status IN (${list(k.holding.until)}) AND (x.hold_until IS NULL OR x.hold_until >= tn.t)))))`);
+  return `EXISTS (SELECT 1 FROM (SELECT CAST(? AS DATETIME(3)) AS t) tn WHERE ${parts.join(' OR ') || 'FALSE'})`;
+}
+
 /** Alle angemeldeten Arten, deren Modul an ist */
 const enabled = () => [...kinds.values()].filter((k) => isOn(k.kind));
 
-module.exports = { stateSql, enabled, registerKind, get, isOn, activeSql };
+module.exports = { holdingSql, stateSql, enabled, registerKind, get, isOn, activeSql };

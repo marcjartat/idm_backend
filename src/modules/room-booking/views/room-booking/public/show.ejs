@@ -9,7 +9,7 @@
     <dt><%= t('room.room') %></dt><dd><b><%= r.target.name %></b><% if (r.target.rooms.length) { %><br><%= r.target.rooms.join(', ') %><% } %></dd>
     <dt><%= t('room.when') %></dt><dd><%= r.when %></dd>
     <% if (r.persons) { %><dt><%= t('erq.persons') %></dt><dd><%= r.persons %></dd><% } %>
-    <% if (!['declined', 'cancelled'].includes(r.status)) { %><dt><%= t(r.status === 'requested' ? 'room.price_guide' : 'form.price') %></dt><dd><%= price %><% if (r.price_group_label) { %> (<%= r.price_group_label %>)<% } %></dd><% } %>
+    <% if (!['declined', 'cancelled'].includes(r.status)) { %><dt><%= t(r.status === 'requested' ? 'room.price_guide' : 'form.price') %></dt><dd><%= price %><% if (r.price_group_label) { %> (<%= r.price_group_label %>)<% } %></dd><% if (total) { %><dt><%= t('addons.total') %></dt><dd><b><%= total %></b></dd><% } %><% } %>
     <% if (r.payment_status !== 'none') { %><dt><%= t('page.payment') %></dt><dd><%= t('booking.payment_method.' + r.payment_method) %>: <%= t('booking.payment_status.' + r.payment_status) %></dd><% } %>
     <dt><%= t(booked ? 'room.booked_by' : 'room.requested_by') %></dt><dd><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %><% if (r.email) { %><br><%= r.email %><% } %></dd>
     <% if (r.street) { %><dt><%= t('form.billing_address') %></dt><dd><%= r.street %><br><%= r.postal_code %> <%= r.city %><%= r.country ? ', ' + countryName(r.country) : '' %><%= r.vat_id ? ' · ' + t('page.vat') + ' ' + r.vat_id : '' %></dd><% } %>

@@ -1,0 +1,42 @@
+<%# Zusätze eines Auftrags in der Verwaltung. ext: { groups: [{ title, base, editable, rows, offers, amounts, external }], paid, mails } %>
+<h2 id="zusaetze">Zusätze</h2>
+<% ext.groups.forEach((g) => { const write = g.editable && canPath(g.base, 'POST'); const flag = errors && errors.addons; %>
+<% if (ext.groups.length > 1) { %><h3><%= g.title %></h3><% } %>
+<% const mail = ext.mails ? '<label class="check small"><input type="checkbox" name="notify" value="1"> Mail an die Person</label>' : ''; const force = flag ? '<label class="check small"><input type="checkbox" name="force" value="1"> auch ohne Bestand</label>' : ''; %>
+<% if (g.rows.length) { %>
+<ul class="addon-list small">
+  <% g.rows.forEach((r) => { const live = ['active', 'requested'].includes(r.status); const act = g.base + '/' + r.id; %>
+  <li<%= live ? '' : ' class=muted' %>>
+    <div><b><%= r.quantity > 1 ? r.quantity + ' × ' : '' %><%= r.label %></b><% if (r.person) { %> für <%= r.person %><% } %> <span class="pill ad-<%= r.status %>"><%= r.status_text %></span>
+      <% if (r.total_text != null) { %> <%= r.total_text %><% if (r.price_group_label) { %> <span class="muted">(<%= r.price_group_label %>)</span><% } %><% } else if (g.amounts && r.status === 'requested') { %> <span class="muted">Preis offen</span><% } %></div>
+    <% if (write && live) { %>
+    <details><summary><%= r.status === 'requested' ? 'Entscheiden' : 'Ändern' %></summary>
+      <% if (r.status === 'requested') { %>
+      <form method="post" action="<%= act %>/accept" class="inline-form">
+        <% if (g.amounts) { %><label class="field"><span class="lbl">Preis gesamt, inkl. USt.</span><input name="price" inputmode="decimal" value="<%= r.price %>"></label>
+        <label class="field"><span class="lbl">USt. (%)</span><input name="tax_rate" inputmode="decimal" placeholder="<%= r.tax_rate == null ? '' : String(r.tax_rate).replace('.', ',') %>"></label><% } %>
+        <button class="btn ok sm">Zusagen</button><%- mail %><%- force %>
+      </form>
+      <form method="post" action="<%= act %>/decline" class="inline-form"><button class="btn ghost danger sm">Ablehnen</button><%- mail %></form>
+      <% } else { %>
+      <form method="post" action="<%= act %>/quantity" class="inline-form"><label class="field"><span class="lbl">Menge</span><input type="number" name="quantity" min="1" value="<%= r.quantity %>"></label><button class="btn ghost sm">Menge ändern</button><%- mail %><%- force %></form>
+      <form method="post" action="<%= act %>/remove" class="inline-form" onsubmit="return confirm('Diesen Zusatz entfernen?')"><button class="btn ghost danger sm">Entfernen</button><%- mail %></form>
+      <% } %>
+    </details>
+    <% } %>
+  </li>
+  <% }) %>
+</ul>
+<% } else { %><p class="small muted">Keine Zusätze.</p><% } %>
+<% if (write && g.offers.length) { %>
+<details><summary class="small">Zusatz hinzufügen</summary>
+  <form method="post" action="<%= g.base %>/add" class="inline-form">
+    <label class="field"><span class="lbl">Produkt</span><select name="product"><option value="">– bitte wählen –</option><% g.offers.forEach((o) => { %><option value="<%= o.id %>"><%= o.name %><%= o.price_text ? ' (' + o.price_text + ')' : '' %><%= o.left != null ? ', noch ' + o.left : '' %></option><% }) %></select></label>
+    <label class="field"><span class="lbl">Menge</span><input type="number" name="quantity" min="1" value="1"></label>
+    <% if (g.amounts) { %><label class="field"><span class="lbl">Preis gesamt (leer = laut Preisliste)</span><input name="price" inputmode="decimal"></label><% } %>
+    <button class="btn sm">Hinzufügen</button><%- mail %><%- force %>
+  </form>
+</details>
+<% } %>
+<% if (write && ext.paid) { %><p class="small muted">Schon bezahlt: Zusätze lassen sich nur ohne Aufpreis ergänzen (Preis 0). Fällt einer weg, wird online Bezahltes anteilig erstattet; bei einer Überweisung erstatten Sie selbst.</p><% } %>
+<% }) %>

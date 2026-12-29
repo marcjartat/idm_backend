@@ -1,0 +1,6 @@
+<%# Zusätze eines Auftrags auf der Seite der Kund:innen. ext: { rows } %>
+<h2><%= t('addons.label') %></h2>
+<ul class="plain small">
+  <% ext.rows.forEach((r) => { %><li><%= r.quantity > 1 ? r.quantity + ' × ' : '' %><%= r.label %><%= r.person ? ' (' + r.person + ')' : '' %><% if (r.total_cents > 0 && r.status !== 'declined') { %>: <%= formatMoneyBooking(r.total_cents) %><% } %><% if (r.status !== 'active') { %> <span class="pill ad-<%= r.status %>"><%= t('addons.status.' + r.status) %></span><% } %></li><% }) %>
+</ul>
+<% if (ext.rows.some((r) => r.status === 'requested')) { %><p class="small muted"><%= t('addons.open_note') %></p><% } %>
