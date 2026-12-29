@@ -13,6 +13,7 @@
     proofs: on('bookings') && on('requirements') && can('requirements', 'write'),
     checkin: on('bookings') && on('checkin') && can('checkin', 'write'),
     messages: on('messages') && can('messages', 'read'),
+    texts: on('site-content') && can('site-content', 'write'),
     reports: on('reports') && can('reports', 'read'),
   };
   const mails = on('messages');
@@ -29,6 +30,7 @@
     has.participants && ['teilnehmer', 'Teilnehmerlisten'],
     has.checkin && ['checkin', 'Check-in am Veranstaltungstag'],
     has.messages && ['nachrichten', 'Nachrichten'],
+    has.texts && ['texte', 'Einen Text auf der Webseite ändern'],
     has.reports && ['berichte', 'Berichte'],
     ['routine', 'Regelmäßige Aufgaben'],
     ['probleme', 'Wenn etwas nicht klappt'],
@@ -266,6 +268,17 @@
 </section>
 <% } %>
 
+<% if (has.texts) { %>
+<section class="panel" id="texte">
+  <h2>Einen Text auf der Webseite ändern</h2>
+  <ol>
+    <li>Den Satz auf der Webseite kopieren, ein Teil davon genügt.</li>
+    <li>Unter <%- link('/admin/site-content', 'Texte und Links') %> oben in die Suche einfügen. Gesucht wird in allen Sprachen.</li>
+    <li>Den Treffer anklicken, ändern und speichern.</li>
+  </ol>
+  <p class="small muted">Texte zu einer Veranstaltung, einem Termin oder Ort findet die Suche nicht. Sie stehen direkt dort im Formular.</p>
+</section>
+<% } %>
 <% if (has.reports) { %>
 <section class="panel" id="berichte">
   <h2>Berichte</h2>

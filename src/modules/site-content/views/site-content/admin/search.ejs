@@ -1,0 +1,19 @@
+<%- include('partials/head') %>
+<% const { q, hits, ui, uiMore, similar } = result; %>
+<div class="pagehead"><h1>Texte und Links</h1></div>
+<%- include('site-content/admin/_search', { q }) %>
+<% if (similar && (hits.length || ui.length)) { %><p class="notice">Genau so kommt der Text nirgends vor. Das sind ähnliche Texte, z. B. mit einem Platzhalter wie <code>{deadline}</code> statt eines Datums.</p><% } %>
+<% if (hits.length) { %>
+<section class="panel"><h2>Texte und Links (<%= hits.length %>)</h2><div class="scroll"><%- include('site-content/admin/_hits', { hits }) %></div></section>
+<% } %>
+<% if (ui.length) { %>
+<section class="panel"><h2>Übersetzungen (<%= ui.length + uiMore %>)</h2>
+  <p class="small muted">Beschriftungen, Hinweise und Meldungen, die mit der App kommen. Sie lassen sich dort ebenfalls ändern, auch auf Deutsch.</p>
+  <div class="scroll"><%- include('site-content/admin/_hits', { hits: ui }) %></div>
+  <% if (uiMore) { %><p class="small muted">Und <%= uiMore %> weitere. Mit mehr Wörtern wird die Suche genauer.</p><% } %></section>
+<% } %>
+<% if (!hits.length && !ui.length) { %>
+<section class="panel"><p><b>Nichts gefunden.</b></p>
+  <p class="small">Versuchen Sie es mit weniger Wörtern. Sonst steht der Text vermutlich an einer anderen Stelle, z. B. direkt an der Veranstaltung, am Termin, am Ort oder an der Preiszeile<%= can('translations', 'read') ? '' : ', oder unter „Übersetzungen“ (dafür fehlt Ihnen das Recht)' %>.</p></section>
+<% } %>
+<%- include('partials/foot') %>

@@ -2,6 +2,8 @@
 // Ausgabe für Frontends in GET /api/config.
 const express = require('express');
 const service = require('./site-content.service');
+const { find } = require('./site-content.search');
+const access = require('../../lib/access');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
 
 const NOTICES = {
@@ -26,7 +28,11 @@ async function renderIndex(req, res, { errors = {}, form = null, status = 200 } 
   });
 }
 
-admin.get('/', asyncHandler((req, res) => renderIndex(req, res)));
+admin.get('/', asyncHandler(async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 500);
+  if (!q) return renderIndex(req, res);
+  res.render('site-content/admin/search', { title: 'Texte und Links: Suche', result: await find(q, { ui: access.can(req.user, 'translations', 'read') }) });
+}));
 
 admin.post('/settings', asyncHandler(async (req, res) => {
   try {

@@ -1,0 +1,12 @@
+<%# Treffer der Suche. hits: [{ item, matches }] (lib/text-search.js) %>
+<table class="table">
+  <thead><tr><th>Bezeichnung</th><th>Gefunden in</th></tr></thead>
+  <tbody>
+  <% hits.forEach(({ item, matches }) => { const tab = matches[0].lang && item.kind === 'Text' ? '?lang=' + matches[0].lang : ''; %>
+  <tr>
+    <td><a href="<%= item.url + tab %>"><b><%= item.name %></b></a><div class="small muted"><%= item.kind %><% if (item.key) { %> · <code><%= item.key %></code><% } %></div></td>
+    <td class="small"><% matches.forEach((m) => { %><div><span class="muted"><%= m.label %><%= m.lang ? ' (' + langLabel(m.lang) + ')' : '' %>:</span> <% m.parts.forEach((p) => { if (p.hit) { %><mark><%= p.text %></mark><% } else { %><%= p.text %><% } }) %></div><% }) %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table>

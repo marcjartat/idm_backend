@@ -1,0 +1,5 @@
+<form class="filters" method="get" action="/admin/site-content" role="search">
+  <input type="search" name="q" value="<%= q %>" size="44" maxlength="500" aria-label="Texte durchsuchen" placeholder="Text von der Webseite einfügen oder Stichwort">
+  <button class="btn">Suchen</button>
+  <% if (q) { %><a class="small" href="/admin/site-content">Suche aufheben</a><% } %>
+</form>

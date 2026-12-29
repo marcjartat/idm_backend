@@ -11,7 +11,10 @@
     }
     tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.getAttribute('data-lang')); }); });
     var withError = Array.prototype.find.call(panels, function (p) { return p.querySelector('.err'); });
-    show(withError ? withError.getAttribute('data-panel') : 'de');
+    // ?lang=en öffnet diesen Reiter, z. B. aus der Suche unter „Texte und Links“
+    var wanted = new URLSearchParams(location.search).get('lang');
+    var known = Array.prototype.some.call(tabs, function (t) { return t.getAttribute('data-lang') === wanted; });
+    show(withError ? withError.getAttribute('data-panel') : known ? wanted : 'de');
   }
   function init() { document.querySelectorAll('[data-langtabs]').forEach(setup); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

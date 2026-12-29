@@ -567,3 +567,4 @@ form:has([name=confirm][type=checkbox]:not(:checked)) .room-notify{display:none}
 [data-measure]{padding-bottom:.8rem;margin-bottom:.8rem;border-bottom:1px solid var(--line)}
 .plan-image{display:block;max-width:100%;max-height:70vh;background:#fff;border:1px solid var(--line);border-radius:6px}.plan-image.sm{max-height:10rem}
 .room-hours{display:flex;gap:.4rem .9rem;flex-wrap:wrap;align-items:center}.room-hours input[type=time]{width:auto}
+mark{background:#fff1a8;color:inherit;border-radius:2px;padding:0 .1em}
