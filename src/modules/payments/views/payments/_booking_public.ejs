@@ -1,8 +1,8 @@
-<%# Bezahl-Box auf der Seite der Buchenden. ext: { providers, amount, preselect, holdUntil }, token %>
+<%# Bezahl-Box auf der Seite der Kund:innen. ext: { providers, amount, preselect, holdUntil, expired, texts }, token %>
 <section class="panel" id="bezahlen">
   <h2><%= t('form.pay_online') %></h2>
-  <% if (ext.holdUntil) { %><p class="small"><%= t('pay.held_until', { time: formatDateTime(ext.holdUntil) }) %></p>
-  <% } else if (booking.status === 'expired') { %><p class="small"><%= t('pay.expired_note') %></p><% } %>
+  <% if (ext.holdUntil) { %><p class="small"><%= t(ext.texts.held, { time: formatDateTime(ext.holdUntil) }) %></p>
+  <% } else if (ext.expired) { %><p class="small"><%= t(ext.texts.expired) %></p><% } %>
   <form method="post" action="/buchung/<%= token %>/bezahlen<%= lang !== 'de' ? '?lang=' + lang : '' %>" class="stack">
     <% if (ext.providers.length > 1) { const sel = ext.providers.some((p) => p.key === ext.preselect) ? ext.preselect : ext.providers[0].key; %>
     <% ext.providers.forEach((p) => { %><label class="check"><input type="radio" name="provider" value="<%= p.key %>"<%= p.key === sel ? ' checked' : '' %>> <%= p.label %><% if (p.hint) { %> <span class="small muted">(<%= p.hint %>)</span><% } %></label><% }) %>

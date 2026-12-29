@@ -1,5 +1,4 @@
-// Richtpreise für Räume, ohne Datenbank
-const time = require('../../lib/time');
+// Beträge aus Formularen, ohne Datenbank
 
 /** '1.200,50', '1200.50', '80' → Cent; leer → null; ungültig → undefined */
 function parseMoney(value) {
@@ -13,21 +12,4 @@ function parseMoney(value) {
 
 const moneyInput = (cents) => (cents == null ? '' : (cents / 100).toFixed(2).replace('.', ','));
 
-/**
- * Richtpreis in Cent oder null (auf Anfrage).
- * Ein Tag mit Uhrzeit: angefangene halbe Stunden × Stundenpreis, höchstens der Tagespreis. Sonst Tage × Tagespreis.
- */
-function estimate(p, span) {
-  const day = p.price_day_cents;
-  const hour = p.price_hour_cents;
-  if (span.first_date === span.last_date && span.start_time && span.end_time && hour != null) {
-    const min = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-    const byHour = Math.round((Math.ceil((min(span.end_time) - min(span.start_time)) / 30) / 2) * hour);
-    return day != null ? Math.min(byHour, day) : byHour;
-  }
-  if (day == null) return null;
-  const sum = (time.daysBetween(span.first_date, span.last_date) + 1) * day;
-  return sum <= 999999999 ? sum : null; // mehr lässt sich als Preis nicht eintragen
-}
-
-module.exports = { parseMoney, moneyInput, estimate };
+module.exports = { parseMoney, moneyInput };

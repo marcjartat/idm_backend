@@ -158,13 +158,46 @@ const rowToRaw = (r, i) => ({
   note_tr: noteTr.parse(r.note_tr),
 });
 
+/* Zusätzliche Bedingungen für frei gewählte Zeiträume (pricing.span.js): _wd, _tfrom, _tuntil, _lfrom, _luntil, _lunit */
+
+const rawSpan = (body, i) => ({
+  weekdays: [].concat(body[P(i, 'wd')] || []).map(String), ...Object.fromEntries(['tfrom', 'tuntil', 'lfrom', 'luntil', 'lunit'].map((f) => [f, String([].concat(body[P(i, f)] || '').pop() || '')])),
+});
+const spanToRaw = (r) => ({
+  weekdays: (r.weekdays || '').split('').filter(Boolean), tfrom: r.time_from || '', tuntil: r.time_until || '',
+  lfrom: rateToInput(r.length_from), luntil: rateToInput(r.length_until), lunit: r.length_unit || 'hour',
+});
+
+/** → Spalten; Fehler kommen in msg */
+function readSpanConditions(raw, msg) {
+  const days = [...new Set(raw.weekdays.filter((d) => /^[1-7]$/.test(d)))].sort().join('');
+  const clock = (v) => {
+    const t = v ? time.parseTime(v) : null;
+    if (v && !t) msg.push('Bitte Uhrzeiten wie 08:00 angeben.');
+    return t;
+  };
+  const len = (v) => {
+    const s = text(v);
+    if (s == null) return null;
+    const n = Number(s.replace(',', '.'));
+    if (!(n > 0 && n <= 9000)) msg.push('Dauer: bitte eine Zahl über 0 angeben, z. B. 4 oder 2,5.');
+    return n;
+  };
+  const out = { weekdays: days && days.length < 7 ? days : null, time_from: clock(raw.tfrom), time_until: clock(raw.tuntil), length_from: len(raw.lfrom), length_until: len(raw.luntil) };
+  if (out.time_from && out.time_until && out.time_from >= out.time_until) msg.push('Uhrzeit: „bis“ muss nach „von“ liegen.');
+  if (out.length_from != null && out.length_until != null && out.length_from > out.length_until) msg.push('Dauer: „bis“ ist kleiner als „ab“.');
+  out.length_unit = out.length_from != null || out.length_until != null ? (raw.lunit === 'day' ? 'day' : 'hour') : null;
+  return out;
+}
+
 const isBlank = (r) => !r.amount.trim() && !r.note.trim() && !r.bfrom && !r.buntil && !r.bdays.trim() && !r.dfrom && !r.duntil;
 
 /**
- * Zeilen lesen und prüfen. ctx: { groups, tree, currentRows (gespeicherte Zeilen dieses Eintrags), dateWindow }
+ * Zeilen lesen und prüfen. ctx: { groups, tree, currentRows (gespeicherte Zeilen dieses Eintrags), dateWindow,
+ * units: erlaubte Einheiten, span: Bedingungen für frei gewählte Zeiträume (Wochentage, Uhrzeit, Dauer) mitlesen }
  * → { rows, errors } mit Fehlern je Zeile unter pr<i>
  */
-function readRows(body, { groups, tree, currentRows, dateWindow }) {
+function readRows(body, { groups, tree, currentRows, dateWindow, units = calc.UNITS, span = false }) {
   const rows = [];
   const errors = {};
   const usedGroups = new Set(currentRows.map((r) => r.price_group_id));
@@ -181,7 +214,7 @@ function readRows(body, { groups, tree, currentRows, dateWindow }) {
     const amount = parseAmount(raw.amount);
     if (amount.error) msg.push(amount.error);
     else if (amount.value == null) msg.push('Bitte einen Betrag angeben.');
-    if (!calc.UNITS.includes(raw.unit)) msg.push('Unbekannte Einheit.');
+    if (!units.includes(raw.unit)) msg.push('Unbekannte Einheit.');
     const rate = parseRate(raw.tax);
     if (rate.error) msg.push(rate.error);
     let loc = null;
@@ -209,12 +242,13 @@ function readRows(body, { groups, tree, currentRows, dateWindow }) {
     if (note && note.length > 255) msg.push('Hinweis: höchstens 255 Zeichen.');
     const ntr = noteTr.read(Object.fromEntries(Object.entries(raw.note_tr || {}).map(([l, v]) => [`n_${l}`, v])), (l) => `n_${l}`, { base: note, max: 255 });
     if (ntr.error) msg.push(ntr.error);
+    const extra = span ? readSpanConditions(rawSpan(body, i), msg) : {};
     if (msg.length) { errors[`pr${i}`] = msg.join(' '); continue; }
     rows.push({
       id: currentIds.has(raw.id) && !seen.has(raw.id) ? (seen.add(raw.id), raw.id) : crypto.randomUUID(),
       price_group_id: g.id, unit: raw.unit, amount_cents: amount.value, tax_rate: rate.value, is_public: raw.public ? 1 : 0, is_from: raw.from ? 1 : 0,
       location_id: loc, booking_from: bfrom, booking_until: buntil, booking_until_days: bdays.value,
-      date_from: dfrom, date_until: duntil, note, note_tr: ntr.json,
+      date_from: dfrom, date_until: duntil, note, note_tr: ntr.json, ...extra,
     });
   }
   return { rows, errors };
@@ -259,6 +293,6 @@ function priceOut(hit, { tree, unitLabels, groupLabels = {}, lang = null }) {
 module.exports = {
   tr, unitLabelsFor, MODE_LABELS, UNIT_LABELS, formatMoney, formatRate, centsToInput, rateToInput, parseAmount, parseRate,
   readGroupInput, groupToForm, getGroupOr404, createGroup, updateGroup, removeGroup,
-  rowIndexes, rawRow, rowToRaw, readRows, conditionsText, priceOut,
+  rowIndexes, rawRow, rowToRaw, rawSpan, spanToRaw, readRows, conditionsText, priceOut,
   loadTree: locations.loadTree,
 };

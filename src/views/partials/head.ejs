@@ -37,11 +37,12 @@
 </header>
 <% if (me) {
   // Menü nur für Angemeldete und nur mit den Bereichen, die sie ansehen dürfen
-  const items = nav.filter((n) => (!n.module || isModuleEnabled(n.module)) && (!n.href.startsWith('/admin') || canPath(n.href, 'GET')));
+  const items = nav.filter((n) => (!n.module || isModuleEnabled(n.module)) && (!n.when || n.when()) && !(n.replacedBy && canPath(n.replacedBy, 'GET')) && (!n.href.startsWith('/admin') || canPath(n.href, 'GET')));
   // Aktiv: der Punkt mit dem längsten passenden Pfad (z. B. /admin/events/… → Veranstaltungen)
   const here = locals.currentPath || '';
   let active = null;
-  items.forEach((n) => { if ((here === n.href || here.startsWith(n.href + '/')) && (!active || n.href.length > active.href.length)) active = n; });
+  let len = -1;
+  items.forEach((n) => [n.href, ...(n.also || [])].forEach((p) => { if ((here === p || here.startsWith(p + '/')) && p.length > len) { active = n; len = p.length; } }));
   const known = navGroups.map((g) => g.key);
   const groups = [...navGroups, { key: null, label: 'Weitere' }]
     .map((g) => ({ ...g, items: items.filter((n) => (g.key ? n.group === g.key : !known.includes(n.group))) }))

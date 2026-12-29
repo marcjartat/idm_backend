@@ -37,20 +37,19 @@ module.exports = {
     service.registerProvider(require('./test-provider'));
     modules.onLoad(service.loadModes);
     require('../orders/amounts').setPaymentHook({ isEnabled, providers: service.providers, holdMinutes: config.payments.holdMinutes, labelOf: service.labelOf });
-    // Abschnitte auf den Seiten der Buchungen
-    const bookings = modules.all().find((m) => m.name === 'bookings');
-    if (bookings) bookings.extendBooking({
+    // Abschnitte auf den Seiten eines Auftrags, gleich was darin steckt
+    require('../orders/sections').register({
       name: 'payments',
       isEnabled,
-      adminData: (booking) => service.adminData({ ...booking, id: booking.order_id }),
+      adminData: service.adminData,
       adminView: 'payments/_booking_admin',
-      publicData: (booking) => service.publicData(booking.order_id),
+      publicData: (order) => service.publicData(order.id),
       publicView: 'payments/_booking_public',
-      cancelData: (booking) => service.cancelData(booking.order_id),
+      cancelData: (order) => service.cancelData(order.id),
       cancelView: 'payments/_cancel_fields',
-      onCancel: (conn, booking, body, user, opts) => service.onCancel(conn, booking.order_id, body, user, opts),
-      onReduce: (conn, booking, ctx) => service.onReduce(conn, booking.order_id, ctx),
-      apiData: (booking) => service.apiData(booking.order_id),
+      onCancel: (conn, order, ...rest) => service.onCancel(conn, order.id, ...rest),
+      onReduce: (conn, order, ctx) => service.onReduce(conn, order.id, ctx),
+      apiData: (order) => service.apiData(order.id),
     });
     outbox.registerChannel('payment_refund', service.deliverRefund);
     jobs.register('payments-reconcile', 5 * 60 * 1000, service.reconcile);
@@ -59,6 +58,7 @@ module.exports = {
     const gate = (r) => modules.gate('payments', r);
     app.use(gate(routes.pub));
     app.use('/api/bookings', gate(routes.api));
+    app.use('/api/room-requests', gate(routes.api)); // dieselbe Aktion, dort sucht sie das Frontend bei Räumen
     app.use('/admin/payments', gate(routes.orderActions));
     app.use('/admin/payments', gate(routes.admin));
     app.locals.nav.push({ href: '/admin/payments', label: 'Zahlungen', order: 17, group: 'sales', module: 'payments' });

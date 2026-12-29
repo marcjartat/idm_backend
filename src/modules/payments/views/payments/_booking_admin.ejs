@@ -1,6 +1,6 @@
 <%# Online-Zahlungen auf der Detailseite einer Buchung. ext: { orderId, payments, refunds, refundable, doublePaid, paidSum } %>
 <h2 id="zahlungen">Online-Zahlungen</h2>
-<% if (booking.status === 'pending' && booking.hold_until) { %><p class="small">Plätze gehalten bis <b><%= formatDateTime(booking.hold_until) %></b>, danach verfällt die Buchung ohne Zahlung.</p><% } %>
+<% if (booking.status === 'pending' && booking.hold_until) { %><p class="small">Reserviert bis <b><%= formatDateTime(booking.hold_until) %></b>, danach verfällt die Buchung ohne Zahlung.</p><% } %>
 <% if (ext.doublePaid) { %><p class="notice warn">Mehrfach bezahlt: insgesamt <%= formatMoneyBooking(ext.paidSum) %> eingegangen. Bitte den zu viel bezahlten Betrag erstatten.</p><% } %>
 <% if (ext.payments.length) { %>
 <div class="scroll">

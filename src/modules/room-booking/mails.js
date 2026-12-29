@@ -1,7 +1,8 @@
-// Mails zu Raumanfragen: Vorlagen und Platzhalter für das Modul „Nachrichten“ (dort änderbar). Ist es aus, geht nichts hinaus.
+// Mails zu Raumanfragen und Raumbuchungen: Vorlagen und Platzhalter für das Modul „Nachrichten“ (dort änderbar). Ist es aus, geht nichts hinaus.
 const config = require('../../config');
 const i18n = require('../../lib/i18n');
 const service = require('./requests.service');
+const { paymentProviders } = require('../orders/amounts');
 
 const PLACEHOLDERS = [
   { key: 'vorname', label: 'Vorname der anfragenden Person' },
@@ -9,19 +10,20 @@ const PLACEHOLDERS = [
   { key: 'firma', label: 'Firma bzw. Organisation' },
   { key: 'email', label: 'E-Mail der anfragenden Person' },
   { key: 'telefon', label: 'Telefon der anfragenden Person' },
-  { key: 'anfragenummer', label: 'z. B. RA-2026-00012' },
+  { key: 'anfragenummer', label: 'Nummer des Auftrags, z. B. A-2026-00012' },
   { key: 'raum', label: 'Name des Raums bzw. der Kombination' },
   { key: 'zeitraum', label: 'Tag(e) und Uhrzeit' },
   { key: 'anzahl', label: 'Anzahl Personen (leer ohne Angabe)' },
   { key: 'preis', label: 'Richtpreis bzw. nach der Zusage der vereinbarte Preis, sonst „auf Anfrage“' },
   { key: 'nachricht', label: 'Nachricht der anfragenden Person', block: true },
   { key: 'antwort', label: 'Ihre Nachricht bei Zusage, Absage oder Storno (leer ohne Nachricht)', block: true },
-  { key: 'link', label: 'Link zur Seite der Anfrage', block: true },
-  { key: 'link_verwaltung', label: 'Link zur Anfrage in der Verwaltung', block: true, only: ['staff_room_request'] },
+  { key: 'zahlung', label: 'Bitte um Online-Zahlung mit Link, solange sie offen ist (sonst leer)', block: true, only: ['room_request_confirmed', 'room_booking_confirmed'] },
+  { key: 'link', label: 'Link zur Seite der Anfrage bzw. Buchung', block: true },
+  { key: 'link_verwaltung', label: 'Link in die Verwaltung', block: true, only: ['staff_room_request', 'staff_room_booking', 'staff_room_cancelled'] },
   { key: 'absender', label: 'Name des Absenders (Einstellungen)' },
 ];
 
-const who = 'anfragende Person';
+const who = 'anfragende bzw. buchende Person';
 const TEMPLATES = [
   {
     key: 'room_request_received', label: 'Raumanfrage eingegangen', recipient: 'booker', who,
@@ -42,8 +44,22 @@ const TEMPLATES = [
 <p>wir sagen Ihnen den Raum gerne zu:</p>
 <p><b>{{raum}}</b><br>{{zeitraum}}<br>Preis: {{preis}}</p>
 <p>{{antwort}}</p>
+<p>{{zahlung}}</p>
 <p>Alle Angaben finden Sie hier: {{link}}</p>
 <p>Freundliche Grüße<br>{{absender}}</p>`,
+    autoBlocks: ['zahlung'],
+  },
+  {
+    key: 'room_booking_confirmed', label: 'Raum direkt gebucht', recipient: 'booker', who,
+    when: 'Jemand bucht einen Raum direkt; bei Online-Zahlung, sobald bezahlt ist.',
+    subject: 'Gebucht: {{raum}}, {{zeitraum}}',
+    body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
+<p>vielen Dank für Ihre Buchung {{anfragenummer}}. Der Raum ist für Sie reserviert:</p>
+<p><b>{{raum}}</b><br>{{zeitraum}}<br>Preis: {{preis}}</p>
+<p>{{zahlung}}</p>
+<p>Alle Angaben finden Sie hier: {{link}}</p>
+<p>Freundliche Grüße<br>{{absender}}</p>`,
+    autoBlocks: ['zahlung'],
   },
   {
     key: 'room_request_declined', label: 'Raumanfrage abgesagt', recipient: 'booker', who,
@@ -55,8 +71,8 @@ const TEMPLATES = [
 <p>Freundliche Grüße<br>{{absender}}</p>`,
   },
   {
-    key: 'room_request_cancelled', label: 'Zugesagte Raumanfrage storniert', recipient: 'booker', who,
-    when: 'Eine schon zugesagte Raumanfrage wird in der Verwaltung storniert.',
+    key: 'room_request_cancelled', label: 'Raum storniert', recipient: 'booker', who,
+    when: 'Ein zugesagter oder gebuchter Raum wird storniert, in der Verwaltung oder von der Person selbst; auch, wenn sie ihre Anfrage zurückzieht.',
     subject: 'Storniert: {{raum}}, {{zeitraum}}',
     body: `<p>Guten Tag {{vorname}} {{nachname}},</p>
 <p>Ihre Reservierung {{anfragenummer}} ist storniert:</p>
@@ -72,6 +88,23 @@ const TEMPLATES = [
 <p>{{vorname}} {{nachname}} {{firma}}<br>{{email}} {{telefon}}</p>
 <p>{{nachricht}}</p>
 <p>Prüfen und antworten: {{link_verwaltung}}</p>`,
+  },
+  {
+    key: 'staff_room_booking', label: 'Ans Team: Raum direkt gebucht', recipient: 'staff',
+    when: 'Jemand bucht einen Raum direkt; bei Online-Zahlung, sobald bezahlt ist.',
+    subject: 'Raum gebucht {{anfragenummer}}: {{raum}}, {{zeitraum}}',
+    body: `<p><b>{{raum}}</b><br>{{zeitraum}}<br>Personen: {{anzahl}}<br>Preis: {{preis}}</p>
+<p>{{vorname}} {{nachname}} {{firma}}<br>{{email}} {{telefon}}</p>
+<p>{{nachricht}}</p>
+<p>Ansehen: {{link_verwaltung}}</p>`,
+  },
+  {
+    key: 'staff_room_cancelled', label: 'Ans Team: Raum selbst storniert', recipient: 'staff',
+    when: 'Eine Person storniert ihre Raumbuchung selbst oder zieht ihre Anfrage zurück.',
+    subject: 'Selbst storniert {{anfragenummer}}: {{raum}}, {{zeitraum}}',
+    body: `<p>{{vorname}} {{nachname}} {{firma}} hat storniert:</p>
+<p><b>{{raum}}</b><br>{{zeitraum}}</p>
+<p>Ansehen: {{link_verwaltung}}</p>`,
   },
 ];
 
@@ -92,6 +125,16 @@ const SHIPPED = {
 <p>we are pleased to confirm your room:</p>
 <p><b>{{raum}}</b><br>{{zeitraum}}<br>Price: {{preis}}</p>
 <p>{{antwort}}</p>
+<p>{{zahlung}}</p>
+<p>You can find all the details here: {{link}}</p>
+<p>Kind regards<br>{{absender}}</p>`,
+    },
+    room_booking_confirmed: {
+      subject: 'Booked: {{raum}}, {{zeitraum}}',
+      body: `<p>Dear {{vorname}} {{nachname}},</p>
+<p>thank you for your booking {{anfragenummer}}. The room is reserved for you:</p>
+<p><b>{{raum}}</b><br>{{zeitraum}}<br>Price: {{preis}}</p>
+<p>{{zahlung}}</p>
 <p>You can find all the details here: {{link}}</p>
 <p>Kind regards<br>{{absender}}</p>`,
     },
@@ -127,6 +170,16 @@ const SHIPPED = {
 <p>siamo lieti di confermarLe la sala:</p>
 <p><b>{{raum}}</b><br>{{zeitraum}}<br>Prezzo: {{preis}}</p>
 <p>{{antwort}}</p>
+<p>{{zahlung}}</p>
+<p>Tutti i dettagli sono disponibili qui: {{link}}</p>
+<p>Cordiali saluti<br>{{absender}}</p>`,
+    },
+    room_booking_confirmed: {
+      subject: 'Prenotata: {{raum}}, {{zeitraum}}',
+      body: `<p>Gentile {{vorname}} {{nachname}},</p>
+<p>grazie per la Sua prenotazione {{anfragenummer}}. La sala è riservata per Lei:</p>
+<p><b>{{raum}}</b><br>{{zeitraum}}<br>Prezzo: {{preis}}</p>
+<p>{{zahlung}}</p>
 <p>Tutti i dettagli sono disponibili qui: {{link}}</p>
 <p>Cordiali saluti<br>{{absender}}</p>`,
     },
@@ -162,6 +215,16 @@ const SHIPPED = {
 <p>nos complace confirmarle la sala:</p>
 <p><b>{{raum}}</b><br>{{zeitraum}}<br>Precio: {{preis}}</p>
 <p>{{antwort}}</p>
+<p>{{zahlung}}</p>
+<p>Encontrará todos los datos aquí: {{link}}</p>
+<p>Un cordial saludo<br>{{absender}}</p>`,
+    },
+    room_booking_confirmed: {
+      subject: 'Reservada: {{raum}}, {{zeitraum}}',
+      body: `<p>Estimado/a {{vorname}} {{nachname}}:</p>
+<p>gracias por su reserva {{anfragenummer}}. La sala está reservada para usted:</p>
+<p><b>{{raum}}</b><br>{{zeitraum}}<br>Precio: {{preis}}</p>
+<p>{{zahlung}}</p>
 <p>Encontrará todos los datos aquí: {{link}}</p>
 <p>Un cordial saludo<br>{{absender}}</p>`,
     },
@@ -188,17 +251,21 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c])
 const pre = (s) => (s ? `<p>${esc(s).replace(/\n/g, '<br>')}</p>` : '');
 const link = (url) => `<a href="${esc(url)}">${esc(url)}</a>`;
 
+/** Zugesagt, online bezahlbar und noch offen: Bitte mit Link zur Bezahlung */
+const payLine = (r, lang) => (r.status === 'confirmed' && ['online', 'both'].includes(r.payment_options) && r.payment_status === 'open' && r.price_cents > 0 && paymentProviders().length
+  ? `<p>${esc(i18n.t(lang, 'msg.pay_online', { amount: service.money(r.price_cents, lang) }))} ${link(`${service.pageUrl(r.access_token)}#bezahlen`)}</p>` : '');
+
 /** Werte der Platzhalter → { text, html } */
 const values = (r, lang) => ({
   text: {
     vorname: r.first_name, nachname: r.last_name, firma: r.company || '', email: r.email || '', telefon: r.phone || '',
     anfragenummer: r.number, raum: r.target.name, zeitraum: r.when, anzahl: r.persons == null ? '' : String(r.persons), preis: service.priceLine(r, lang),
   },
-  html: { nachricht: pre(r.message), antwort: pre(r.reply), link: link(service.pageUrl(r.access_token)), link_verwaltung: link(`${config.publicUrl}/admin/rooms/requests/${r.id}`) },
+  html: { nachricht: pre(r.message), antwort: pre(r.reply), zahlung: payLine(r, lang), link: link(service.pageUrl(r.access_token)), link_verwaltung: link(`${config.publicUrl}/admin/rooms/requests/${r.id}`) },
 });
 
 const SAMPLE = {
-  id: 'beispiel', access_token: 'beispiel', number: 'RA-2026-00042', first_name: 'Maria', last_name: 'Muster', company: 'Muster GmbH', email: 'maria@example.com', phone: '+43 1 234567',
+  id: 'beispiel', access_token: 'beispiel', number: 'A-2026-00042', status: 'confirmed', payment_options: 'both', payment_status: 'open', first_name: 'Maria', last_name: 'Muster', company: 'Muster GmbH', email: 'maria@example.com', phone: '+43 1 234567',
   target: { name: 'Großer Saal' }, first_date: '2027-03-09', last_date: '2027-03-09', start_time: '09:00', end_time: '17:00', persons: 40, price_cents: 48000,
   message: 'Wir planen eine Tagung mit Mittagessen.', reply: 'Der Raum ist ab 8 Uhr für Sie offen.',
 };
@@ -226,8 +293,13 @@ function register(events) {
     await messages.queueTemplate('room_request_received', id);
     await messages.queueTemplate('staff_room_request', id);
   });
-  events.on('room.decided', async ({ id, status, notify, userId }) => {
+  events.on('room.booked', async ({ id }) => {
+    await messages.queueTemplate('room_booking_confirmed', id);
+    await messages.queueTemplate('staff_room_booking', id);
+  });
+  events.on('room.decided', async ({ id, status, notify, userId, by }) => {
     if (notify) await messages.queueTemplate(DECIDED[status], id, { userId });
+    if (by === 'booker') await messages.queueTemplate('staff_room_cancelled', id);
   });
 }
 

@@ -1,0 +1,35 @@
+<%- include('partials/head') %>
+<div class="pagehead"><h1>Aufträge</h1><div class="actions"><% d.kinds.filter((k) => k.create).forEach((k, i) => { %><a class="btn<%= i ? ' ghost' : '' %>" href="<%= k.create.href %>"><%= k.create.label %></a> <% }) %></div></div>
+<% if (d.kinds.length > 1) { %>
+<nav class="chips" aria-label="Art">
+  <a class="chip" href="<%= link({ art: null }) %>" aria-current="<%= !d.kind %>">Alles</a>
+  <% d.kinds.forEach((k) => { %><a class="chip" href="<%= link({ art: k.kind }) %>" aria-current="<%= d.kind === k.kind %>"><%= k.label %></a><% }) %>
+</nav>
+<% } %>
+<nav class="chips" aria-label="Stand">
+  <a class="chip" href="<%= link({ stand: null }) %>" aria-current="<%= !d.state %>">Jeder Stand</a>
+  <% Object.entries(states).forEach(([k, label]) => { %><a class="chip" href="<%= link({ stand: k }) %>" aria-current="<%= d.state === k %>"><%= label %><span class="cnt"><%= d.counts[k] %></span></a><% }) %>
+</nav>
+<form class="filters" method="get" action="/admin/orders">
+  <% if (d.kind) { %><input type="hidden" name="art" value="<%= d.kind %>"><% } %><% if (d.state) { %><input type="hidden" name="stand" value="<%= d.state %>"><% } %>
+  <input type="search" name="q" value="<%= d.q %>" placeholder="Nummer, Name, E-Mail, Inhalt" aria-label="Suchen" size="30">
+  <label class="check"><input type="checkbox" name="zahlung" value="offen"<%= d.unpaid ? ' checked' : '' %>> Nur mit offener Zahlung</label>
+  <button class="btn ghost sm">Suchen</button>
+  <% if (d.q || d.unpaid) { %><a class="small" href="<%= link({ q: null, zahlung: null }) %>">Zurücksetzen</a><% } %>
+</form>
+<% if (!d.orders.length) { %><p class="muted"><%= d.q || d.state || d.kind || d.unpaid ? 'Keine Aufträge mit diesen Filtern.' : 'Noch keine Aufträge.' %></p><% } else { %>
+<div class="scroll"><table class="table">
+  <thead><tr><th>Auftrag</th><th>Kunde</th><th>Inhalt</th><th>Stand</th><th class="num">Summe</th><th>Zahlung</th></tr></thead>
+  <tbody><% d.orders.forEach((o) => { %><tr>
+    <td><% if (o.url && canPath(o.url, 'GET')) { %><a href="<%= o.url %>"><b><%= o.number %></b></a><% } else { %><b><%= o.number %></b><% } %><div class="small muted"><%= formatDateTime(o.created_at) %></div></td>
+    <td><%= o.first_name %> <%= o.last_name %><% if (o.company) { %><div class="small muted"><%= o.company %></div><% } %></td>
+    <td><%= o.title %><div class="small muted"><% if (d.kinds.length > 1) { %><%= o.kind_label %> · <% } %><%= o.detail %></div></td>
+    <td><span class="pill bk-<%= o.status %>"><%= o.status_text %></span><% if (o.mixed) { %><div class="small muted">unterschiedlich je Position</div><% } %></td>
+    <td class="num"><%= o.total_cents == null ? '–' : formatMoneyBooking(o.total_cents) %></td>
+    <td class="small"><%= o.payment_method === 'external' ? 'außerhalb' : paymentStatuses[o.payment_status] || o.payment_status %></td>
+  </tr><% }) %></tbody>
+</table></div>
+<% if (d.pages > 1) { %><p class="small"><% if (d.page > 1) { %><a href="<%= link({ seite: d.page - 1 }) %>">‹ Neuere</a> · <% } %>Seite <%= d.page %> von <%= d.pages %>, <%= d.total %> Aufträge<% if (d.page < d.pages) { %> · <a href="<%= link({ seite: d.page + 1 }) %>">Ältere ›</a><% } %></p><% } %>
+<% } %>
+<% const lists = d.kinds.filter((k) => k.listUrl); if (lists.length) { %><p class="small muted">Weitere Filter: <% lists.forEach((k, i) => { %><%= i ? ', ' : '' %><a href="<%= k.listUrl %>"><%= k.label %></a><% }) %></p><% } %>
+<%- include('partials/foot') %>

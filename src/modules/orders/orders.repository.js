@@ -1,4 +1,6 @@
 const db = require('../../db/pool');
+const config = require('../../config');
+const { nextNumber } = require('../../lib/numbers');
 
 // Spalten, die ein Auftrag beim Anlegen bekommt (ohne id und total_cents: die Summe ergibt sich aus den Positionen)
 const FIELDS = [
@@ -14,6 +16,12 @@ const DEFAULTS = { voucher_cents: 0, payment_method: 'invoice', payment_status: 
  * Danach stehen Kunde, Nummer und Zahlung in od.*, der Betrag der Position in oi.total_cents.
  */
 const join = (alias) => `JOIN order_items oi ON oi.id = ${alias}.id JOIN orders od ON od.id = oi.order_id`;
+
+/** Nächste Auftragsnummer, z. B. A-2026-00012: ein Nummernkreis je Jahr für alle Arten */
+async function newNumber(conn) {
+  const year = String(new Date().getFullYear());
+  return `${config.orderNumberPrefix}-${year}-${String(await nextNumber(conn, 'order', year)).padStart(5, '0')}`;
+}
 
 /** Auftrag anlegen, in der Transaktion conn. Positionen kommen mit addItem dazu. */
 async function create(conn, id, v) {
@@ -79,4 +87,31 @@ async function lock(conn, id) {
   await conn.query('SELECT id FROM orders WHERE id = ? FOR UPDATE', [id]);
 }
 
-module.exports = { FIELDS, join, create, addItem, setItemTotal, orderIdOf, update, findById, findByToken, itemsFor, itemsOf, lock };
+/** WHERE der Liste. filter: { kinds: [Arten], state: SQL-Bedingung zur Position oi, unpaid, q } */
+function listWhere({ kinds, state = null, unpaid = false, q = null }) {
+  const where = [`EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = od.id AND oi.kind IN (?)${state ? ` AND ${state}` : ''})`];
+  const params = [kinds.length ? kinds : ['']];
+  if (unpaid) where.push("od.payment_status = 'open' AND od.payment_method <> 'external'");
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+    where.push(`(od.number LIKE ? OR od.email LIKE ? OR od.company LIKE ? OR CONCAT(od.first_name, ' ', od.last_name) LIKE ?
+      OR EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = od.id AND oi.label LIKE ?))`);
+    params.push(like, like, like, like, like);
+  }
+  return { sql: `WHERE ${where.join(' AND ')}`, params };
+}
+
+/** Aufträge, neueste zuerst */
+async function list(filter, { limit, offset }) {
+  const w = listWhere(filter);
+  const [rows] = await db.query(`SELECT od.* FROM orders od ${w.sql} ORDER BY od.created_at DESC, od.number DESC LIMIT ? OFFSET ?`, [...w.params, limit, offset]);
+  return rows;
+}
+
+async function count(filter) {
+  const w = listWhere(filter);
+  const [[r]] = await db.query(`SELECT COUNT(*) AS n FROM orders od ${w.sql}`, w.params);
+  return Number(r.n);
+}
+
+module.exports = { FIELDS, join, newNumber, list, count, create, addItem, setItemTotal, orderIdOf, update, findById, findByToken, itemsFor, itemsOf, lock };

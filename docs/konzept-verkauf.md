@@ -1,6 +1,6 @@
 # Konzept: Aufträge, Produkte und Warenkorb
 
-Stand 28.12.2026. Die Grundfragen sind entschieden (Kapitel 12). Gebaut sind die Schritte 1 und 2.
+Stand 28.12.2026. Die Grundfragen sind entschieden (Kapitel 12). Gebaut sind die Schritte 1 bis 3.
 
 ## 1. Ziel
 
@@ -251,8 +251,12 @@ Jeder Schritt ist für sich lauffähig und wird einzeln übernommen.
 
 **Stand Schritt 2:** Rechnungen, Online-Zahlung, Gutscheine und Nachrichten hängen am Auftrag und laufen auch ohne das Buchungsmodul. Eine Installation nur mit Räumen verschickt ihre Mails. Für bestehende Kunden ändert sich nichts Sichtbares.
 
+**Stand Schritt 3:** Räume sind Aufträge, mit Art zu buchen (vom Standort bis zum Raum vererbt), Direktbuchung, Rechnung, Online-Zahlung und Storno durch den Kunden. Der Menüpunkt „Aufträge“ zeigt Termine und Räume gemeinsam, neue Nummern beginnen mit `A-`. Die Ansicht „Aufträge“ hat nur die Stufe „ansehen“; bearbeitet wird mit dem Recht des jeweiligen Bereichs. Bewusst nicht dabei: Gutscheine und externe Systeme für Räume, Stornogebühren beim Selbststorno, Zahlungserinnerungen.
+
+**Preise für Räume:** Räume und Kombinationen haben Preislisten aus dem Modul „Preise“ mit Preisgruppen, Steuersatz je Zeile und Bedingungen (Wochentag, Uhrzeit, Dauer, Saison, Frühbucher). Die Berechnung für frei gewählte Zeiträume liegt allgemein im Modul „Preise“ und ist für Schritt 6 (freie Uhrzeiten) wiederverwendbar. Preisgruppen gelten je Buchung und werden nicht geprüft.
+
 Offen für die nächsten Schritte:
-- **Schritt 3:** Räume als Positionsart anmelden, mit eigener Seite für den Kunden.
+- **Räume und Termine:** Wer im Backend einen Termin in einen direkt gebuchten Raum legt, bekommt wie bisher nur einen Hinweis.
 - **Schritt 4:** Vorlagen „Rechnung“ und „Storno-Rechnung“ sprechen von „Ihrer Buchung“ und „am {{termin}}“. Für Aufträge ohne Termin (Produkte) braucht es einen passenden Text.
 - **Schritt 5:** Eine von mehreren Positionen stornieren, mit neuer Rechnung über den Rest, sowie mehrere Zahlungen je Auftrag. Die Datenbank ist vorbereitet, die Abläufe gibt es noch nicht.
 

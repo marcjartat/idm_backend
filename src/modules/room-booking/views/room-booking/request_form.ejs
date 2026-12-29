@@ -3,7 +3,7 @@
 <p class="crumb"><a href="/admin/rooms/requests<%= isNew ? '' : '/' + item.id %>">‹ <%= isNew ? 'Raumanfragen' : item.number %></a></p>
 <div class="pagehead"><h1><%= isNew ? 'Neue Raumanfrage' : item.number + ' bearbeiten' %></h1></div>
 <% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben.<% if (errors.request) { %><br><%= errors.request %><% } %></p><% } %>
-<% if (isNew) { %><p class="muted small">Für Anfragen per Telefon oder Mail. Ob ein Raum frei ist, zeigt <a href="/admin/rooms/requests/find">Freien Raum finden</a>.</p><% } else if (item.status === 'confirmed') { %><p class="notice warn">Diese Anfrage ist schon zugesagt. Bei Änderungen geht keine Mail hinaus; bitte geben Sie der Person selbst Bescheid.</p><% } %>
+<% if (isNew) { %><p class="muted small">Für Anfragen per Telefon oder Mail. Ob ein Raum frei ist, zeigt <a href="/admin/rooms/requests/find">Freien Raum finden</a>.</p><% } else if (item.status === 'confirmed') { %><p class="notice warn">Der Raum ist schon <%= item.kind === 'booking' ? 'gebucht' : 'zugesagt' %>. Bei Änderungen geht keine Mail hinaus; bitte geben Sie der Person selbst Bescheid.<% if (invoices) { %> Gibt es schon eine Rechnung und ändern sich Raum, Zeitraum, Preis, Abrechnung oder Adresse, wird sie storniert und bei Bedarf neu ausgestellt.<% } %></p><% } %>
 <form class="panel" method="post" action="/admin/rooms/requests<%= isNew ? '' : '/' + item.id %>">
   <div class="grid">
     <%- include('partials/field', { name: 'target', label: 'Raum oder Kombination', type: 'select', required: true, wide: true, value: f.target, error: errors.target, options: targets.map((t) => ({ value: t.id, label: t.name + (t.rooms.length ? ' (' + t.rooms.join(', ') + ')' : '') + (t.site ? ' – ' + t.site : '') })) }) %>
@@ -12,12 +12,21 @@
     <%- include('partials/field', { name: 'last_date', label: 'Letzter Tag', type: 'date', value: f.last_date, error: errors.last_date, hint: 'Leer = nur ein Tag' }) %>
     <%- include('partials/field', { name: 'end_time', label: 'Bis', type: 'time', value: f.end_time, error: errors.end_time, hint: 'Leer = bis Tagesende' }) %>
     <%- include('partials/field', { name: 'persons', label: 'Personen', type: 'number', min: 1, value: f.persons, error: errors.persons }) %>
-    <%- include('partials/field', { name: 'price', label: 'Preis', value: f.price, error: errors.price, hint: isNew ? 'Leer = Richtpreis des Raums' : 'Leer = „auf Anfrage“' }) %>
+    <% if (priceGroups.length > 1) { %><%- include('partials/field', { name: 'price_group', label: 'Preisgruppe', type: 'select', value: f.price_group, error: errors.price_group, placeholder: '– die erste der Preisliste –', options: priceGroups, hint: isNew ? 'Zählt, wenn der Preis leer bleibt' : 'Zählt mit „Preis neu berechnen“' }) %><% } %>
+    <%- include('partials/field', { name: 'price', label: 'Preis', value: f.price, error: errors.price, hint: isNew ? 'Inklusive USt. Leer = laut Preisliste' : 'Inklusive USt. Leer = „auf Anfrage“' }) %>
+    <%- include('partials/field', { name: 'payment_options', label: 'Abrechnung', type: 'select', value: f.payment_options, error: errors.payment_options, placeholder: 'Wie beim Raum eingestellt', options: paymentOptions, hint: 'Gilt ab der Zusage' }) %>
+    <%- include('partials/field', { name: 'tax_rate', label: 'Enthaltene USt. (%)', value: f.tax_rate, error: errors.tax_rate, hint: 'Für einen eigenen Preis. Leer = laut Preisliste' }) %>
+    <% if (!isNew) { %><div class="field wide"><label class="check"><input type="checkbox" name="recalc" value="1"<%= f.recalc === '1' ? ' checked' : '' %>> Preis laut Preisliste neu berechnen, z. B. nach einer Änderung von Raum oder Zeitraum</label></div><% } %>
     <%- include('partials/field', { name: 'first_name', label: 'Vorname', required: true, value: f.first_name, error: errors.first_name }) %>
     <%- include('partials/field', { name: 'last_name', label: 'Nachname', required: true, value: f.last_name, error: errors.last_name }) %>
     <%- include('partials/field', { name: 'company', label: 'Firma bzw. Organisation', value: f.company, error: errors.company }) %>
     <%- include('partials/field', { name: 'email', label: 'E-Mail', type: 'email', value: f.email, error: errors.email, hint: 'Leer = keine Mails' }) %>
     <%- include('partials/field', { name: 'phone', label: 'Telefon', value: f.phone, error: errors.phone }) %>
+    <%- include('partials/field', { name: 'street', label: 'Straße und Hausnummer', value: f.street, error: errors.street, hint: 'Die Adresse braucht es nur für eine Rechnung.' }) %>
+    <%- include('partials/field', { name: 'postal_code', label: 'PLZ', value: f.postal_code, error: errors.postal_code }) %>
+    <%- include('partials/field', { name: 'city', label: 'Ort', value: f.city, error: errors.city }) %>
+    <%- include('partials/field', { name: 'country', label: 'Land', type: 'select', value: f.country, error: errors.country, placeholder: '– ohne Angabe –', options: [...countries.top, ...countries.rest] }) %>
+    <%- include('partials/field', { name: 'vat_id', label: 'UID-Nummer', value: f.vat_id, error: errors.vat_id }) %>
     <%- include('partials/field', { name: 'message', label: 'Anliegen', type: 'textarea', wide: true, value: f.message, error: errors.message }) %>
     <%- include('partials/field', { name: 'staff_note', label: 'Interne Notiz', type: 'textarea', wide: true, value: f.staff_note, error: errors.staff_note, hint: 'Nur in der Verwaltung sichtbar.' }) %>
   </div>

@@ -3,6 +3,7 @@ const modules = require('../../lib/modules');
 const routes = require('./bookings.routes');
 const service = require('./bookings.service');
 const { makeExtensions } = require('./bookings.settings');
+const orderSections = require('../orders/sections');
 
 // Optionales Modul: Buchungen. Die Buchungsart steht an der Veranstaltung, Termine erben sie oder
 // haben eine eigene: direkt buchen, nur anfragen, externes System (Link) oder keine Buchung.
@@ -34,7 +35,7 @@ module.exports = {
     });
     reset.registerPart({
       key: 'numbers', label: 'Nummernkreise zurücksetzen', order: 90, optional: true, default: true,
-      hint: 'Die nächste Buchung bzw. Rechnung beginnt wieder bei 1.', count: reset.count('SELECT COUNT(*) AS n FROM number_sequences'),
+      hint: 'Der nächste Auftrag bzw. die nächste Rechnung beginnt wieder bei 1.', count: reset.count('SELECT COUNT(*) AS n FROM number_sequences'),
       async run(conn) { await conn.query('DELETE FROM number_sequences'); },
     });
     const isEnabled = () => modules.isEnabled('bookings');
@@ -54,7 +55,7 @@ module.exports = {
     app.use('/admin/booking-systems', modules.gate('bookings', require('./booking-systems.routes').admin));
     // Teilnehmer je Termin mit Listenvorlagen (Excel); andere Module hängen Bereiche an (lib/participants)
     app.use('/admin/participants', modules.gate('bookings', require('./participants.routes').admin));
-    app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14, group: 'sales', module: 'bookings' },
+    app.locals.nav.push({ href: '/admin/bookings', label: 'Buchungen', order: 14.1, group: 'sales', module: 'bookings', replacedBy: '/admin/orders' },
       { href: '/admin/participants', label: 'Teilnehmer', order: 15, group: 'sales', module: 'bookings' },
       { href: '/admin/booking-systems', label: 'Externe Buchungssysteme', order: 18, group: 'sales', module: 'bookings' });
     // Tickets mit Code (lib/codes): abgleichen bei Bestätigung, Änderung, Storno; Anzeige, PDF und API
@@ -101,6 +102,14 @@ module.exports = {
           pdf_url: `${base}/buchung/${booking.access_token}/tickets.pdf`,
         };
       },
+    });
+    // Rechnungen und Zahlungen gehören zum Auftrag; die Buchung reicht ihn mit seinen Spalten weiter
+    const orderOf = (booking) => ({ ...booking, id: booking.order_id });
+    orderSections.onRegister((s) => {
+      const section = { name: s.name, isEnabled: s.isEnabled, adminView: s.adminView, publicView: s.publicView, cancelView: s.cancelView };
+      for (const f of ['adminData', 'publicData', 'cancelData', 'apiData']) if (s[f]) section[f] = (booking) => s[f](orderOf(booking));
+      for (const f of ['onCancel', 'onReduce']) if (s[f]) section[f] = (conn, booking, ...rest) => s[f](conn, orderOf(booking), ...rest);
+      service.extensions.extend(section);
     });
     // Gehaltene Plätze (Online-Zahlung) nach Ablauf freigeben
     require('../../lib/jobs').register('booking-holds', 60 * 1000, service.expireHolds);

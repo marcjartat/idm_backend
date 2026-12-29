@@ -1,0 +1,47 @@
+<%- include('partials/head') %>
+<% const write = can('rooms', 'write');
+   // „Übernommen von …: Wert“ als leere Auswahl bzw. Hinweis
+   const inherited = (k) => (from[k] ? 'Von „' + from[k] + '“: ' : 'Vorgabe: ') + above[k]; %>
+<p class="crumb"><a href="/admin/rooms">‹ Buchbare Räume</a></p>
+<div class="pagehead"><h1><%= place.name %></h1></div>
+<% if (place.path.length) { %><p class="muted small"><%= place.path.join(' › ') %></p><% } %>
+<%- include('room-booking/_tabs', { id, on: 'rules' }) %>
+<p class="muted">Was hier leer bleibt, wird von oben übernommen<%= place.inner ? '. Was Sie hier eintragen, gilt auch für alle Räume darin, die nichts Eigenes haben' : '' %><%= place.combination ? ', und zwar vom nächsten Ort, der alle Räume der Kombination enthält' : '' %>.</p>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben. Es wurde noch nichts gespeichert.</p><% } %>
+<form class="panel" method="post" action="/admin/rooms/rules/<%= id %>">
+  <h2>Buchen und bezahlen</h2>
+  <div class="grid">
+    <%- include('partials/field', { name: 'mode', label: 'Art zu buchen', type: 'select', value: f.mode, placeholder: inherited('mode'), options: Object.entries(modes).map(([value, label]) => ({ value, label })), hint: 'Direkt buchbar: Ist der Raum frei und hat er einen Preis, gilt die Buchung sofort. Sonst kommt eine Anfrage.' }) %>
+    <%- include('partials/field', { name: 'payment_options', label: 'Abrechnung', type: 'select', value: f.payment_options, placeholder: inherited('payment_options'), options: Object.entries(payments).map(([value, label]) => ({ value, label })), hint: onlineReady ? 'Bei Anfragen lässt sich das bei der Zusage noch ändern.' : 'Es ist kein Zahlungsanbieter eingerichtet: „Online oder Rechnung“ gilt dann als Rechnung, „Online-Zahlung“ ist nicht direkt buchbar.' }) %>
+
+  </div>
+  <h2>Selbst stornieren</h2>
+  <div class="grid">
+    <%- include('partials/field', { name: 'manage_cancel', label: 'Kund:innen dürfen stornieren', type: 'select', value: f.manage_cancel, placeholder: inherited('manage_cancel'), options: [{ value: '1', label: 'Ja, bis zur Frist' }, { value: '0', label: 'Nein' }], hint: 'Kostenlos über den Link zur Buchung. Online Bezahltes wird ganz erstattet.' }) %>
+    <%- include('partials/field', { name: 'manage_days', label: 'Frist: Tage vor Beginn', type: 'number', value: f.manage_days, error: errors.manage_days, hint: 'Gilt nur bei „Ja“. Leer = bis zum Beginn' }) %>
+  </div>
+  <h2>Nur direkt buchbar, wenn …</h2>
+  <p class="small muted">Passt ein Zeitraum nicht dazu, ist er trotzdem noch als Anfrage möglich.</p>
+  <div class="grid">
+    <%- include('partials/field', { name: 'min_hours', label: 'Mindestdauer in Stunden', value: f.min_hours, error: errors.min_hours, hint: inherited('min_hours') + '. 0 = keine' }) %>
+    <%- include('partials/field', { name: 'lead_days', label: 'Vorlauf in Tagen', type: 'number', value: f.lead_days, error: errors.lead_days, hint: inherited('lead_days') + '. 0 = keiner' }) %>
+    <%- include('partials/field', { name: 'buffer_minutes', label: 'Pause zwischen Belegungen (Minuten)', type: 'number', value: f.buffer_minutes, error: errors.buffer_minutes, hint: inherited('buffer_minutes') + '. Zeit zum Umbauen und Putzen, 0 = keine. Ist sie zu kurz, gilt der Raum als belegt.' }) %>
+    <%- include('partials/field', { name: 'hours_mode', label: 'Buchbare Zeiten', type: 'select', value: f.hours_mode, placeholder: inherited('hours_mode'), options: [{ value: 'always', label: 'Immer' }, { value: 'set', label: 'Nur an diesen Tagen und Uhrzeiten' }] }) %>
+    <div class="field wide<%= errors.open_days || errors.open_from ? ' err' : '' %>" data-hours>
+      <span class="lbl">Tage und Uhrzeiten</span>
+      <div class="room-hours"><% Object.entries(dayNames).forEach(([k, l]) => { %><label class="check"><input type="checkbox" name="open_days" value="<%= k %>"<%= (f.open_days || []).includes(k) ? ' checked' : '' %>> <%= l %></label><% }) %>
+        <label>von <input type="time" name="open_from" value="<%= f.open_from %>"></label> <label>bis <input type="time" name="open_until" value="<%= f.open_until %>"></label></div>
+      <small class="hint">Wer ganze Tage ohne Uhrzeit bucht, darf das an diesen Tagen auch.</small>
+      <% if (errors.open_days || errors.open_from) { %><small class="errmsg"><%= [errors.open_days, errors.open_from].filter(Boolean).join(' ') %></small><% } %>
+    </div>
+  </div>
+  <% if (write) { %><div class="actions"><button class="btn" type="submit">Speichern</button></div><% } %>
+</form>
+<script>
+(() => {
+  const mode = document.querySelector('[name=hours_mode]');
+  const show = () => { document.querySelector('[data-hours]').hidden = mode.value !== 'set'; };
+  mode.addEventListener('change', show); show();
+})();
+</script>
+<%- include('partials/foot') %>

@@ -185,12 +185,12 @@ const AUTO_BLOCKS = [
   ['tickets', ['booking_confirmed', 'request_confirmed', 'booking_changed']],
 ];
 
-/** Fehlende Blöcke nach den Positionen (bzw. dem vorigen Block) einfügen, sonst vor dem Link bzw. am Ende */
-function withAutoBlocks(html, key) {
+/** own: Blöcke, die eine Vorlage aus registerTemplates so verlangt (autoBlocks). Fehlende Blöcke nach den Positionen (bzw. dem vorigen Block) einfügen, sonst vor dem Link bzw. am Ende */
+function withAutoBlocks(html, key, own = []) {
   let prev = 'positionen';
   for (const [name, keys] of AUTO_BLOCKS) {
     const re = (k) => new RegExp(`<p>\\s*\\{\\{\\s*${k}\\s*\\}\\}\\s*<\\/p>`);
-    if (!keys.includes(key)) continue;
+    if (!keys.includes(key) && !own.includes(name)) continue;
     if (new RegExp(`\\{\\{\\s*${name}\\s*\\}\\}`).test(html)) { prev = name; continue; }
     const block = `<p>{{${name}}}</p>`;
     const after = html.match(re(prev)) || html.match(re('positionen'));
@@ -218,4 +218,4 @@ function renderValues(tpl, v, settings, lang = i18n.MAIN) {
   return { subject: fillText(tpl.subject, v), body, html: wrapMail(body, settings, lang), text: htmlToText(body + (settings.footer ? `<p>--</p>${settings.footer}` : '')) };
 }
 
-module.exports = { renderTemplate, renderValues, usedPlaceholders, registerPlaceholders, dynamicPlaceholders, dynamicValues, escapeHtml, wrapMail, htmlToText };
+module.exports = { withAutoBlocks, renderTemplate, renderValues, usedPlaceholders, registerPlaceholders, dynamicPlaceholders, dynamicValues, escapeHtml, wrapMail, htmlToText };

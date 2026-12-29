@@ -2,37 +2,35 @@
 const express = require('express');
 const service = require('./rooms.service');
 const occupancy = require('./occupancy.service');
-const { asyncHandler, ValidationError } = require('../../lib/errors');
+const rules = require('./rules');
+const prices = require('./prices');
+const locations = require('../locations/locations.service');
+const { asyncHandler, HttpError, ValidationError } = require('../../lib/errors');
 
-const NOTICES = { released: 'Freigaben gespeichert.', created: 'Kombination angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Kombination gelöscht. Die Räume sind noch da.',
+const NOTICES = { rules: 'Art zu buchen gespeichert.', prices: 'Preise gespeichert.', released: 'Freigaben gespeichert.', created: 'Kombination angelegt.', saved: 'Änderungen gespeichert.', deleted: 'Kombination gelöscht. Die Räume sind noch da.',
   blocked: 'Räume gesperrt.', block_saved: 'Sperre gespeichert.', unblocked: 'Sperre aufgehoben.', noise: 'Gespeichert.' };
 const BASE = '/admin/rooms/combinations';
 
 const admin = express.Router();
 
-async function renderList(req, res, { errors = {}, form = {}, status = 200, released = null, priceErrors = {} } = {}) {
-  const [rooms, combinations, noise] = await Promise.all([service.overview(released), service.combinations(), occupancy.noiseList()]);
+async function renderList(req, res, { errors = {}, form = {}, status = 200 } = {}) {
+  const [rooms, combinations, noise] = await Promise.all([service.overview(), service.combinations(), occupancy.noiseList()]);
   const trs = await service.tr.allFor(combinations.map((c) => c.id));
   res.status(status).render('room-booking/list', {
-    title: 'Buchbare Räume', rooms, noise, errors, form, priceErrors, notice: NOTICES[req.query.notice] || null,
+    title: 'Buchbare Räume', rooms, noise, errors, form, pricesOn: prices.isEnabled(), notice: NOTICES[req.query.notice] || null,
     combinations: combinations.map((c) => ({ ...c, langs: service.tr.status(c, trs[c.id]) })),
   });
 }
 admin.get('/', asyncHandler((req, res) => renderList(req, res)));
 
 admin.post('/', asyncHandler(async (req, res) => {
-  try {
-    await service.setBookable(req.body, req.user);
-  } catch (err) {
-    if (!(err instanceof ValidationError)) throw err;
-    return renderList(req, res, { released: req.body, priceErrors: err.errors, status: 422 });
-  }
+  await service.setBookable(req.body, req.user);
   res.redirect(303, '/admin/rooms?notice=released');
 }));
 
 async function renderForm(req, res, { item = null, form, errors = {}, status = 200 }) {
   res.status(status).render('room-booking/form', {
-    title: item ? item.name : 'Neue Kombination', item, form, errors, notice: NOTICES[req.query.notice] || null,
+    title: item ? item.name : 'Neue Kombination', item, form, pricesOn: prices.isEnabled(), errors, notice: NOTICES[req.query.notice] || null,
     rooms: await service.choices(form.rooms),
     trForm: service.tr.form(item ? await service.tr.of(item.id) : null, form.tr_present === '1' ? form : null),
   });
@@ -74,6 +72,60 @@ admin.post('/combinations/:id/delete', asyncHandler(async (req, res) => {
     const item = await service.getOr404(req.params.id);
     await renderForm(req, res, { item, form: service.toForm(item), errors: err.errors, status: 422 });
   }
+}));
+
+/* ---------- Art zu buchen ---------- */
+
+/** Ort oder Kombination samt dem, was hier eingestellt ist und was sonst gälte */
+async function rulePlace(id) {
+  const [{ byId }, set] = await Promise.all([locations.loadTree(), rules.load()]);
+  const n = byId.get(id);
+  if (n && !n.is_online) return { ref: { location_id: id }, name: n.name, path: n.ancestors.map((a) => a.name), inner: n.children.length > 0, own: set.own(id), above: set.aboveLocation(n) };
+  const c = await service.getOr404(id);
+  return { ref: { combination_id: id }, name: c.name, path: [], inner: false, combination: true, own: set.own(id), above: set.aboveCombination(c.rooms) };
+}
+
+async function renderRules(req, res, { form = null, errors = {}, status = 200 } = {}) {
+  const place = await rulePlace(req.params.id);
+  res.status(status).render('room-booking/rules', {
+    title: `Art zu buchen: ${place.name}`, notice: NOTICES[req.query.notice] || null, id: req.params.id, place, f: form || rules.toForm(place.own), errors, above: rules.words(place.above), from: place.above.from,
+    modes: rules.MODES, payments: rules.PAYMENTS, dayNames: rules.DAYS, onlineReady: rules.usablePayment('online') === 'online',
+  });
+}
+admin.get('/rules/:id', asyncHandler((req, res) => renderRules(req, res)));
+admin.post('/rules/:id', asyncHandler(async (req, res) => {
+  const { ref } = await rulePlace(req.params.id);
+  try {
+    await rules.save(ref, req.body, req.user);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return renderRules(req, res, { form: { ...req.body, open_days: [].concat(req.body.open_days || []) }, errors: err.errors, status: 422 });
+  }
+  res.redirect(303, '/admin/rooms?notice=rules');
+}));
+
+/* ---------- Preise ---------- */
+
+async function renderPrices(req, res, { body = null, errors = {}, status = 200 } = {}) {
+  const place = await rulePlace(req.params.id);
+  const set = await prices.load();
+  const above = place.ref.location_id ? set.above((await locations.loadTree()).byId.get(req.params.id)) : null;
+  res.status(status).render('room-booking/prices', {
+    title: `Preise: ${place.name}`, id: req.params.id, place, ext: await prices.form(req.params.id, body), errors,
+    above: above && above.mode ? { from: above.from, text: prices.summary(above, 'de') || prices.MODES[above.mode] } : null,
+  });
+}
+const pricesOn = (req, res, next) => (prices.isEnabled() ? next() : next(new HttpError(404, 'Das Modul „Preise“ ist ausgeschaltet.')));
+admin.get('/prices/:id', pricesOn, asyncHandler((req, res) => renderPrices(req, res)));
+admin.post('/prices/:id', pricesOn, asyncHandler(async (req, res) => {
+  const { ref } = await rulePlace(req.params.id);
+  try {
+    await prices.save(ref, req.body, req.user);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return renderPrices(req, res, { body: req.body, errors: err.errors, status: 422 });
+  }
+  res.redirect(303, '/admin/rooms?notice=prices');
 }));
 
 /* ---------- Laute Nachbarräume ---------- */

@@ -1,0 +1,2 @@
+<%# Umschalten zwischen den beiden Seiten eines Orts bzw. einer Kombination. id, on: prices | rules %>
+<% if (isModuleEnabled('pricing')) { %><nav class="filters" aria-label="Einstellungen"><% [['prices', 'Preise'], ['rules', 'Art zu buchen']].forEach(([key, label]) => { %><a class="btn sm<%= on === key ? '' : ' ghost' %>" href="/admin/rooms/<%= key %>/<%= id %>"<%- on === key ? ' aria-current="page"' : '' %>><%= label %></a><% }) %></nav><% } %>

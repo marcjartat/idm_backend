@@ -248,7 +248,8 @@ async function queueTemplate(key, id, { userId = null } = {}) {
   const to = staff ? settings.staff_email : data && data.to;
   if (!data || !to) return null;
   const { lang } = data;
-  const m = render.renderValues(await localized(tpl, lang), setValues(data.values, settings), settings, lang);
+  const t = await localized(tpl, lang);
+  const m = render.renderValues({ ...t, body: render.withAutoBlocks(t.body, key, def.autoBlocks) }, setValues(data.values, settings), settings, lang);
   return enqueue(key, m, { to, replyTo: (staff && data.to) || settings.reply_to || null, settings, refType: def.set.refType, refId: id, userId });
 }
 

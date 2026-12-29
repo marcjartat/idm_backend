@@ -41,20 +41,18 @@ module.exports = {
     const { PAYMENT_STATUSES } = require('../orders/amounts');
     app.locals.bookingPaymentText = (s) => PAYMENT_STATUSES[s] || s;
 
-    // Abschnitte auf den Seiten der Buchungen; das Modul dort reicht seine Buchung samt Spalten des Auftrags herein
-    const bookings = modules.all().find((m) => m.name === 'bookings');
-    const orderOf = (booking) => ({ ...booking, id: booking.order_id });
-    if (bookings) bookings.extendBooking({
+    // Abschnitte auf den Seiten eines Auftrags, gleich was darin steckt
+    require('../orders/sections').register({
       name: 'invoices',
       isEnabled,
-      adminData: (booking) => service.adminData(booking.order_id),
+      adminData: (order) => service.adminData(order.id),
       adminView: 'invoices/_booking_admin',
-      publicData: (booking) => service.publicData(booking.order_id),
+      publicData: (order) => service.publicData(order.id),
       publicView: 'invoices/_booking_public',
-      cancelData: (booking) => service.cancelData(booking.order_id),
+      cancelData: (order) => service.cancelData(order.id),
       cancelView: 'invoices/_cancel_fields',
-      onCancel: (conn, booking, body, user, opts) => service.onCancel(conn, orderOf(booking), body, user, opts),
-      onReduce: (conn, booking, ctx) => service.onReduce(conn, orderOf(booking), ctx),
+      onCancel: service.onCancel,
+      onReduce: service.onReduce,
     });
     const gate = (r) => modules.gate('invoices', r);
     app.use(gate(routes.pub));

@@ -12,12 +12,12 @@
     <div class="grid">
       <%- include('partials/field', { name: 'name', label: 'Name', value: f.name, error: errors.name, required: true, placeholder: 'z. B. Saal 1 und 2' }) %>
       <%- include('partials/field', { name: 'capacity', label: 'Plätze (Richtwert)', type: 'number', min: 1, value: f.capacity, error: errors.capacity, hint: 'Eigene Angabe, sie wird nicht aus den Räumen berechnet.' }) %>
-      <%- include('partials/field', { name: 'price_day', label: 'Richtpreis pro Tag', value: f.price_day, error: errors.price_day, hint: 'Ohne Preis steht „auf Anfrage“.' }) %>
-      <%- include('partials/field', { name: 'price_hour', label: 'Richtpreis pro Stunde', value: f.price_hour, error: errors.price_hour, hint: 'Gilt an einem Tag mit Uhrzeit, höchstens der Tagespreis.' }) %>
+
     </div>
     <%- include('room-booking/_pick', { rooms, label: 'Räume', error: errors.rooms }) %>
     <%- include('partials/trfields', { fields: [{ name: 'name', label: 'Name' }], tr: trForm, de: f, errors }) %>
     <% if (!isNew) { %><label class="check"><input type="checkbox" name="is_active" value="1"<%= f.is_active === '1' ? ' checked' : '' %>> Aktiv: kann gebucht werden</label><% } %>
+    <% if (isNew && pricesOn) { %><p class="small muted">Preise und Art zu buchen stellen Sie danach ein.</p><% } %>
     <div class="actions"><button class="btn" type="submit"><%= isNew ? 'Kombination anlegen' : 'Änderungen speichern' %></button></div>
   </form>
   <% if (!isNew) { %>
@@ -26,6 +26,10 @@
     <h2>Laut Raumplan</h2>
     <p class="small"><%- include('room-booking/_reach', { r: item.reach }) %><% if (!item.reach.needed.length && !item.reach.cut.length && !item.reach.apart.length && !item.reach.noWay.length) { %>Frei erreichbar, und kein anderer Raum wird abgeschnitten.<% } %></p>
     <% } %>
+    <% if (pricesOn) { %><h2>Preise</h2>
+    <p class="small"><%= item.price.text %><br><a href="/admin/rooms/prices/<%= item.id %>">Ansehen und ändern</a></p><% } %>
+    <h2>Art zu buchen</h2>
+    <p class="small"><%= item.rule.text %><%= item.rule.own ? '' : ' (übernommen)' %><br><a href="/admin/rooms/rules/<%= item.id %>">Ansehen und ändern</a></p>
     <dl class="meta">
       <dt>Angelegt</dt><dd><%= formatDateTime(item.created_at) %></dd>
       <dt>Zuletzt geändert</dt><dd><%= formatDateTime(item.updated_at) %></dd>

@@ -19,21 +19,25 @@ const { makeExtensions } = require('./pricing.extensions');
 //     { table, fk, settings, extend, parentKey,
 //       contexts(ids)  → { id: { parentId, firstDate, timezone, days, hours, locationIds } }
 //       upcoming(parentIds) → [{ id, parentId }] kommende öffentliche Kinder }
+//
+// Module mit frei gewählten Zeiträumen (Räume) führen ihre Preiszeilen selbst und nutzen von hier Preisgruppen, das
+// Lesen der Zeilen (pricing.service), die Zeile im Formular (pricing/_row mit ext.span) und die Berechnung
+// (pricing.span.js). Ihre Tabelle melden sie mit usedIn(tabelle) an, damit benutzte Gruppen nicht gelöscht werden.
 const IDENT_RE = /^[a-z][a-z0-9_]{0,63}$/;
 
 const extensionsByTarget = new Map();
+const lists = [];
 
 module.exports = {
   name: 'pricing',
   label: 'Preise',
-  description: 'Preislisten mit Preisgruppen, Frühbucher- und Saisonpreisen, Preisen je Raum oder Online.',
+  description: 'Preislisten mit Preisgruppen, Frühbucher- und Saisonpreisen, Preisen je Raum oder Online; auch für buchbare Räume.',
   optional: true,
   viewsDir: path.join(__dirname, 'views'),
   register(app) {
     // Verwaltungsseiten als Bereich für die Rechte (lib/access.js)
     require('../../lib/access').registerArea({ key: 'pricing', label: 'Preisgruppen', prefixes: ['/admin/price-groups'], module: 'pricing' });
     const isEnabled = () => modules.isEnabled('pricing');
-    const lists = [];
     for (const target of targets.collect()) {
       for (const l of [target, target.children].filter(Boolean))
         if (!IDENT_RE.test(l.table) || !IDENT_RE.test(l.fk) || !IDENT_RE.test(l.settings))
@@ -53,6 +57,8 @@ module.exports = {
     app.use('/admin/price-groups', modules.gate('pricing', routes.admin));
     app.locals.nav.push({ href: '/admin/price-groups', label: 'Preisgruppen', order: 20, group: 'content', module: 'pricing' });
   },
+  /** Weitere Tabelle mit Preiszeilen (Spalte price_group_id) */
+  usedIn: (table) => lists.push({ table }),
   /** Wirksame Preise für spätere Module (z. B. Buchungen): { type: { childPricing } } */
   extensionsFor: (type) => extensionsByTarget.get(type) || null,
 };

@@ -93,8 +93,9 @@ pub.post('/zahlung/test/:id', asyncHandler(async (req, res) => {
 /**
  * POST /api/bookings/:token/payments { provider, return_url }
  * Startet einen Zahlungsversuch. return_url (optional): Seite im Frontend, auf die es danach zurückgeht,
- * mit ?zahlung=paid|processing|failed; nur Origins aus BOOKING_RETURN_ORIGINS bzw. von BOOKING_PAGE_URL.
- * Ohne: zurück auf BOOKING_PAGE_URL, falls gesetzt, sonst auf /buchung/:token.
+ * mit ?zahlung=paid|processing|failed; nur Origins aus BOOKING_RETURN_ORIGINS bzw. von BOOKING_PAGE_URL, ROOM_REQUEST_PAGE_URL.
+ * Ohne: zurück auf die Seite des Auftrags im Frontend, falls dort eine eingestellt ist, sonst in dieser App.
+ * Auch unter /api/room-requests/:token/payments.
  * → { redirect_url }: dorthin den Browser schicken (Bezahlseite des Anbieters)
  */
 const api = express.Router();
@@ -107,8 +108,8 @@ api.post('/:token/payments', asyncHandler(async (req, res) => {
     if (j.return_url != null && j.return_url !== '') {
       returnUrl = service.validReturnUrl(j.return_url);
       if (!returnUrl) throw new ValidationError({ return_url: 'Diese Rückkehr-Adresse ist nicht erlaubt (BOOKING_RETURN_ORIGINS).' });
-    } else if (config.booking.pageUrl) {
-      // Ohne Angabe: zurück auf die Seite der Buchung im eigenen Frontend
+    } else if (orders.pageUrl(b) !== config.publicUrl + orders.pagePath(b)) {
+      // Ohne Angabe: zurück auf die Seite des Auftrags im eigenen Frontend
       returnUrl = service.validReturnUrl(orders.pageUrl(b));
     }
     const provider = j.provider != null && typeof j.provider !== 'object' ? String(j.provider) : (b.payment_provider || '');

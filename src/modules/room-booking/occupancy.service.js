@@ -1,5 +1,5 @@
-// Belegung: Was ist wann belegt? Aus Terminen (samt Entwürfen, ohne abgesagte), zugesagten Raumanfragen und Sperren von Hand.
-// Ein Ort belegt immer auch alle Orte darin. Konflikte sind Hinweise für die Verwaltung und verhindern nichts.
+// Belegung: Was ist wann belegt? Aus Terminen (samt Entwürfen, ohne abgesagte), zugesagten und direkt gebuchten Räumen und Sperren von Hand.
+// Ein Ort belegt immer auch alle Orte darin. Für das Team sind Konflikte Hinweise und verhindern nichts; direkt buchen geht nur ohne Konflikt.
 const crypto = require('crypto');
 const config = require('../../config');
 const db = require('../../db/pool');
@@ -10,6 +10,7 @@ const occService = require('../events/occurrences.service');
 const locations = require('../locations/locations.service');
 const rooms = require('./rooms.service');
 const requests = require('./requests.service');
+const prices = require('./prices');
 const { findIssues, slices } = require('./issues');
 const { text, lengthErrors } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
@@ -166,7 +167,9 @@ async function occupations(from, to, tree) {
       });
     }
   }
-  for (const r of await requests.find({ status: ['confirmed'], ...range })) out.push(requestItem(r, tree));
+  // Zugesagt, gebucht oder für eine laufende Online-Zahlung gehalten
+  const rentals = await requests.find({ status: ['confirmed', 'pending'], ...range });
+  for (const r of rentals) if (r.status === 'confirmed' || new Date(r.hold_until) > new Date()) out.push(requestItem(r, tree));
   for (const b of await blocks({ ...range, tree })) {
     // Orte einer Sperre können in verschiedenen Zeitzonen liegen
     for (const n of b.rooms) {
@@ -251,10 +254,11 @@ async function findRooms(span) {
   for (const t of targets) {
     const r = { ...span, id: 'suche', first_name: '', last_name: '', number: '', when: '', target: t };
     const issues = describe(await findIssues([requestItem(r, tree), ...items], ctx, r.id), tree, r.id);
-    const cents = requests.estimate(t, span);
+    const q = prices.quote(t.pricing, span, { internal: true });
+    const price = q.options.length > 1 ? q.options.map((o) => `${o.label}: ${requests.money(o.cents)}`).join(', ') : requests.priceLine({ price_cents: q.cents });
     list.push({
       ...t, size: requests.sizeText(t.dimensions), issues, state: issues.some((i) => i.type === 'double') ? 'busy' : 'free', small: !!(span.persons && t.capacity && span.persons > t.capacity),
-      open: await requests.rivals(r, { tree, open }), price: requests.priceLine({ price_cents: cents }),
+      open: await requests.rivals(r, { tree, open }), price: q.cents == null && q.needsPersons ? 'Personenzahl angeben' : price,
     });
   }
   const rank = (x) => (x.state === 'busy' ? 2 : 0) + (x.small ? 1 : 0);
@@ -332,4 +336,26 @@ async function dayForPlan(value) {
   return { date, label: time.formatDate(date, { weekday: true }), places };
 }
 
-module.exports = { blockOr404, blockForm, saveBlock, removeBlock, noiseList, addNoise, removeNoise, warningsFor, warningsForRequest, findRooms, overview, dayForPlan, describe };
+/** Belegungen, die r denselben Raum streitig machen; buffer: Minuten Abstand zu anderen (nicht zu Sperren) */
+function clashes(r, items, tree, buffer) {
+  const me = requestItem(r, tree);
+  const family = familyIn(tree);
+  const mine = new Set(me.ids.flatMap(family));
+  return items.filter((x) => {
+    const gap = x.kind === 'block' ? 0 : buffer * 60000;
+    return x.source !== r.id && x.start < me.end + gap && x.end > me.start - gap && (x.ids.some((id) => mine.has(id)) || x.ids.flatMap(family).some((id) => mine.has(id)));
+  });
+}
+
+/** Für Direktbuchungen, ohne Einzelheiten nach außen → 'busy' | 'check' (Zugang oder Lärm betroffen, das Team soll schauen) | 'free' */
+async function availability(r, buffer) {
+  const tree = await locations.loadTree();
+  const items = (await occupations(r.first_date, r.last_date, tree)).filter((x) => x.source !== r.id);
+  if (clashes(r, items, tree, buffer).length) return 'busy';
+  return (await findIssues([requestItem(r, tree), ...items], await context(tree), r.id)).length ? 'check' : 'free';
+}
+
+/** Beginn als Zeitpunkt, in der Zeitzone des Raums */
+const startOf = async (r) => new Date(requestItem(r, await locations.loadTree()).start);
+
+module.exports = { availability, startOf, blockOr404, blockForm, saveBlock, removeBlock, noiseList, addNoise, removeNoise, warningsFor, warningsForRequest, findRooms, overview, dayForPlan, describe };

@@ -2,6 +2,7 @@ const repo = require('./bookings.repository');
 const service = require('./bookings.service');
 const db = require('../../db/pool');
 const i18n = require('../../lib/i18n');
+const time = require('../../lib/time');
 
 // Buchungen als Positionen eines Auftrags (orders/kinds.js): was Rechnung, Zahlung, Gutscheine und Nachrichten wissen müssen
 
@@ -12,7 +13,8 @@ const STATES = {
 /** pages: { renderAdminBooking, renderBookingPage } aus bookings.routes */
 module.exports = (pages) => ({
   kind: 'booking', module: 'bookings', label: 'Buchung',
-  table: 'bookings', inactive: ['cancelled', 'declined', 'expired'],
+  area: 'bookings', plural: 'Termine', listUrl: '/admin/bookings', create: { href: '/admin/bookings/neu', label: '+ Buchung anlegen' },
+  states: STATES, table: 'bookings', inactive: ['cancelled', 'declined', 'expired'],
 
   async load(id, { conn, lang }) {
     const b = await repo.findById(id, conn);
@@ -32,11 +34,12 @@ module.exports = (pages) => ({
   lines: (id, conn) => repo.itemsFor(id, conn),
   async describe(ids) {
     const [rows] = await db.query(
-      `SELECT b.id, b.status, e.title,
+      `SELECT b.id, b.status, b.quantity, e.title, DATE_FORMAT(o.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(o.last_date, '%Y-%m-%d') AS last_date,
          (SELECT COALESCE(-SUM(i.total_cents), 0) FROM booking_items i WHERE i.booking_id = b.id AND i.kind = 'discount') AS discount_cents
-       FROM bookings b JOIN events e ON e.id = b.event_id WHERE b.id IN (?)`, [ids]);
+       FROM bookings b JOIN events e ON e.id = b.event_id LEFT JOIN event_occurrences o ON o.id = b.occurrence_id WHERE b.id IN (?)`, [ids]);
     return Object.fromEntries(rows.map((r) => [r.id, {
       title: r.title, status: r.status, status_text: service.STATUSES[r.status] || r.status, discount_cents: Number(r.discount_cents),
+      detail: `${r.first_date ? time.formatDateRange(r.first_date, r.last_date) : 'ohne Termin'}, ${r.quantity} ${r.quantity === 1 ? 'Person' : 'Personen'}`,
     }]));
   },
 

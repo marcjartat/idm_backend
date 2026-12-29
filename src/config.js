@@ -28,9 +28,10 @@ module.exports = {
   // Preise (Modul pricing): Währung (ISO 4217) und Vorgabe für den Steuersatz neuer Preiszeilen
   currency: process.env.CURRENCY || 'EUR',
   defaultTaxRate: process.env.DEFAULT_TAX_RATE != null ? Number(process.env.DEFAULT_TAX_RATE) : 20,
+  // Aufträge: gemeinsamer Nummernkreis für alles, was verkauft wird, z. B. A-2026-00001
+  orderNumberPrefix: process.env.ORDER_NUMBER_PREFIX || 'A',
   // Buchungen (Modul bookings)
   booking: {
-    numberPrefix: process.env.BOOKING_NUMBER_PREFIX || 'B',
     // Wann bei einer Anfrage der Preis gilt (Vorgabe): request = bei der Anfrage, confirmation = bei der Bestätigung
     priceFixedAt: process.env.BOOKING_PRICE_FIXED_AT === 'confirmation' ? 'confirmation' : 'request',
     // Adresse der AGB bzw. Teilnahmebedingungen; gesetzt = Zustimmung beim Buchen verpflichtend

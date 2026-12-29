@@ -15,7 +15,6 @@ const { HttpError, ValidationError } = require('../../lib/errors');
 const events = require('../../lib/events');
 const i18n = require('../../lib/i18n');
 const { money } = require('../../lib/money');
-const { nextNumber } = require('../../lib/numbers');
 
 const STATUSES = {
   received: 'Eingegangen',
@@ -445,11 +444,9 @@ async function create(occurrenceId, body, { source = 'public', files = [], json 
     if (online) status = 'pending';
     // Eingegangen (Freigabe notwendig): gewählte Online-Zahlung merken, bezahlt wird nach der Freigabe
     const payLater = status === 'received' && r.payWith && total > 0;
-    const year = new Date().getFullYear();
-    const n = await nextNumber(conn, 'booking', String(year));
     const byVoucher = cover > 0 && !(due > 0);
     const booking = {
-      ...r.booker, quantity: need, number: `${config.booking.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, access_token: token,
+      ...r.booker, quantity: need, number: await orders.newNumber(conn), access_token: token,
       occurrence_id: o.id, event_id: o.event_id, kind: ctx.isRequest ? 'request' : 'booking', status,
       price_fixed_at: ctx.isRequest ? ctx.setting.price_fixed_at : 'booking',
       currency: config.currency, total_cents: total,
@@ -521,10 +518,8 @@ async function createEventRequest(slugOrId, body, { source = 'public', lang = nu
   const token = newToken();
   const items = buildTicketItems(r.tickets, ctx.pricing, ctx.lang);
   const result = await withTransaction(async (conn) => {
-    const year = new Date().getFullYear();
-    const n = await nextNumber(conn, 'booking', String(year));
     const booking = {
-      ...r.booker, quantity: r.quantity, number: `${config.booking.numberPrefix}-${year}-${String(n).padStart(5, '0')}`, access_token: token,
+      ...r.booker, quantity: r.quantity, number: await orders.newNumber(conn), access_token: token,
       occurrence_id: null, event_id: ctx.event.id, kind: 'request', status: 'requested', price_fixed_at: 'confirmation',
       currency: config.currency, total_cents: null, payment_method: 'invoice', payment_status: 'none',
       terms_accepted_at: ctx.termsUrl ? new Date() : null, privacy_accepted_at: ctx.privacyUrl ? new Date() : null, source, lang: ctx.lang,

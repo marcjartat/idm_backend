@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <% const write = can('rooms', 'write'); const f = form; const base = '/admin/rooms/requests/' + r.id; const mailable = mails && r.email; %>
-<p class="crumb"><a href="/admin/rooms/requests">‹ Raumanfragen</a></p>
-<div class="pagehead"><h1><%= r.number %></h1><span class="pill bk-<%= r.status %>"><%= statuses[r.status] %></span></div>
+<p class="crumb"><% if (canPath('/admin/orders', 'GET')) { %><a href="/admin/orders">‹ Aufträge</a><% } else { %><a href="/admin/rooms/requests">‹ Raumanfragen</a><% } %></p>
+<div class="pagehead"><h1><%= r.number %></h1><span class="pill bk-<%= r.status %>"><%= statusText %></span></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
 <% issues.forEach((i) => { %><p class="notice warn"><%= i.text %> <a href="<%= i.href %>">Ansehen</a></p><% }) %>
@@ -14,8 +14,10 @@
         <dt>Raum</dt><dd><b><%= r.target.name %></b><% if (r.target.rooms.length) { %><br><span class="small muted"><%= r.target.rooms.join(', ') %></span><% } %></dd>
         <dt>Zeitraum</dt><dd><%= r.when %></dd>
         <dt>Personen</dt><dd><%= r.persons || '–' %></dd>
-        <dt><%= r.status === 'requested' ? 'Richtpreis' : 'Preis' %></dt><dd><%= price %></dd>
-        <dt>Anfrage von</dt><dd><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %><% if (r.email) { %><br><a href="mailto:<%= r.email %>"><%= r.email %></a><% } %><% if (r.phone) { %><br><%= r.phone %><% } %></dd>
+        <dt><%= r.status === 'requested' ? 'Richtpreis' : 'Preis' %></dt><dd><%= price %><% if (r.price_group_label) { %> <span class="small muted">(<%= r.price_group_label %>)</span><% } %>
+          <% priceLines.forEach((l) => { %><div class="small muted"><%= l.unit === 'day' || l.unit === 'person' ? l.quantity + ' × ' + money(l.amount_cents) + ' ' : '' %><%= l.label %><%= priceLines.length > 1 ? ' = ' + money(l.total_cents) : '' %></div><% }) %></dd>
+        <% if (r.tax_rate != null && r.price_cents > 0 && r.payment_options !== 'external') { %><dt>Darin USt.</dt><dd><%= String(r.tax_rate).replace('.', ',') %> %</dd><% } %>
+        <dt><%= r.kind === 'booking' ? 'Gebucht von' : 'Anfrage von' %></dt><dd><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %><% if (r.email) { %><br><a href="mailto:<%= r.email %>"><%= r.email %></a><% } %><% if (r.phone) { %><br><%= r.phone %><% } %><% if (r.street || r.city) { %><br><%= [r.street, [r.postal_code, r.city].filter(Boolean).join(' '), r.country && countryName(r.country)].filter(Boolean).join(', ') %><% } %><% if (r.vat_id) { %><br>UID <%= r.vat_id %><% } %></dd>
         <dt>Eingegangen</dt><dd><%= formatDateTime(r.created_at) %><% if (r.source === 'admin') { %>, vom Team angelegt<% } %></dd>
       </dl>
       <% if (r.message) { %><h2>Nachricht</h2><p class="pre"><%= r.message %></p><% } %>
@@ -23,6 +25,7 @@
       <% if (r.staff_note) { %><h2>Interne Notiz</h2><p class="pre"><%= r.staff_note %></p><% } %>
       <% if (write && ['requested', 'confirmed'].includes(r.status)) { %><p><a class="btn ghost sm" href="<%= base %>/edit">Bearbeiten</a></p><% } %>
     </section>
+    <% if (sections.length) { %><section class="panel"><% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: r }) %><% }) %></section><% } %>
     <% if (mails) { %><section class="panel"><h2>Nachrichten</h2>
       <% if (!entries.length) { %><p class="small muted">Noch keine Nachrichten.</p><% } else { %><ul class="plain small"><% entries.forEach((e) => { %><li><%= formatDateTime(e.created_at) %>: <% if (canPath('/admin/messages/outbox/' + e.id, 'GET')) { %><a href="/admin/messages/outbox/<%= e.id %>"><%= e.payload.subject %></a><% } else { %><%= e.payload.subject %><% } %> an <%= e.payload.to %> <span class="pill ob-<%= e.status %>"><%= outboxStatuses[e.status] %></span></li><% }) %></ul><% } %>
     </section><% } %>
@@ -32,20 +35,35 @@
       <label class="field"><span class="lbl">Nachricht dazu (optional)</span><textarea name="reply" rows="4"><%= mine ? f.reply : '' %></textarea></label>
       <% if (mailable) { %><label class="check"><input type="checkbox" name="notify" value="1"<%= !mine || f.notify === '1' ? ' checked' : '' %>> Mail an <%= r.email %> senden</label><% } else { %><p class="small muted">Es geht keine Mail hinaus: <%= r.email ? 'Das Modul „Nachrichten“ ist aus.' : 'Es ist keine E-Mail-Adresse angegeben.' %></p><% } %>
     <% }; %>
-    <% if (write && r.status === 'requested') { %>
-    <h2>Zusagen</h2>
+    <% if (r.status === 'pending' && r.hold_until) { %><p class="small">Die Online-Zahlung ist noch offen. Der Raum ist bis <b><%= formatDateTime(r.hold_until) %></b> gehalten, danach verfällt die Buchung von selbst.</p><% } %>
+    <% if (r.status === 'expired') { %><p class="small">Nicht bezahlt, der Raum ist wieder frei. Die Person kann über ihren Link noch bezahlen, solange er frei ist.</p><% } %>
+    <% if (write && ['requested', 'pending', 'expired'].includes(r.status)) { %>
+    <h2><%= r.status === 'requested' ? 'Zusagen' : 'Trotzdem zusagen' %></h2>
     <form method="post" action="<%= base %>/confirm" class="stack"<% if (issues.length) { %> onsubmit="return confirm('Zu diesem Zeitraum gibt es Hinweise (siehe oben). Trotzdem zusagen?')"<% } %>>
-      <label class="field"><span class="lbl">Vereinbarter Preis</span><input name="price" inputmode="decimal" value="<%= f.action === 'confirm' ? f.price : priceInput %>"><small class="hint">Leer = „auf Anfrage“</small></label>
+      <label class="field"><span class="lbl">Vereinbarter Preis</span><input name="price" inputmode="decimal" value="<%= f.action === 'confirm' ? f.price : priceInput %>"><small class="hint">Inklusive USt. Leer = „auf Anfrage“</small></label>
+      <label class="field<%= errors.payment_options ? ' err' : '' %>"><span class="lbl">Abrechnung</span><select name="payment_options"><% const chosen = f.action === 'confirm' ? f.payment_options : paymentDefault; paymentOptions.forEach((o) => { %><option value="<%= o.value %>"<%= o.value === chosen ? ' selected' : '' %>><%= o.label %></option><% }) %></select>
+        <small class="hint">Rechnung: entsteht mit der Zusage<%= isModuleEnabled('invoices') ? '' : ' nicht von selbst, das Modul „Rechnungen“ ist aus' %>. Online: Die Person bekommt einen Link zum Bezahlen, der Raum ist gleich belegt.</small></label>
       <% block('confirm'); %>
       <button class="btn ok">Zusagen</button>
     </form>
+    <% } %>
+    <% if (write && r.status === 'requested') { %>
     <h2>Absagen</h2>
     <form method="post" action="<%= base %>/decline" class="stack"><% block('decline'); %><button class="btn ghost danger">Absagen</button></form>
-    <% } else if (write && r.status === 'confirmed') { %>
-    <h2>Stornieren</h2>
-    <form method="post" action="<%= base %>/cancel" class="stack" onsubmit="return confirm('Diese Zusage stornieren? Der Raum wird wieder frei.')"><% block('cancel'); %><button class="btn ghost danger">Stornieren</button></form>
     <% } %>
-    <p class="small"><a href="/raumanfrage/<%= r.access_token %>" target="_blank" rel="noopener">Seite der anfragenden Person ↗</a></p>
+    <% if (r.status === 'confirmed') { %>
+    <h2 id="zahlung">Abrechnung</h2>
+    <p class="small"><%= paymentLabel %><% if (r.payment_status !== 'none') { %><br><b><%= paymentStatuses[r.payment_status] %></b><%= r.paid_at ? ' am ' + formatDateTime(r.paid_at) : '' %><% } %></p>
+    <% if (write && r.price_cents > 0 && r.payment_status !== 'none') { const set = (value, label) => { %><form method="post" action="<%= base %>/payment"><input type="hidden" name="payment_status" value="<%= value %>"><button class="btn ghost sm"><%= label %></button></form><% }; %>
+    <div class="stack"><% if (r.payment_status !== 'paid') set('paid', 'Als bezahlt markieren'); else { set('open', 'Doch nicht bezahlt'); set('refunded', 'Als erstattet markieren'); } %></div>
+    <% if (r.payment_options === 'online' && r.payment_status === 'open' && isModuleEnabled('invoices')) { %><p class="small muted">Mit der Zahlung entsteht die Rechnung und geht per Mail hinaus.</p><% } %>
+    <% } %>
+    <% } %>
+    <% if (write && ['pending', 'confirmed'].includes(r.status)) { %>
+    <h2>Stornieren</h2>
+    <form method="post" action="<%= base %>/cancel" class="stack" onsubmit="return confirm('Wirklich stornieren? Der Raum wird wieder frei.')"><% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: r }) %><% }) %><% block('cancel'); %><button class="btn ghost danger">Stornieren</button></form>
+    <% } %>
+    <p class="small"><a href="/raumanfrage/<%= r.access_token %>" target="_blank" rel="noopener">Seite der <%= r.kind === 'booking' ? 'buchenden' : 'anfragenden' %> Person ↗</a></p>
     <p class="small"><a href="/admin/rooms/occupancy?datum=<%= r.first_date %>">Belegung in dieser Woche</a></p>
     <% if (r.updated_by_name) { %><p class="small muted">Zuletzt bearbeitet: <%= formatDateTime(r.updated_at) %>, <%= r.updated_by_name %></p><% } %>
   </aside>

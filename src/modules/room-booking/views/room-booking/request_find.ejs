@@ -1,5 +1,5 @@
 <%- include('partials/head') %>
-<p class="crumb"><a href="/admin/rooms/requests">‹ Raumanfragen</a></p>
+<p class="crumb"><% if (canPath('/admin/orders', 'GET')) { %><a href="/admin/orders">‹ Aufträge</a><% } else { %><a href="/admin/rooms/requests">‹ Raumanfragen</a><% } %></p>
 <div class="pagehead"><h1>Freien Raum finden</h1><a class="btn ghost" href="/admin/rooms/requests/new">Ohne Suche eintragen</a></div>
 <p class="muted small">Für Anfragen per Telefon oder Mail: Zeitraum eingeben, passenden Raum wählen, Kontakt eintragen.</p>
 <form class="panel" method="get" action="/admin/rooms/requests/find">

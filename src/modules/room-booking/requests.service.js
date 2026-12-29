@@ -1,5 +1,7 @@
-// Raumanfragen: Jemand fragt einen freigegebenen Raum oder eine Kombination für einen Zeitraum an, das Team sagt zu oder ab.
-// Erst die Zusage belegt den Raum (occupancy.service). Der Preis ist bis dahin ein unverbindlicher Richtpreis.
+// Raumbuchungen (room_bookings): angefragt (kind request) oder direkt gebucht (kind booking, siehe booking.service).
+// Bei einer Anfrage sagt das Team zu oder ab; erst die Zusage belegt den Raum (occupancy.service), bis dahin ist der Preis ein
+// unverbindlicher Richtpreis. Jede ist eine Position eines Auftrags (Modul orders) mit derselben id: Kunde, Nummer, Link, Betrag
+// und Zahlung stehen dort, find() liefert sie wie eigene Spalten mit (price_cents = Betrag, staff_note = interne Notiz).
 const crypto = require('crypto');
 const config = require('../../config');
 const db = require('../../db/pool');
@@ -11,29 +13,40 @@ const time = require('../../lib/time');
 const locations = require('../locations/locations.service');
 const dimensions = require('../locations/dimensions');
 const rooms = require('./rooms.service');
-const { parseMoney, moneyInput, estimate } = require('./price');
+const rules = require('./rules');
+const { withRooms } = require('./lock');
+const prices = require('./prices');
+const { parseMoney, moneyInput } = require('./price');
+const orders = require('../orders/orders.repository');
+const sections = require('../orders/sections');
+const modules = require('../../lib/modules');
+const countries = require('../../lib/countries');
 const { text, int } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
 
-const STATUSES = { requested: 'Offen', confirmed: 'Zugesagt', declined: 'Abgesagt', cancelled: 'Storniert' };
+const STATUSES = { requested: 'Angefragt', pending: 'Wartet auf Zahlung', confirmed: 'Zugesagt', declined: 'Abgesagt', cancelled: 'Storniert', expired: 'Verfallen (nicht bezahlt)' };
+/** Direkt Gebuchtes hat niemand zugesagt */
+const statusText = (r) => (r.kind === 'booking' && r.status === 'confirmed' ? 'Gebucht' : STATUSES[r.status] || r.status);
 
 /* ---------- Was angefragt werden kann ---------- */
 
 /** Freigegebene Räume und aktive Kombinationen; all: auch die anderen (für bestehende Anfragen) */
 async function targets(lang = i18n.MAIN, { all = false } = {}) {
-  const [tree, [open], combos] = await Promise.all([locations.loadTree(lang), db.query('SELECT * FROM bookable_rooms'), rooms.combinations({ withReach: false })]);
+  const [tree, [open], combos, ruleSet] = await Promise.all([locations.loadTree(lang), db.query('SELECT * FROM bookable_rooms'), rooms.combinations({ withReach: false }), rules.load()]);
+  const priceSet = await prices.load(lang);
   const names = await rooms.tr.forLang(combos.map((c) => c.id), lang);
-  const priced = new Map(open.map((r) => [r.location_id, r]));
+  const released = new Set(open.filter((r) => r.is_active).map((r) => r.location_id));
   const row = (n) => tree.byId.get(n.id) || n;
   const site = (n) => { const root = locations.rootOf(row(n)); return root.id === n.id ? null : root.name; };
-  const prices = (x) => ({ price_day_cents: x ? x.price_day_cents : null, price_hour_cents: x ? x.price_hour_cents : null });
-  const single = tree.flat.filter((n) => !n.is_online && (all || (n.is_active && priced.has(n.id) && priced.get(n.id).is_active))).map((n) => ({
-    id: n.id, kind: 'room', name: n.name, site: site(n), capacity: n.capacity, dimensions: n.dimensions, ids: [n.id], rooms: [], ...prices(priced.get(n.id)),
-    available: !!(n.is_active && priced.has(n.id) && priced.get(n.id).is_active),
+
+  const single = tree.flat.filter((n) => !n.is_online && (all || (n.is_active && released.has(n.id)))).map((n) => ({
+    id: n.id, kind: 'room', name: n.name, site: site(n), capacity: n.capacity, dimensions: n.dimensions, ids: [n.id], rooms: [], pricing: priceSet.forLocation(n),
+    available: !!(n.is_active && released.has(n.id)), rules: ruleSet.forLocation(n),
   }));
   const groups = combos.filter((c) => all || (c.is_active && c.rooms.every((n) => n.is_active))).map((c) => ({
     id: c.id, kind: 'combination', name: (names[c.id] && names[c.id].name) || c.name, site: site(c.rooms[0]), capacity: c.capacity, dimensions: dimensions.sum(c.rooms.map((n) => row(n).dimensions)),
-    ids: c.rooms.map((n) => n.id), rooms: c.rooms.map((n) => row(n).name), ...prices(c), available: !!c.is_active && c.rooms.every((n) => n.is_active),
+    ids: c.rooms.map((n) => n.id), rooms: c.rooms.map((n) => row(n).name), pricing: priceSet.forCombination(c.id), available: !!c.is_active && c.rooms.every((n) => n.is_active),
+    rules: ruleSet.forCombination(c.id, c.rooms.map(row)),
   }));
   return [...single, ...groups];
 }
@@ -46,15 +59,16 @@ async function targetOr404(id, lang) {
 
 const money = (cents, lang = i18n.MAIN) => i18n.money(cents, config.currency, lang);
 
-/** 'EUR 500 pro Tag · EUR 80 pro Stunde' oder 'Preis auf Anfrage' */
-function priceText(t, lang) {
-  const parts = [t.price_day_cents != null && i18n.t(lang, 'room.per_day', { price: money(t.price_day_cents, lang) }), t.price_hour_cents != null && i18n.t(lang, 'room.per_hour', { price: money(t.price_hour_cents, lang) })].filter(Boolean);
-  return parts.join(' · ') || i18n.t(lang, 'form.on_request');
-}
+/** '€ 500 pro Tag · € 80 pro Stunde', 'ab € 80 pro Stunde' oder 'Preis auf Anfrage' */
+const priceText = (t, lang) => prices.summary(t.pricing, lang, { publicOnly: true }) || i18n.t(lang, 'form.on_request');
+
+/** Preis eines Raums für einen Zeitraum (prices.quote) als Spalten der Buchung */
+const quoted = (q) => ({ price_cents: q.cents, tax_rate: q.tax_rate, price_group_key: q.group && q.group.key, price_group_label: q.group && q.group.label, price_lines: q.lines });
 
 /* ---------- Eingaben ---------- */
 
-const LIMITS = { first_name: 100, last_name: 100, company: 200, email: 255, phone: 50, message: 5000, staff_note: 5000 };
+const LIMITS = { first_name: 100, last_name: 100, company: 200, email: 255, phone: 50, street: 200, postal_code: 20, city: 100, vat_id: 30, message: 5000, staff_note: 5000 };
+const ADDRESS = ['street', 'postal_code', 'city'];
 
 /** Zeitraum und Personen lesen → { v, errors }. admin: Vergangenes erlaubt */
 function readSpan(body, { lang = i18n.MAIN, admin = false } = {}) {
@@ -81,11 +95,11 @@ function readSpan(body, { lang = i18n.MAIN, admin = false } = {}) {
   return { v, errors };
 }
 
-/** Formular lesen. admin: E-Mail und Datenschutz nicht nötig, Vergangenes erlaubt */
-function read(body, { lang, admin = false, privacy = null }) {
+/** Formular lesen. admin: E-Mail und Datenschutz nicht nötig, Vergangenes erlaubt; address: Rechnungsadresse ist Pflicht */
+function read(body, { lang, admin = false, privacy = null, address = false }) {
   const T = (key, vars) => i18n.t(lang, key, vars);
   const { v, errors } = readSpan(body, { lang, admin });
-  for (const f of ['first_name', 'last_name', 'company', 'email', 'phone', 'message', ...(admin ? ['staff_note'] : [])]) {
+  for (const f of ['first_name', 'last_name', 'company', 'email', 'phone', ...ADDRESS, 'vat_id', 'message', ...(admin ? ['staff_note'] : [])]) {
     v[f] = text(body[f]);
     if (v[f] && v[f].length > LIMITS[f]) errors[f] = T('booking.err.max_chars', { max: LIMITS[f] });
   }
@@ -93,28 +107,49 @@ function read(body, { lang, admin = false, privacy = null }) {
   if (!v.last_name) errors.last_name = T('booking.err.last_name');
   if (!v.email && !admin) errors.email = T('booking.err.email');
   else if (v.email && !mailer.isAddress(v.email)) errors.email = T('booking.err.email_invalid');
-
+  v.country = text(body.country) ? text(body.country).toUpperCase() : null;
+  if (v.country && !countries.isCountry(v.country)) errors.country = T('booking.err.country');
+  if (address) for (const f of ADDRESS) if (!v[f]) errors[f] = T(`booking.err.${f}`);
   if (privacy && body.privacy !== '1') errors.privacy = T('booking.err.privacy');
   return { v, errors };
 }
 
-const FIELDS = ['location_id', 'combination_id', 'first_date', 'start_time', 'last_date', 'end_time', 'persons', 'first_name', 'last_name', 'company', 'email', 'phone', 'message', 'price_cents'];
+// Spalten von room_bookings; alles andere gehört zum Auftrag
+const OWN = ['kind', 'status', 'location_id', 'combination_id', 'first_date', 'start_time', 'last_date', 'end_time', 'persons', 'payment_options', 'tax_rate', 'price_group_key', 'price_group_label', 'hold_until', 'reply', 'decided_at'];
+const pick = (v, keys) => Object.fromEntries(keys.filter((k) => v[k] !== undefined).map((k) => [k, v[k]]));
 
 const refs = (t) => ({ location_id: t.kind === 'room' ? t.id : null, combination_id: t.kind === 'combination' ? t.id : null });
 
-async function insert(v, { lang, source, user = null }) {
+/** Auftrag, Position und Raumbuchung anlegen, in der Transaktion conn. t: Raum bzw. Kombination → { id, token, number } */
+async function insert(conn, t, v, { lang, source, user = null }) {
   const id = crypto.randomUUID();
   const token = crypto.randomBytes(32).toString('base64url');
-  const number = await withTransaction(async (conn) => {
-    const year = String(new Date().getFullYear());
-    const n = await require('../../lib/numbers').nextNumber(conn, 'room_request', year);
-    const row = { id, access_token: token, number: `RA-${year}-${String(n).padStart(5, '0')}`, currency: config.currency, lang, source, updated_by_user_id: user ? user.id : null, ...v };
-    await conn.query('INSERT INTO room_requests SET ?', [row]);
-    return row.number;
-  });
-  await events.emit('room.requested', { id, source });
+  const number = await orders.newNumber(conn);
+  await orders.create(conn, id, { ...v, access_token: token, number, currency: config.currency, lang, source, internal_note: v.staff_note });
+  await orders.addItem(conn, { id, order_id: id, kind: 'room', label: t.name, total_cents: v.price_cents });
+  await conn.query('INSERT INTO room_bookings SET ?', [{ id, ...pick(v, OWN), ...refs(t) }]);
+  if (v.price_lines) await prices.saveLines(conn, id, v.price_lines);
+  if (user) await conn.query('UPDATE orders SET updated_by_user_id = ? WHERE id = ?', [user.id, id]);
   return { id, token, number };
 }
+
+/** Angaben ändern; jede landet dort, wo sie hingehört. from: nur bei diesem Stand → false, wenn er inzwischen anders ist */
+async function update(conn, id, v, userId, from = null) {
+  const own = { ...pick(v, OWN), updated_at: new Date() };
+  const [r] = await conn.query(`UPDATE room_bookings SET ? WHERE id = ?${from ? ' AND status IN (?)' : ''}`, from ? [own, id, from] : [own, id]);
+  if (!r.affectedRows) return false;
+  if ('price_cents' in v) await orders.setItemTotal(conn, id, v.price_cents);
+  if (v.price_lines) await prices.saveLines(conn, id, v.price_lines);
+  const o = { ...pick(v, orders.FIELDS), ...('staff_note' in v ? { internal_note: v.staff_note } : {}) };
+  await orders.update(conn, await orders.orderIdOf(conn, id), o, userId);
+  return true;
+}
+
+/** Wie abgerechnet wird: Spalten des Auftrags zu einer Zusage. options: external | invoice | online | both */
+const paymentState = (options, cents) => ({
+  payment_method: options === 'external' ? 'external' : options === 'online' ? 'online' : 'invoice',
+  payment_status: options !== 'external' && cents > 0 ? 'open' : 'none',
+});
 
 /** Datenschutz-Adresse wie bei den Buchungen */
 const privacyUrl = async (lang) => (await require('../site-content/site-content.service').linkUrl('privacy', lang)) || config.booking.privacyUrl;
@@ -127,12 +162,17 @@ async function create(targetId, body, { lang, source }) {
   const privacy = await privacyUrl(lang);
   const { v, errors } = read(body, { lang, privacy });
   if (Object.keys(errors).length) throw new ValidationError(errors);
-  return insert({ ...v, ...refs(t), price_cents: estimate(t, v), privacy_accepted_at: privacy ? new Date() : null }, { lang, source });
+  const r = await withTransaction((conn) => insert(conn, t, {
+    ...v, kind: 'request', status: 'requested', ...quoted(prices.quote(t.pricing, v, { group: text(body.price_group), lang })), privacy_accepted_at: privacy ? new Date() : null,
+    payment_options: rules.usablePayment(t.rules.payment_options), payment_method: 'external',
+  }, { lang, source }));
+  await events.emit('room.requested', { id: r.id, source });
+  return r;
 }
 
 /* ---------- Laden ---------- */
 
-const COLS = `r.*, DATE_FORMAT(r.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(r.last_date, '%Y-%m-%d') AS last_date,
+const COLS = `r.*, oi.order_id, oi.total_cents AS price_cents, ${orders.FIELDS.map((f) => `od.${f}`).join(', ')}, od.internal_note AS staff_note, DATE_FORMAT(r.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(r.last_date, '%Y-%m-%d') AS last_date,
   TIME_FORMAT(r.start_time, '%H:%i') AS start_time, TIME_FORMAT(r.end_time, '%H:%i') AS end_time, u.name AS updated_by_name`;
 
 /** Zeitraum in Worten: 'Sa., 12.12.2026, 09:00–17:00' oder 'Fr., 11.12.2026, 18:00 – So., 13.12.2026' */
@@ -143,25 +183,25 @@ function spanText(r, lang = i18n.MAIN) {
   return `${day(r.first_date)}${r.start_time ? `, ${r.start_time}` : ''} – ${day(r.last_date)}${r.end_time ? `, ${r.end_time}` : ''}`;
 }
 
-/** Anfragen mit Raum. Filter: id, token, status (Liste), from/to (berührt den Zeitraum) */
-async function find({ id = null, token = null, status = null, from = null, to = null, lang = i18n.MAIN } = {}) {
+/** Raumbuchungen mit Raum. Filter: id (auch Liste), token, status (Liste), from/to (berührt den Zeitraum) */
+async function find({ id = null, token = null, status = null, from = null, to = null, lang = i18n.MAIN, conn = db } = {}) {
   const where = [];
   const params = [];
-  if (id) { where.push('r.id = ?'); params.push(id); }
-  if (token) { where.push('r.access_token = ?'); params.push(token); }
+  if (id) { where.push('r.id IN (?)'); params.push([].concat(id)); }
+  if (token) { where.push('od.access_token = ?'); params.push(token); }
   if (status) { where.push('r.status IN (?)'); params.push(status); }
   if (from) { where.push('r.last_date >= ?'); params.push(from); }
   if (to) { where.push('r.first_date <= ?'); params.push(to); }
-  const [rows] = await db.query(
-    `SELECT ${COLS} FROM room_requests r LEFT JOIN users u ON u.id = r.updated_by_user_id ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.created_at DESC`, params);
+  const [rows] = await conn.query(
+    `SELECT ${COLS} FROM room_bookings r ${orders.join('r')} LEFT JOIN users u ON u.id = od.updated_by_user_id ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.created_at DESC`, params);
   if (!rows.length) return [];
   const byId = new Map((await targets(lang, { all: true })).map((t) => [t.id, t]));
-  return rows.map((r) => ({ ...r, target: byId.get(r.location_id || r.combination_id), when: spanText(r, lang) }));
+  return rows.map((r) => ({ ...r, tax_rate: r.tax_rate == null ? null : Number(r.tax_rate), target: byId.get(r.location_id || r.combination_id), when: spanText(r, lang) }));
 }
 
 async function getOr404(id) {
   const [r] = await find({ id });
-  if (!r) throw new HttpError(404, 'Anfrage nicht gefunden');
+  if (!r) throw new HttpError(404, 'Raumbuchung nicht gefunden');
   return r;
 }
 
@@ -173,7 +213,7 @@ async function byToken(token, lang = null) {
 }
 
 async function counts() {
-  const [rows] = await db.query('SELECT status, COUNT(*) AS n FROM room_requests GROUP BY status');
+  const [rows] = await db.query('SELECT status, COUNT(*) AS n FROM room_bookings GROUP BY status');
   return Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
 }
 
@@ -193,8 +233,31 @@ async function rivals(r, { tree = null, open = null } = {}) {
 const toForm = (r) => ({
   target: r.location_id || r.combination_id, first_date: r.first_date, start_time: r.start_time || '', last_date: r.last_date, end_time: r.end_time || '',
   persons: r.persons == null ? '' : String(r.persons), first_name: r.first_name, last_name: r.last_name, company: r.company || '', email: r.email || '', phone: r.phone || '',
+  street: r.street || '', postal_code: r.postal_code || '', city: r.city || '', country: r.country || '', vat_id: r.vat_id || '',
   message: r.message || '', staff_note: r.staff_note || '', price: moneyInput(r.price_cents),
+  payment_options: r.payment_options, tax_rate: r.tax_rate == null ? '' : String(r.tax_rate).replace('.', ','), price_group: r.price_group_key || '',
 });
+
+/** Zahlungsarten zur Auswahl durch das Team: online nur mit eingerichtetem Anbieter (oder wenn schon gewählt) */
+const paymentOptions = (current = null) => Object.entries(rules.PAYMENTS).filter(([k]) => k === current || rules.usablePayment(k) === k).map(([value, label]) => ({ value, label }));
+
+/** Was für eine Zusage mit dieser Abrechnung noch fehlt → Text oder null */
+function billingProblem(v, options, cents) {
+  if (options === 'external' || !(cents > 0) || !modules.isEnabled('invoices')) return null;
+  return ADDRESS.every((f) => v[f]) ? null : 'Für die Rechnung fehlt die Adresse (Straße, PLZ, Ort).';
+}
+
+/** Ereignis für Rechnungen. „Nur online“: erst mit der Zahlung (booking.service), sonst mit der Zusage */
+async function emitFixed(r, { notify, userId }) {
+  if (r.payment_options === 'online' && r.price_cents > 0 && r.payment_status !== 'paid') return;
+  await events.emit('order.confirmed', { id: r.order_id, itemId: r.id, notify, userId });
+}
+
+// Ändert sich davon etwas, stimmt eine schon ausgestellte Rechnung nicht mehr
+const INVOICED = ['price_cents', 'tax_rate', 'location_id', 'combination_id', 'first_date', 'start_time', 'last_date', 'end_time', 'first_name', 'last_name', 'company', ...ADDRESS, 'country', 'vat_id', 'email'];
+
+/** Frei vereinbarter Preis: ohne Preisgruppe, auf der Rechnung eine Zeile */
+const agreed = (t, cents, tax = null) => ({ price_cents: cents, tax_rate: tax == null ? (t ? prices.defaultTax(t.pricing) : null) : tax, price_group_key: null, price_group_label: null, price_lines: [] });
 
 /** Vom Team anlegen (id null) oder ändern. Preis leer = beim Anlegen Richtpreis, beim Ändern „auf Anfrage“ */
 async function save(id, body, user) {
@@ -205,37 +268,120 @@ async function save(id, body, user) {
   if (!t || (!t.available && !(old && t.id === (old.location_id || old.combination_id)))) errors.target = 'Bitte einen Raum oder eine Kombination wählen.';
   const price = parseMoney(body.price);
   if (price === undefined) errors.price = 'Bitte einen Betrag wie 480,00 angeben.';
+  let tax = null;
+  if (text(body.tax_rate)) {
+    const rate = require('../pricing/pricing.service').parseRate(body.tax_rate);
+    if (rate.error) errors.tax_rate = rate.error;
+    tax = rate.value;
+  }
+  // Ohne Angabe gilt, was für den Raum eingestellt ist
+  const options = rules.PAYMENTS[body.payment_options] ? body.payment_options : t ? rules.usablePayment(t.rules.payment_options) : 'external';
+  // Preis aus der Preisliste (neu ohne Eingabe oder „neu berechnen“), unverändert oder frei vereinbart
+  const fresh = !old ? price == null : body.recalc === '1';
+  const group = text(body.price_group) || null;
+  const q = t && v.first_date && v.last_date ? prices.quote(t.pricing, v, { group, internal: true, lang: old ? i18n.pick(old.lang) : i18n.MAIN }) : null;
+  if (fresh && q && group && !(q.group && q.group.key === group)) errors.price_group = 'Diese Preisgruppe hat für Raum und Zeitraum keinen Preis.';
+  if (fresh && old && q && q.cents == null && !errors.price_group) errors.price = q.needsPersons ? 'Für den Preis fehlt die Personenzahl.' : 'Die Preisliste hat für Raum und Zeitraum keinen Preis.';
+  let priced;
+  if (fresh && q) priced = quoted(q);
+  else {
+    const same = old && price === old.price_cents && (tax == null ? null : tax) === old.tax_rate && t && t.id === (old.location_id || old.combination_id) && ['first_date', 'start_time', 'last_date', 'end_time', 'persons'].every((f) => v[f] === old[f]);
+    priced = same ? { price_cents: price, tax_rate: old.tax_rate } : agreed(t, price, tax);
+  }
+  const cents = priced.price_cents;
+  const fixed = old ? old.status === 'confirmed' : body.confirm === '1';
+  const problem = fixed ? billingProblem(v, options, cents) : null;
+  if (problem) errors.street = problem;
+  if (old && old.status === 'confirmed' && ['paid', 'refunded'].includes(old.payment_status)) {
+    if (cents !== old.price_cents) errors.price = 'Schon bezahlt: Der Preis lässt sich nicht mehr ändern.';
+    if (options !== old.payment_options) errors.payment_options = 'Schon bezahlt: Die Abrechnung lässt sich nicht mehr ändern.';
+  }
   if (Object.keys(errors).length) throw new ValidationError(errors);
-  const row = { ...v, ...refs(t), price_cents: price == null && !old ? estimate(t, v) : price };
-  if (!old) return (await insert(row, { lang: i18n.MAIN, source: 'admin', user })).id;
-  const cols = [...FIELDS, 'staff_note'];
-  await db.query(`UPDATE room_requests SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_by_user_id = ? WHERE id = ?`, [...cols.map((c) => row[c]), user.id, id]);
+  const row = { ...v, ...refs(t), price_cents: cents, payment_options: options, ...priced };
+  if (!old) {
+    const r = await withTransaction((conn) => insert(conn, t, { ...row, kind: 'request', status: 'requested', payment_method: 'external' }, { lang: i18n.MAIN, source: 'admin', user }));
+    await events.emit('room.requested', { id: r.id, source: 'admin' });
+    return r.id;
+  }
+  await saveChanges(old, t, row, user);
   return id;
 }
 
-// Übergänge: Aktion → [von, nach]
-const ACTIONS = { confirm: ['requested', 'confirmed'], decline: ['requested', 'declined'], cancel: ['confirmed', 'cancelled'] };
+/** Änderung speichern; bei Zugesagtem Zahlung und Rechnung nachziehen */
+async function saveChanges(old, t, row, user) {
+  const fixed = old.status === 'confirmed';
+  const settled = ['paid', 'refunded'].includes(old.payment_status);
+  const changed = INVOICED.some((k) => (row[k] == null ? null : row[k]) !== (old[k] == null ? null : old[k]));
+  const billing = row.payment_options !== old.payment_options;
+  const pay = fixed && !settled ? paymentState(row.payment_options, row.price_cents) : {};
+  // Schon gewählte Online-Zahlung bei „Online oder Rechnung“ bleibt
+  if (pay.payment_method === 'invoice' && row.payment_options === 'both' && old.payment_method === 'online') delete pay.payment_method;
+  await withRooms([...old.target.ids, ...t.ids], async (conn) => {
+    if (!await update(conn, old.id, { ...row, ...pay }, user.id, [old.status])) throw new ValidationError({ request: 'Der Status hat sich inzwischen geändert. Bitte neu ansehen.' });
+    await conn.query('UPDATE order_items SET label = ? WHERE id = ?', [t.name, old.id]);
+    if (fixed && (changed || billing)) {
+      const order = await orders.findById(old.order_id, conn);
+      const total = row.payment_options === 'external' ? 0 : row.price_cents || 0;
+      await sections.onReduce(conn, order, { oldTotal: old.price_cents || 0, newTotal: total, refund: 0, user });
+    }
+  });
+  if (!fixed || !(changed || billing)) return;
+  await events.emit('order.changed', { id: old.order_id, itemId: old.id, notify: false, userId: user.id });
+  // Jetzt erst ein Betrag bzw. eine Rechnung: wie bei einer Zusage
+  if (!settled && old.payment_status === 'none' && pay.payment_status === 'open') await emitFixed(await getOr404(old.id), { notify: false, userId: user.id });
+}
 
-/** Zusagen, absagen, stornieren. body: { price (nur confirm), reply, notify } */
+// Übergänge: Aktion → [von, nach]
+const ACTIONS = { confirm: [['requested', 'pending', 'expired'], 'confirmed'], decline: [['requested'], 'declined'], cancel: [['pending', 'confirmed'], 'cancelled'] };
+
+/** Zusagen, absagen, stornieren. body: { price, payment_options (nur confirm), reply, notify, Felder von Rechnung und Zahlung (nur cancel) } */
 async function decide(id, action, body, user) {
   const [from, to] = ACTIONS[action];
-  await getOr404(id);
+  const old = await getOr404(id);
   const reply = text(body.reply);
   const errors = {};
   if (reply && reply.length > 5000) errors.reply = 'Höchstens 5000 Zeichen.';
   const price = action === 'confirm' ? parseMoney(body.price) : null;
   if (price === undefined) errors.price = 'Bitte einen Betrag wie 480,00 angeben oder leer lassen.';
+  const set = { status: to, reply, decided_at: new Date(), hold_until: null };
+  if (action === 'confirm') {
+    set.payment_options = rules.PAYMENTS[body.payment_options] ? body.payment_options : old.payment_options;
+    // Bleibt der Preis, bleiben auch seine Zeilen; Anfragen von früher haben noch keinen Steuersatz
+    if (price === old.price_cents && (old.tax_rate != null || (await prices.linesOf(id)).length)) set.price_cents = price;
+    else Object.assign(set, agreed(old.target, price, old.tax_rate));
+    Object.assign(set, paymentState(set.payment_options, price));
+    const problem = billingProblem(old, set.payment_options, price);
+    if (problem) errors.payment_options = `${problem} Bitte zuerst unter „Bearbeiten“ ergänzen oder „Abrechnung außerhalb“ wählen.`;
+    if (set.payment_options === 'online' && rules.usablePayment('online') !== 'online') errors.payment_options = 'Es ist kein Zahlungsanbieter eingerichtet.';
+  }
   if (Object.keys(errors).length) throw new ValidationError(errors);
-  const set = { status: to, reply, decided_at: new Date(), updated_by_user_id: user.id, ...(action === 'confirm' ? { price_cents: price } : {}) };
-  const [r] = await db.query('UPDATE room_requests SET ? WHERE id = ? AND status = ?', [set, id, from]);
-  if (!r.affectedRows) throw new ValidationError({ request: 'Der Status hat sich inzwischen geändert. Bitte die Anfrage neu ansehen.' });
-  await events.emit('room.decided', { id, status: to, notify: body.notify === '1', userId: user.id });
+  const notify = body.notify === '1';
+  if (action === 'cancel') await cancelIn(old, set, body, user, 'admin');
+  else {
+    await withRooms(old.target.ids, async (conn) => {
+      if (!await update(conn, id, set, user.id, from)) throw stale();
+    });
+  }
+  await events.emit('room.decided', { id, status: to, notify, userId: user.id });
+  if (action === 'confirm') await emitFixed(await getOr404(id), { notify, userId: user.id });
+  if (action === 'cancel') await events.emit('order.cancelled', { id: old.order_id, itemId: id, notify, userId: user.id });
+}
+
+const stale = () => new ValidationError({ request: 'Der Status hat sich inzwischen geändert. Bitte neu ansehen.' });
+
+/** Stornieren samt Rechnung und Online-Zahlung. by: admin | booker (selbst, user null: ohne Gebühr, alles wird erstattet) */
+async function cancelIn(old, set, body, user, by) {
+  const v = { ...set, ...(old.payment_status === 'open' ? { payment_status: 'none' } : {}) };
+  await withTransaction(async (conn) => {
+    if (!await update(conn, old.id, v, user ? user.id : null, by === 'admin' ? ACTIONS.cancel[0] : ['requested', 'confirmed'])) throw stale();
+    await sections.onCancel(conn, await orders.findById(old.order_id, conn), body || {}, user, { by });
+  });
 }
 
 /** Eben vom Team angelegte Anfrage gleich zusagen; der Preis bleibt der gespeicherte */
 async function confirmNew(id, body, user) {
   const r = await getOr404(id);
-  await decide(id, 'confirm', { price: moneyInput(r.price_cents), notify: body.notify }, user);
+  await decide(id, 'confirm', { price: moneyInput(r.price_cents), payment_options: r.payment_options, notify: body.notify }, user);
 }
 
 /* ---------- API ---------- */
@@ -243,20 +389,28 @@ async function confirmNew(id, body, user) {
 /** Seite einer Anfrage: eigenes Frontend (ROOM_REQUEST_PAGE_URL) oder diese App */
 const pageUrl = (token) => (config.roomRequestPageUrl ? config.roomRequestPageUrl.replace('{token}', encodeURIComponent(token)) : `${config.publicUrl}/raumanfrage/${token}`);
 
+/** Betrag je Tag bzw. Stunde, wenn die Preisliste so einfach ist, sonst null (dann zählen die Preiszeilen) */
+function plainPrice(t, unit) {
+  const rows = t.pricing.rows.filter((r) => r.is_public);
+  const hits = rows.filter((r) => r.unit === unit);
+  return hits.length === 1 && new Set(rows.map((r) => r.price_group_id)).size === 1 ? hits[0].amount_cents : null;
+}
+
 const targetToApi = (t, lang) => ({
   id: t.id, kind: t.kind, name: t.name, site: t.site, capacity: t.capacity, rooms: t.rooms, location_ids: t.ids,
-  price: { currency: config.currency, day_cents: t.price_day_cents, hour_cents: t.price_hour_cents, text: priceText(t, lang) },
+  price: { currency: config.currency, day_cents: plainPrice(t, 'day'), hour_cents: plainPrice(t, 'hour'), text: priceText(t, lang) },
+  mode: rules.isDirect(t) ? 'direct' : 'request', mode_text: i18n.t(lang, `room.mode.${rules.isDirect(t) ? 'direct' : 'request'}`),
 });
 
 const priceLine = (r, lang) => (r.price_cents == null ? i18n.t(lang, 'room.on_request') : money(r.price_cents, lang));
 
 const toApi = (r, lang) => ({
-  number: r.number, lang: i18n.pick(r.lang), status: r.status, status_text: i18n.t(lang, `room.status.${r.status}`), room: { id: r.target.id, kind: r.target.kind, name: r.target.name },
+  number: r.number, kind: r.kind, lang: i18n.pick(r.lang), status: r.status, status_text: i18n.t(lang, `room.status.${r.status}`), room: { id: r.target.id, kind: r.target.kind, name: r.target.name },
   first_date: r.first_date, start_time: r.start_time, last_date: r.last_date, end_time: r.end_time, when_text: r.when, persons: r.persons,
-  requester: { first_name: r.first_name, last_name: r.last_name, company: r.company, email: r.email, phone: r.phone }, message: r.message, reply: r.reply,
-  price: { cents: r.price_cents, currency: r.currency, text: priceLine(r, lang), final: r.status === 'confirmed' }, note: i18n.t(lang, `room.note.${r.status}`), page_url: pageUrl(r.access_token),
+  requester: { first_name: r.first_name, last_name: r.last_name, company: r.company, email: r.email, phone: r.phone, street: r.street, postal_code: r.postal_code, city: r.city, country: r.country, vat_id: r.vat_id }, message: r.message, reply: r.reply,
+  price: { cents: r.price_cents, currency: r.currency, text: priceLine(r, lang), group: r.price_group_label, final: r.kind === 'booking' || r.status === 'confirmed' }, note: i18n.t(lang, `room.note.${r.status}`), page_url: pageUrl(r.access_token),
 });
 
 module.exports = {
-  STATUSES, targets, targetOr404, priceText, priceLine, privacyUrl, readSpan, create, confirmNew, estimate, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, sizeText: dimensions.text, money, moneyInput,
+  STATUSES, ADDRESS, statusText, read, insert, update, cancelIn, emitFixed, paymentOptions, targets, targetOr404, priceText, priceLine, privacyUrl, readSpan, create, confirmNew, quoted, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, sizeText: dimensions.text, money, moneyInput,
 };

@@ -560,10 +560,10 @@ main:has(.fp){max-width:none!important}
 .fp-area.p-part path{fill:#79b8ff;stroke:#1f6feb;fill-opacity:.4}
 .fp-area.p-free path{fill:#2da44e;stroke:#1a7f37;fill-opacity:.25}
 .fp-key.p-part{background:#79b8ff}.fp-key.p-free{background:#2da44e}
-.room-price{width:5rem;font:inherit;font-size:.88rem;padding:.25rem .4rem;border:1px solid var(--line);border-radius:6px;text-align:right}.room-price.bad{border-color:var(--bad)}
 .occ-chip.rental{background:#8250df}
 .grid.room-find{grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))}
 form:has([name=confirm][type=checkbox]:not(:checked)) .room-notify{display:none}
 .fp-lines{pointer-events:none}.fp-lines path{stroke:#b45309;stroke-width:3px;vector-effect:non-scaling-stroke}
 [data-measure]{padding-bottom:.8rem;margin-bottom:.8rem;border-bottom:1px solid var(--line)}
 .plan-image{display:block;max-width:100%;max-height:70vh;background:#fff;border:1px solid var(--line);border-radius:6px}.plan-image.sm{max-height:10rem}
+.room-hours{display:flex;gap:.4rem .9rem;flex-wrap:wrap;align-items:center}.room-hours input[type=time]{width:auto}

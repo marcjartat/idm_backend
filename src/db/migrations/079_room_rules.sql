@@ -1,0 +1,26 @@
+-- Art zu buchen für Räume: an einem Ort beliebiger Ebene oder an einer Kombination. NULL = vom übergeordneten Ort übernommen,
+-- ohne Angabe überall: nur auf Anfrage, Abrechnung außerhalb (wie bisher).
+CREATE TABLE room_rules (
+  id                  CHAR(36)      NOT NULL PRIMARY KEY,
+  location_id         CHAR(36)      NULL,
+  combination_id      CHAR(36)      NULL,
+  mode                VARCHAR(10)   NULL COMMENT 'direct | request',
+  payment_options     VARCHAR(10)   NULL COMMENT 'external | invoice | online | both',
+  tax_rate            DECIMAL(5,2)  NULL COMMENT 'im Preis enthaltene USt. in Prozent',
+  manage_cancel       TINYINT(1)    NULL COMMENT 'Kund:innen dürfen selbst stornieren',
+  manage_days         INT UNSIGNED  NULL COMMENT 'gehört zu manage_cancel: bis so viele Tage vor Beginn',
+  min_hours           DECIMAL(5,2)  NULL,
+  lead_days           INT UNSIGNED  NULL,
+  buffer_minutes      INT UNSIGNED  NULL,
+  hours_mode          VARCHAR(10)   NULL COMMENT 'always | set; open_* gehören dazu',
+  open_days           VARCHAR(7)    NULL COMMENT 'Wochentage 1 (Mo) bis 7 (So), z. B. 12345',
+  open_from           TIME          NULL,
+  open_until          TIME          NULL,
+  updated_by_user_id  CHAR(36)      NULL,
+  updated_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_room_rules_location (location_id),
+  UNIQUE KEY uq_room_rules_combination (combination_id),
+  CONSTRAINT fk_room_rules_location FOREIGN KEY (location_id) REFERENCES locations (id) ON DELETE CASCADE,
+  CONSTRAINT fk_room_rules_combination FOREIGN KEY (combination_id) REFERENCES room_combinations (id) ON DELETE CASCADE,
+  CONSTRAINT fk_room_rules_user FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

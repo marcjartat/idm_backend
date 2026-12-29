@@ -22,8 +22,8 @@
     has.edit && ['aendern', 'Ändern, kopieren, absagen'],
     has.plans && ['raumplaene', 'Räume im Plan einzeichnen'],
     has.rooms && ['belegung', 'Belegung der Räume'],
-    has.rooms && ['buchbare-raeume', 'Räume zur Anfrage freigeben'],
-    has.rooms && ['raumanfragen', 'Raumanfragen beantworten'],
+    has.rooms && ['buchbare-raeume', 'Räume freigeben und Art zu buchen'],
+    has.rooms && ['raumanfragen', 'Raumanfragen und Raumbuchungen'],
     has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
     has.proofs && ['nachweise', 'Nachweise prüfen'],
     has.participants && ['teilnehmer', 'Teilnehmerlisten'],
@@ -144,13 +144,32 @@
 </section>
 
 <section class="panel" id="buchbare-raeume">
-  <h2>Räume zur Anfrage freigeben</h2>
-  <p>Unter <%- link('/admin/rooms', 'Buchbare Räume') %> legen Sie fest, welche Räume man über die Webseite anfragen kann. Alles Freigegebene steht der Webseite sofort zur Verfügung.</p>
+  <h2>Räume freigeben und Art zu buchen</h2>
+  <p>Unter <%- link('/admin/rooms', 'Buchbare Räume') %> legen Sie fest, welche Räume man über die Webseite anfragen oder direkt buchen kann. Alles Freigegebene steht der Webseite sofort zur Verfügung.</p>
   <ol>
     <li>Unter „Einzeln buchbar“ alle Räume anhaken, die man allein buchen kann. Räume, die es nur gemeinsam mit anderen gibt, bleiben ohne Häkchen.</li>
     <li>Mit „+ Neue Kombination“ mehrere Räume zusammenfassen, z. B. zwei Säle mit offener Trennwand, und einen eigenen Namen und die Platzzahl angeben.</li>
-    <li>Wenn Sie möchten, je Raum und Kombination einen Richtpreis pro Tag und pro Stunde eintragen. Ohne Preis steht „auf Anfrage“. Der Stundenpreis gilt an einem Tag mit Uhrzeit, höchstens aber der Tagespreis; über mehrere Tage zählt der Tagespreis.</li>
+    <% if (on('pricing')) { %><li>Wenn Sie möchten, je Raum und Kombination Preise angeben (nächster Abschnitt). Ohne Preis steht „auf Anfrage“.</li><% } %>
   </ol>
+  <% if (on('pricing')) { %><h3>Preise für Räume</h3>
+  <p>Klicken Sie in der Spalte „Preise“ auf den Eintrag. Die Preiszeilen funktionieren wie bei den Veranstaltungen: Preisgruppe, Betrag inklusive USt. und Einheit, dazu unter „Bedingungen und Hinweis“ Wochentage, Uhrzeit, Dauer, Saison oder ein Frühbucherdatum.</p>
+  <ul>
+    <li><b>Die günstigste passende Zeile zählt.</b> Soll das Wochenende teurer sein, braucht der normale Preis die Bedingung Mo–Fr und der Wochenendpreis Sa und So.</li>
+    <li><b>Pro Tag</b> wird Tag für Tag gerechnet. Beispiel: € 2.000 Mo–Fr und € 2.800 Sa, So ergeben von Freitag bis Sonntag € 7.600.</li>
+    <li><b>Pro Stunde</b> gilt an einem Tag mit Beginn und Ende, je angefangene halbe Stunde. Gibt es auch einen Tagespreis, zahlt man höchstens diesen.</li>
+    <li><b>Pauschal</b> gilt für die ganze Buchung. Geben Sie eine Dauer dazu an, z. B. „bis 4 Stunden“, sonst gilt die Pauschale auch für eine ganze Woche.</li>
+    <li><b>Mehrere Preisgruppen:</b> Die Person wählt beim Buchen selbst, geprüft wird das nicht. Einen Preis, den nur das Team vergeben soll, stellen Sie auf nicht öffentlich.</li>
+    <li><b>Für mehrere Räume:</b> Am Standort oder Stockwerk „Gilt auch für Räume darin ohne eigene Preise“ anhaken. Ohne Häkchen ist es nur der Preis für den ganzen Ort.</li>
+  </ul><% } %>
+  <h3>Direkt buchen lassen</h3>
+  <p>Ohne weitere Einstellung kommt immer eine Anfrage. Sollen Räume sofort buchbar sein, klicken Sie in der Spalte „Art zu buchen“ auf den Eintrag. Am einfachsten am Standort: Das gilt dann für alle Räume darin, und Sie ändern nur noch die Ausnahmen.</p>
+  <ul>
+    <li><b>Art zu buchen:</b> „Direkt buchbar“ gilt nur für Räume mit öffentlichem Preis oder kostenlose Räume. Der Preis ist dann verbindlich.</li>
+    <li><b>Abrechnung:</b> außerhalb, auf Rechnung, online oder nach Wahl der Person.</li>
+    <li><b>Bedingungen:</b> Mindestdauer, Vorlauf, Pause zwischen zwei Belegungen, buchbare Tage und Uhrzeiten. Passt ein Zeitraum nicht dazu, ist er noch als Anfrage möglich; nur die Pause gilt immer.</li>
+    <li><b>Selbst stornieren:</b> kostenlos bis zur eingestellten Frist.</li>
+  </ul>
+  <p class="small muted">Ist ein Raum belegt oder gesperrt, lässt er sich nicht buchen. Wäre ein Zugang abgeschnitten oder ein lauter Nachbarraum belegt, kommt statt der Buchung eine Anfrage, damit Sie entscheiden können.</p>
   <h3>Plan auf der Webseite zeigen</h3>
   <ul>
     <% if (on('floor-plans')) { %><li><b>Mit anklickbaren Räumen:</b> Räume im <%- link('/admin/floor-plans', 'Raumplan') %> einzeichnen. Ist mindestens einer davon freigegeben, erscheint der Plan von selbst. Anklickbar sind nur freigegebene Räume.</li><% } %>
@@ -163,14 +182,15 @@
 
 <% if (has.rooms) { %>
 <section class="panel" id="raumanfragen">
-  <h2>Raumanfragen beantworten</h2>
-  <p>Neue Anfragen stehen unter <%- link('/admin/rooms/requests', 'Raumanfragen') %> mit dem Status „Offen“. Eine offene Anfrage belegt den Raum noch nicht, erst Ihre Zusage.</p>
+  <h2>Raumanfragen und Raumbuchungen</h2>
+  <p>Neue Anfragen stehen unter <%- can('orders', 'read') ? link('/admin/orders?art=room', 'Aufträge › Räume') : link('/admin/rooms/requests', 'Raumanfragen') %> mit dem Status „Angefragt“. Direkt Gebuchtes steht dort als „Gebucht“ und braucht nichts von Ihnen. Eine offene Anfrage belegt den Raum noch nicht, erst Ihre Zusage.</p>
   <ol>
     <li>Anfrage öffnen und die Hinweise oben lesen: Ist der Raum schon belegt? Gibt es weitere offene Anfragen für denselben Zeitraum?</li>
     <li>Bei Bedarf über „Bearbeiten“ Raum, Zeitraum oder Angaben anpassen.</li>
-    <li>Preis prüfen, eine Nachricht dazuschreiben und „Zusagen“ oder „Absagen“. Hinweise verhindern eine Zusage nicht, Sie entscheiden.</li>
+    <li>Preis und Abrechnung prüfen (der Preis lässt sich frei ändern), eine Nachricht dazuschreiben und „Zusagen“ oder „Absagen“. Hinweise verhindern eine Zusage nicht, Sie entscheiden.</li>
   </ol>
-  <p>Bei Anfragen per Telefon oder Mail hilft „+ Neue Anfrage“: Zeitraum und Personenzahl eingeben, dann sehen Sie, welche Räume frei und groß genug sind und was sie kosten. Mit „Eintragen“ erfassen Sie den Kontakt und können gleich zusagen. Eine Zusage lässt sich später stornieren, dann ist der Raum wieder frei.</p>
+  <p>Bei Anfragen per Telefon oder Mail hilft „+ Raum eintragen“: Zeitraum und Personenzahl eingeben, dann sehen Sie, welche Räume frei und groß genug sind und was sie kosten. Mit „Eintragen“ erfassen Sie den Kontakt und können gleich zusagen. Eine Zusage lässt sich später stornieren, dann ist der Raum wieder frei.</p>
+  <p>Bei „Rechnung“ ist die Adresse nötig<% if (on('invoices')) { %>, die Rechnung entsteht mit der Zusage<% } %>. Bei „Online-Zahlung“ bekommt die Person einen Link zum Bezahlen<% if (on('invoices')) { %>, die Rechnung entsteht mit der Zahlung<% } %>. Überweisungen tragen Sie rechts unter „Abrechnung“ mit „Als bezahlt markieren“ ein.</p>
   <% if (on('messages')) { %><p class="small muted">Bei Zusage, Absage und Storno geht eine Mail hinaus, wenn das Häkchen gesetzt ist. Nach „Bearbeiten“ geht keine Mail hinaus.<% if (has.messages) { %> Die Texte ändern Sie unter <%- link('/admin/messages/templates', 'Vorlagen') %>.<% } %></p><% } %>
 </section>
 <% } %>
@@ -178,7 +198,8 @@
 <% if (has.bookings) { %>
 <section class="panel" id="buchungen">
   <h2>Buchungen und Anfragen bearbeiten</h2>
-  <p>Unter <%- link('/admin/bookings', 'Buchungen') %> zeigen die Filter oben, was zu tun ist:</p>
+  <% if (can('orders', 'read')) { %><p>Unter <%- link('/admin/orders', 'Aufträge') %> steht alles, was gebucht oder angefragt wurde. Was Sie davon sehen, hängt von Ihren Rechten ab.</p><% } %>
+  <p>Unter <%- link('/admin/bookings', can('orders', 'read') ? 'Aufträge › Termine' : 'Buchungen') %> zeigen die Filter oben, was zu tun ist:</p>
   <div class="scroll"><table class="table">
     <thead><tr><th>Status</th><th>Bedeutung</th><th>Was Sie tun</th></tr></thead>
     <tbody>
@@ -256,6 +277,7 @@
   <h2>Regelmäßige Aufgaben</h2>
   <% const daily = [
       has.bookings && link('/admin/bookings', 'Buchungen') + ': „Eingegangen“ und „Angefragt“ abarbeiten',
+      has.rooms && link('/admin/rooms/requests', 'Räume') + ': offene Anfragen beantworten',
       has.proofs && link('/admin/requirements/proofs', 'Nachweise') + ': neue prüfen',
       has.messages && link('/admin/messages', 'Nachrichten') + ': Ist etwas fehlgeschlagen?',
     ].filter(Boolean);

@@ -118,8 +118,8 @@ const labelOf = (key) => (registry.has(key) ? registry.get(key).adapter.label : 
 const description = (o) => `${o.label} ${o.number}: ${o.title}`.slice(0, 120);
 
 /**
- * Rückkehr-Adresse eines Frontends prüfen: nur http(s), Origin aus BOOKING_RETURN_ORIGINS oder von BOOKING_PAGE_URL,
- * ohne Zugangsdaten und Fragment.
+ * Rückkehr-Adresse eines Frontends prüfen: nur http(s), Origin aus BOOKING_RETURN_ORIGINS oder von BOOKING_PAGE_URL bzw.
+ * ROOM_REQUEST_PAGE_URL, ohne Zugangsdaten und Fragment.
  * → bereinigte Adresse oder null
  */
 function validReturnUrl(raw) {
@@ -128,8 +128,8 @@ function validReturnUrl(raw) {
   let u;
   try { u = new URL(s); } catch (err) { return null; }
   if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) return null;
-  const pageOrigin = config.booking.pageUrl ? new URL(config.booking.pageUrl.replace('{token}', 'x')).origin : null;
-  if (!config.booking.returnOrigins.includes(u.origin) && u.origin !== pageOrigin) return null;
+  const pages = [config.booking.pageUrl, config.roomRequestPageUrl].filter(Boolean).map((p) => new URL(p.replace('{token}', 'x')).origin);
+  if (![...config.booking.returnOrigins, ...pages].includes(u.origin)) return null;
   u.hash = '';
   u.searchParams.delete('zahlung');
   return u.toString();
@@ -432,6 +432,7 @@ async function publicData(orderId) {
   if (!offered || !offered.length) return null;
   return {
     providers: offered, amount: await orders.payableAmount(order), preselect: order.payment_provider, holdUntil: order.hold_until,
+    texts: orders.payTexts(order), expired: !order.hold_until && order.waiting,
   };
 }
 

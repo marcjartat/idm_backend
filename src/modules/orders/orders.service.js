@@ -3,6 +3,7 @@ const { HttpError } = require('../../lib/errors');
 const repo = require('./orders.repository');
 const kinds = require('./kinds');
 const amounts = require('./amounts');
+const access = require('../../lib/access');
 
 // Aufträge für Rechnung, Zahlung, Gutscheine und Nachrichten. Was die einzelnen Positionen können und wie ihre
 // Seiten heißen, sagen die Module selbst (kinds.js).
@@ -91,7 +92,7 @@ async function adminRedirect(res, orderId, { notice, anchor, fallback }) {
 }
 
 /**
- * Für Listen: { [Auftrag]: { title, url (null, wenn das Modul aus ist), status, status_text, discount_cents } }
+ * Für Listen: { [Auftrag]: { title, url (null, wenn das Modul aus ist), kind, status, status_text, detail, states, discount_cents } }
  * Status und Adresse der ersten Position.
  */
 async function describe(orderIds) {
@@ -106,13 +107,17 @@ async function describe(orderIds) {
   const out = {};
   for (const it of items) {
     const d = info[it.id] || { title: it.label, status: null, status_text: '' };
+    const k = kinds.get(it.kind);
+    const state = (k && k.states && k.states[d.status]) || null;
     const o = out[it.order_id];
     if (o) {
       o.title += `, ${d.title}`;
+      o.states.push(state);
       o.discount_cents += d.discount_cents || 0;
     } else {
       out[it.order_id] = {
         title: d.title, status: d.status, status_text: d.status_text, discount_cents: d.discount_cents || 0,
+        kind: it.kind, detail: d.detail || '', states: [state],
         url: kinds.isOn(it.kind) ? kinds.get(it.kind).adminUrl(it.id) : null,
       };
     }
@@ -160,8 +165,43 @@ function split(order, cents) {
   });
 }
 
+/** Hinweise an der Bezahl-Box, passend zu dem, was reserviert ist */
+const payTexts = (order) => ((order.items.length && pageKind(order).payTexts) || { held: 'pay.held_until', expired: 'pay.expired_note' });
+
+/* ---------- Liste in der Verwaltung ---------- */
+
+const STATES = { open: 'Offen', waiting: 'Wartet auf Zahlung', fixed: 'Bestätigt', ended: 'Beendet' };
+const PAGE = 50;
+
+/** Aufträge der eingeschalteten Arten, deren Bereich die Person ansehen darf. q: { art, stand, zahlung, q, seite } */
+async function list(q, user) {
+  const on = kinds.enabled().filter((k) => access.can(user, k.area, 'read'));
+  const kind = on.some((k) => k.kind === q.art) ? q.art : null;
+  const state = STATES[q.stand] ? q.stand : null;
+  const unpaid = q.zahlung === 'offen';
+  const search = typeof q.q === 'string' ? q.q.trim().slice(0, 100) : '';
+  const base = { kinds: kind ? [kind] : on.map((k) => k.kind), unpaid, q: search || null };
+  const counts = {};
+  for (const s of Object.keys(STATES)) counts[s] = await repo.count({ ...base, state: kinds.stateSql('oi', s) });
+  const filter = { ...base, state: state ? kinds.stateSql('oi', state) : null };
+  const total = await repo.count(filter);
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const page = Math.min(Math.max(1, parseInt(q.seite, 10) || 1), pages);
+  const rows = await repo.list(filter, { limit: PAGE, offset: (page - 1) * PAGE });
+  const info = await describe(rows.map((o) => o.id));
+  return {
+    orders: rows.map((o) => {
+      const d = info[o.id] || { title: '', url: null, kind: null, detail: '', states: [], status: null, status_text: '' };
+      const k = kinds.get(d.kind);
+      return { ...o, ...d, kind_label: k ? k.label : '', mixed: new Set(d.states).size > 1 };
+    }),
+    kinds: on.map((k) => ({ kind: k.kind, label: k.plural || k.label, listUrl: k.listUrl || null, create: k.create && access.can(user, k.area, 'write') ? k.create : null })),
+    kind, state, unpaid, q: search, counts, total, page, pages,
+  };
+}
+
 module.exports = {
-  ...amounts,
+  ...amounts, STATES, list, payTexts,
   registerKind: kinds.registerKind, load, byToken, lines, adminUrl, pagePath, pageUrl, renderPublic, renderAdmin, adminRedirect, describe,
   payable, hold, markPaid, split,
 };

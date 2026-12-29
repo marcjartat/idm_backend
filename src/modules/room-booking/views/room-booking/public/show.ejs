@@ -1,15 +1,30 @@
 <%- include('partials/head') %>
+<% const booked = r.kind === 'booking'; const suffix = lang !== 'de' ? '?lang=' + lang : ''; %>
 <article class="public booking-doc">
-  <div class="pagehead"><h1><%= t('room.request') %> <%= r.number %></h1><span class="pill bk-<%= r.status %>"><%= t('room.status.' + r.status) %></span></div>
+  <% if (notice) { %><p class="notice <%= noticeWarn ? 'warn' : 'ok' %>"><%= notice %></p><% } %>
+  <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+  <div class="pagehead"><h1><%= t(booked ? 'room.booking' : 'room.request') %> <%= r.number %></h1><span class="pill bk-<%= r.status %>"><%= t('room.status.' + r.status) %></span></div>
   <p><%= t('room.note.' + r.status) %></p>
   <dl class="meta two">
     <dt><%= t('room.room') %></dt><dd><b><%= r.target.name %></b><% if (r.target.rooms.length) { %><br><%= r.target.rooms.join(', ') %><% } %></dd>
     <dt><%= t('room.when') %></dt><dd><%= r.when %></dd>
     <% if (r.persons) { %><dt><%= t('erq.persons') %></dt><dd><%= r.persons %></dd><% } %>
-    <% if (['requested', 'confirmed'].includes(r.status)) { %><dt><%= t(r.status === 'requested' ? 'room.price_guide' : 'form.price') %></dt><dd><%= price %></dd><% } %>
-    <dt><%= t('room.requested_by') %></dt><dd><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %><% if (r.email) { %><br><%= r.email %><% } %></dd>
+    <% if (!['declined', 'cancelled'].includes(r.status)) { %><dt><%= t(r.status === 'requested' ? 'room.price_guide' : 'form.price') %></dt><dd><%= price %><% if (r.price_group_label) { %> (<%= r.price_group_label %>)<% } %></dd><% } %>
+    <% if (r.payment_status !== 'none') { %><dt><%= t('page.payment') %></dt><dd><%= t('booking.payment_method.' + r.payment_method) %>: <%= t('booking.payment_status.' + r.payment_status) %></dd><% } %>
+    <dt><%= t(booked ? 'room.booked_by' : 'room.requested_by') %></dt><dd><%= r.first_name %> <%= r.last_name %><%= r.company ? ', ' + r.company : '' %><% if (r.email) { %><br><%= r.email %><% } %></dd>
+    <% if (r.street) { %><dt><%= t('form.billing_address') %></dt><dd><%= r.street %><br><%= r.postal_code %> <%= r.city %><%= r.country ? ', ' + countryName(r.country) : '' %><%= r.vat_id ? ' · ' + t('page.vat') + ' ' + r.vat_id : '' %></dd><% } %>
   </dl>
   <% if (r.reply) { %><h2><%= t('room.reply') %></h2><p class="pre"><%= r.reply %></p><% } %>
   <% if (r.message) { %><h2><%= t('page.your_message') %></h2><p class="small pre"><%= r.message %></p><% } %>
+  <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: r, token }) %><% }) %>
+  <% if (manage.can_cancel || manage.until) { const open = r.status === 'requested'; %>
+  <section class="bk-manage noprint">
+    <% if (manage.can_cancel) { %>
+    <form method="post" action="/raumanfrage/<%= token %>/stornieren<%= suffix %>" onsubmit="return confirm(<%= JSON.stringify(t(open ? 'manage.withdraw_confirm' : 'room.cancel_confirm')) %>)"><button class="btn ghost danger"><%= t(open ? 'manage.withdraw' : 'room.cancel') %></button></form>
+    <% if (r.payment_status === 'paid') { %><p class="small muted"><%= t(r.payment_method === 'online' ? 'manage.refund_online' : 'manage.refund_transfer') %></p><% } %>
+    <% } %>
+    <% if (manage.until) { %><p class="small muted"><%= t(manage.can_cancel ? 'room.cancel_until' : 'room.cancel_over', { date: formatDateTime(manage.until) }) %></p><% } %>
+  </section>
+  <% } %>
 </article>
 <%- include('partials/foot') %>

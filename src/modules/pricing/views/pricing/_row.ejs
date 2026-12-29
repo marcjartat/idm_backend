@@ -1,5 +1,6 @@
-<%# Eine Preiszeile. r: Rohdaten (pricing.service rawRow), i: Index oder __i__, ext: Formulardaten, errors %>
-<% const err = errors['pr' + i]; const cond = r.location || r.bfrom || r.buntil || r.bdays || r.dfrom || r.duntil || r.note; %>
+<%# Eine Preiszeile. r: Rohdaten (pricing.service rawRow), i: Index oder __i__, ext: Formulardaten, errors
+    ext.span: Preis für frei gewählte Zeiträume (Räume): Wochentage, Uhrzeit und Dauer statt Ort und „ab“-Preis %>
+<% const err = errors['pr' + i]; const span = ext.span; const cond = (span && (r.weekdays.length || r.tfrom || r.tuntil || r.lfrom || r.luntil)) || r.location || r.bfrom || r.buntil || r.bdays || r.dfrom || r.duntil || r.note; %>
 <div class="price-row<%= err ? ' err' : '' %>" data-pr-row>
   <input type="hidden" name="pr<%= i %>_id" value="<%= r.id %>">
   <div class="price-main">
@@ -14,25 +15,35 @@
       </select></label>
     <label class="field"><span class="lbl">USt. %</span><input name="pr<%= i %>_tax" value="<%= r.tax %>" inputmode="decimal"></label>
     <label class="check"><input type="checkbox" name="pr<%= i %>_public" value="1"<%= r.public ? ' checked' : '' %>> öffentlich</label>
-    <label class="check" title="Zeigt „ab“ vor dem Betrag, z. B. wenn der Preis für eine Spanne steht"><input type="checkbox" name="pr<%= i %>_from" value="1"<%= r.from ? ' checked' : '' %>> „ab“-Preis</label>
+    <% if (!span) { %><label class="check" title="Zeigt „ab“ vor dem Betrag, z. B. wenn der Preis für eine Spanne steht"><input type="checkbox" name="pr<%= i %>_from" value="1"<%= r.from ? ' checked' : '' %>> „ab“-Preis</label><% } %>
   </div>
   <button type="button" class="btn ghost sm danger price-remove" data-pr-remove title="Preiszeile entfernen" aria-label="Preiszeile entfernen">✕</button>
   <details class="price-cond"<%= cond ? ' open' : '' %>>
     <summary class="small">Bedingungen und Hinweis</summary>
     <div class="price-cond-grid">
+      <% if (span) { %>
+      <div class="field wide"><span class="lbl">Nur an diesen Wochentagen (leer = alle)</span>
+        <div class="room-hours"><% Object.entries(ext.dayNames).forEach(([k, l]) => { %><label class="check"><input type="checkbox" name="pr<%= i %>_wd" value="<%= k %>"<%= r.weekdays.includes(k) ? ' checked' : '' %>> <%= l %></label><% }) %></div></div>
+      <label class="field"><span class="lbl">Uhrzeit von</span><input type="time" name="pr<%= i %>_tfrom" value="<%= r.tfrom %>"></label>
+      <label class="field"><span class="lbl">Uhrzeit bis</span><input type="time" name="pr<%= i %>_tuntil" value="<%= r.tuntil %>"></label>
+      <label class="field"><span class="lbl">Dauer ab</span><input name="pr<%= i %>_lfrom" value="<%= r.lfrom %>" inputmode="decimal"></label>
+      <label class="field"><span class="lbl">Dauer bis</span><input name="pr<%= i %>_luntil" value="<%= r.luntil %>" inputmode="decimal" placeholder="z. B. 4"></label>
+      <label class="field"><span class="lbl">Dauer in</span><select name="pr<%= i %>_lunit"><option value="hour">Stunden</option><option value="day"<%= r.lunit === 'day' ? ' selected' : '' %>>Tagen</option></select></label>
+      <% } else { %>
       <label class="field wide"><span class="lbl">Nur für Ort (samt Unterorten)</span>
         <select name="pr<%= i %>_location">
           <option value="">– alle Orte –</option>
           <% ext.locationOptions.forEach((o) => { %><option value="<%= o.value %>"<%= r.location === o.value ? ' selected' : '' %>><%= o.label %></option><% }) %>
         </select></label>
+      <% } %>
       <label class="field"><span class="lbl">Buchbar ab</span><input type="date" name="pr<%= i %>_bfrom" value="<%= r.bfrom %>"></label>
       <label class="field"><span class="lbl">Buchbar bis</span><input type="date" name="pr<%= i %>_buntil" value="<%= r.buntil %>"></label>
       <label class="field"><span class="lbl">oder bis Tage vor Beginn</span><input type="number" min="0" name="pr<%= i %>_bdays" value="<%= r.bdays %>" placeholder="z. B. 30"></label>
       <% if (ext.dateWindow) { %>
-      <label class="field"><span class="lbl">Für Termine ab</span><input type="date" name="pr<%= i %>_dfrom" value="<%= r.dfrom %>"></label>
-      <label class="field"><span class="lbl">Für Termine bis</span><input type="date" name="pr<%= i %>_duntil" value="<%= r.duntil %>"></label>
+      <label class="field"><span class="lbl"><%= span ? 'Saison: für Tage ab' : 'Für Termine ab' %></span><input type="date" name="pr<%= i %>_dfrom" value="<%= r.dfrom %>"></label>
+      <label class="field"><span class="lbl"><%= span ? 'Saison: für Tage bis' : 'Für Termine bis' %></span><input type="date" name="pr<%= i %>_duntil" value="<%= r.duntil %>"></label>
       <% } %>
-      <label class="field wide"><span class="lbl">Hinweis</span><input name="pr<%= i %>_note" value="<%= r.note %>" placeholder="z. B. Frühbucherpreis, inkl. Skript und Verpflegung"></label>
+      <label class="field wide"><span class="lbl">Hinweis</span><input name="pr<%= i %>_note" value="<%= r.note %>" placeholder="<%= span ? 'z. B. Abendpauschale, inkl. Reinigung' : 'z. B. Frühbucherpreis, inkl. Skript und Verpflegung' %>"></label>
       <% i18nOthers().forEach((l) => { %>
       <label class="field wide"><span class="lbl">Hinweis (<%= langLabel(l) %>)</span><input name="pr<%= i %>_note_<%= l %>" value="<%= (r.note_tr || {})[l] || '' %>" placeholder="leer = deutscher Text"></label>
       <% }) %>

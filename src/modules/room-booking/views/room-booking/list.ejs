@@ -1,20 +1,24 @@
 <%- include('partials/head') %>
 <div class="pagehead"><h1>Buchbare Räume</h1></div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
-<p class="muted small">Was hier freigegeben ist, kann über die Webseite angefragt werden. Anfragen erscheinen unter <a href="/admin/rooms/requests">Raumanfragen</a>. Fest ist ein Raum erst mit Ihrer Zusage.</p>
+<p class="muted small">Was hier freigegeben ist, kann über die Webseite angefragt oder, bei „Direkt buchbar“ und mit Preis, sofort gebucht werden. Die „Art zu buchen“ gilt auch für alles darin: Am einfachsten stellen Sie sie einmal am Standort ein und ändern nur die Ausnahmen. Preise gelten nur für den Ort, an dem sie stehen, außer Sie wählen dort „Gilt auch für Räume darin“. Alles erscheint unter <a href="<%= canPath('/admin/orders', 'GET') ? '/admin/orders' : '/admin/rooms/requests' %>">Aufträge</a>.</p>
+<% const ruleCell = (id, rule) => { %><td class="small"><a href="/admin/rooms/rules/<%= id %>"<%- rule.own ? '' : ' class="muted" title="Übernommen"' %>><%= rule.text %></a></td><% };
+   const priceCell = (id, p) => { %><td class="small"><% if (pricesOn) { %><a href="/admin/rooms/prices/<%= id %>"<%- p.own ? '' : ' class="muted"' %>><%= p.text %></a><% if (p.from) { %><div class="muted">von „<%= p.from %>“</div><% } %><% } else { %><span class="muted">–</span><% } %></td><% }; %>
+<% if (!pricesOn) { %><p class="notice warn">Das Modul „Preise“ ist ausgeschaltet. Alle Räume sind deshalb nur auf Anfrage und ohne Preis buchbar.</p><% } %>
 
 <section class="panel">
   <div class="pagehead"><h2>Kombinationen</h2><a class="btn sm" href="/admin/rooms/combinations/new">+ Neue Kombination</a></div>
   <p class="small muted">Mehrere Räume, die gemeinsam gebucht werden. Ist die Kombination gebucht, sind alle ihre Räume belegt. Ist einer der Räume belegt, ist sie nicht mehr verfügbar.</p>
   <% if (!combinations.length) { %><p class="muted">Noch keine Kombinationen.</p><% } else { %>
   <div class="scroll"><table class="table">
-    <thead><tr><th>Name</th><th>Räume</th><th>Plätze</th><% if (combinations.some((c) => c.reach)) { %><th>Laut Raumplan</th><% } %></tr></thead>
+    <thead><tr><th>Name</th><th>Räume</th><th>Plätze</th><th>Preise</th><th>Art zu buchen</th><% if (combinations.some((c) => c.reach)) { %><th>Laut Raumplan</th><% } %></tr></thead>
     <tbody>
     <% combinations.forEach((c) => { %>
     <tr<%= c.is_active ? '' : ' class="inactive"' %>>
       <td><a href="/admin/rooms/combinations/<%= c.id %>"><b><%= c.name %></b></a> <%- include('partials/langchips', { langs: c.langs }) %><% if (!c.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
       <td class="small"><%= c.rooms.map((n) => n.name + (n.is_active ? '' : ' (deaktiviert)')).join(', ') %></td>
       <td class="small"><%= c.capacity || '' %></td>
+      <% priceCell(c.id, c.price); ruleCell(c.id, c.rule); %>
       <% if (c.reach) { %><td class="small"><%- include('room-booking/_reach', { r: c.reach }) %></td><% } %>
     </tr>
     <% }) %>
@@ -25,18 +29,17 @@
 
 <form class="panel" method="post" action="/admin/rooms">
   <h2>Einzeln buchbar</h2>
-  <p class="small muted">Nur angehakte Orte lassen sich einzeln buchen. Räume, die es nur in einer Kombination gibt, bleiben ohne Häkchen. Ein ganzes Stockwerk oder Gebäude belegt alle Räume darin. Richtpreise sind unverbindlich, ohne Preis steht „auf Anfrage“. Der Stundenpreis gilt an einem Tag mit Uhrzeit, höchstens der Tagespreis.</p>
-  <% if (Object.keys(priceErrors).length) { %><p class="notice bad">Bitte die markierten Preise prüfen, z. B. 480,00. Es wurde noch nichts gespeichert.</p><% } %>
+  <p class="small muted">Nur angehakte Orte lassen sich einzeln buchen. Räume, die es nur in einer Kombination gibt, bleiben ohne Häkchen. Ein ganzes Stockwerk oder Gebäude belegt alle Räume darin. Preise verstehen sich inklusive USt. Bei Anfragen sind sie Richtpreise, bei Direktbuchungen gelten sie. Ohne Preis ist nur eine Anfrage möglich.</p>
   <% if (!rooms.length) { %><p class="muted">Noch keine Orte angelegt.</p><% } else { %>
   <div class="scroll"><table class="table tree">
-    <thead><tr><th>Ort</th><th>Art</th><th>Plätze</th><th>Pro Tag</th><th>Pro Stunde</th><% if (rooms.some((r) => r.through.length)) { %><th>Weg führt durch</th><% } %></tr></thead>
+    <thead><tr><th>Ort</th><th>Art</th><th>Plätze</th><th>Preise</th><th>Art zu buchen</th><% if (rooms.some((r) => r.through.length)) { %><th>Weg führt durch</th><% } %></tr></thead>
     <tbody>
     <% rooms.forEach((r) => { %>
     <tr<%= r.active ? '' : ' class="inactive"' %>>
       <td><span class="indent" style="--depth: <%= r.depth %>"></span><label class="room-check"><input type="checkbox" name="rooms" value="<%= r.id %>"<%= r.bookable ? ' checked' : '' %>> <%= r.name %></label><% if (!r.active) { %> <span class="pill st-archived">deaktiviert</span><% } %></td>
       <td class="small muted"><%= r.type %></td>
       <td class="small"><%= r.capacity || '' %></td>
-      <% ['day', 'hour'].forEach((k) => { %><td><input class="room-price<%= priceErrors[r.id] ? ' bad' : '' %>" name="<%= k %>_<%= r.id %>" value="<%= r[k] %>" inputmode="decimal" aria-label="<%= r.name %>: Preis pro <%= k === 'day' ? 'Tag' : 'Stunde' %>"></td><% }) %>
+      <% priceCell(r.id, r.price); ruleCell(r.id, r.rule); %>
       <% if (rooms.some((x) => x.through.length)) { %><td class="small"><%= r.through.join(', ') %></td><% } %>
     </tr>
     <% }) %>

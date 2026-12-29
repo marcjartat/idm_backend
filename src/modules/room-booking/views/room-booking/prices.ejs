@@ -1,0 +1,35 @@
+<%- include('partials/head') %>
+<p class="crumb"><a href="/admin/rooms">‹ Buchbare Räume</a></p>
+<div class="pagehead"><h1><%= place.name %></h1></div>
+<% if (place.path.length) { %><p class="muted small"><%= place.path.join(' › ') %></p><% } %>
+<%- include('room-booking/_tabs', { id, on: 'prices' }) %>
+<% if (Object.keys(errors).length) { %><p class="notice bad">Bitte prüfen Sie die markierten Angaben. Es wurde noch nichts gespeichert.</p><% } %>
+<form class="panel" method="post" action="/admin/rooms/prices/<%= id %>">
+  <h2>Preise</h2>
+  <div class="pricing" data-pricing>
+    <label class="field<%= errors.pricing ? ' err' : '' %>"><span class="lbl">Preisart</span>
+      <select name="pricing_mode" data-pr-mode>
+        <option value=""><%= above ? 'Von „' + above.from + '“: ' + above.text : 'Keine Angabe (nur auf Anfrage)' %></option>
+        <% Object.entries(ext.modeLabels).forEach(([v, l]) => { %><option value="<%= v %>"<%= ext.mode === v ? ' selected' : '' %>><%= l %></option><% }) %>
+      </select>
+      <small class="hint">Kostenlos: auch direkt buchbar, ohne Zahlung. Auf Anfrage: Das Team nennt den Preis bei der Zusage.</small>
+      <% if (errors.pricing) { %><small class="errmsg"><%= errors.pricing %></small><% } %></label>
+    <div data-pr-list<%= ext.mode === 'prices' ? '' : ' hidden' %>>
+      <% if (!ext.groups.length) { %><p class="notice warn small">Es gibt keine aktive Preisgruppe. <a href="/admin/price-groups/new">Preisgruppe anlegen</a></p><% } %>
+      <div class="price-rows" data-pr-rows><% ext.rows.forEach((r) => { %><%- include('pricing/_row', { r, i: r.index, ext, errors }) %><% }) %></div>
+      <template data-pr-template><%- include('pricing/_row', { r: ext.blank, i: '__i__', ext, errors: {} }) %></template>
+      <p><button type="button" class="btn ghost sm" data-pr-add>+ Preis hinzufügen</button></p>
+      <ul class="muted small">
+        <li>Gelten mehrere Zeilen einer Preisgruppe, zählt die günstigste. Ein teurerer Wochenendpreis wirkt also nur, wenn der andere Preis auf Mo–Fr begrenzt ist.</li>
+        <li>„Pro Tag“ wird Tag für Tag gerechnet. „Pro Stunde“ gilt an einem Tag mit Beginn und Ende, je angefangene halbe Stunde. „Pauschal“ gilt für die ganze Buchung, am besten mit einer Dauer, z. B. bis 4 Stunden.</li>
+        <li>Gibt es mehrere öffentliche Preisgruppen, wählt die Person beim Buchen selbst. Preise ohne „öffentlich“ sieht nur das Team.</li>
+      </ul>
+    </div>
+  </div>
+  <% if (place.inner) { %><label class="check"><input type="checkbox" name="for_inner" value="1"<%= ext.forInner ? ' checked' : '' %>> Gilt auch für Räume darin ohne eigene Preise, und zwar je Raum</label>
+  <p class="small muted">Ohne Häkchen ist das nur der Preis für „<%= place.name %>“ als Ganzes.</p><% } %>
+  <% if (place.combination) { %><p class="small muted">Der Preis gilt für die ganze Kombination. Er wird nicht aus den Preisen der Räume berechnet.</p><% } %>
+  <% if (can('rooms', 'write')) { %><div class="actions"><button class="btn" type="submit">Speichern</button></div><% } %>
+</form>
+<script src="/static/js/pricing.js" defer></script>
+<%- include('partials/foot') %>
