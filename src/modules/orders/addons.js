@@ -133,7 +133,10 @@ const toApi = (rows, lang) => rows.filter((r) => r.status !== 'cancelled').map((
   total: r.total_cents, total_text: r.total_cents == null ? null : money(r.total_cents, lang), tax_rate: r.tax_rate,
 }));
 
+/** Hinweis zu offenen Zusätzen (Liste aus toApi), null ohne */
+const openNote = (list, lang) => ((list || []).some((r) => r.status === 'requested') ? i18n.t(lang, 'addons.open_note') : null);
+
 module.exports = {
   STATUSES, NONE, setProvider, provider: on, isOn: () => !!on(), form, choose, fromJson, api, inLine, lock, check,
-  list, active, sum, sumOf, sumSql, insert, update, totalFor, personCancelled, adjusted, line, quantityText, statusText, html, toApi, money,
+  list, active, sum, sumOf, sumSql, insert, update, totalFor, personCancelled, adjusted, line, quantityText, statusText, html, toApi, openNote, money,
 };

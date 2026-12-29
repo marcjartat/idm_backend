@@ -850,7 +850,8 @@ function apiOptions(ctx, lang = i18n.MAIN) {
   return {
     ...extensions.apiOptions(ctx.sections, lang),
     // Zusätze (Produkte) oder null; Auswahl als addons: [{ product, quantity }], bei per „person“ mit Namen an der Person
-    addons: addons.api(ctx.addons, lang),
+    // Hinweise zu Adresse und Zahlung nur, wenn sie von der Auswahl abhängen (address_conditional)
+    addons: ctx.addons ? { ...addons.api(ctx.addons, lang), address_note: ctx.extraPaid ? i18n.t(lang, 'addons.address_note') : null, payment_note: ctx.extraPaid ? i18n.t(lang, 'addons.payment_note') : null } : null,
     uploads: { max_bytes: config.maxUploadBytes, types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] },
   };
 }
@@ -895,6 +896,7 @@ async function toApiFull(b, lang = i18n.MAIN) {
   // Restguthaben des eingelösten Wertgutscheins (nur über den geheimen Link der Buchung)
   if (out.voucher && d.voucher && d.voucher.kind === 'value') Object.assign(out.voucher, { balance: d.voucher.balance_cents, valid_until: d.voucher.valid_until || null });
   Object.assign(out, await extensions.apiData(b, d.participants, lang));
+  out.addons_open_note = addons.openNote(out.addons, lang);
   // Was die buchende Person selbst ändern darf (Buchung verwalten)
   const m = await require('./booking-manage').state(b, d.participants);
   out.manage = { until: m.until, can_edit: m.can_edit, can_cancel: m.can_cancel, can_cancel_persons: m.can_cancel_persons };

@@ -217,7 +217,7 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
   res.json({
     data: {
       mode: ctx.setting.mode, open: ctx.open, state: ctx.availability.state, seats_left: ctx.availability.seats_left,
-      pricing_mode: ctx.pricing.mode,
+      pricing_mode: ctx.pricing.mode, currency: config.currency,
       prices: ctx.pricing.options.map((o) => ({ key: o.key, label: o.label, amount: o.price.amount, total: o.price.total, unit: o.price.unit, tax_rate: o.price.tax_rate, is_from: !!o.price.is_from })),
       terms_url: ctx.termsUrl,
       // privacy_url gesetzt: privacy_accepted: true Pflicht

@@ -180,10 +180,10 @@ function api(data, lang) {
     label: i18n.t(lang, 'addons.label'),
     offers: data.offers.map((o) => ({
       product: o.id, name: o.name, text: o.text, text_plain: toPlainText(o.text) || null, image_url: o.image_id ? `${config.publicUrl}/files/${o.image_id}` : null, group: o.group, kind: o.kind,
-      per: o.per, required: o.required, preselected: o.preselected,
+      per: o.per, required: o.required, required_text: o.required ? i18n.t(lang, 'addons.included') : null, preselected: o.preselected,
       // checkbox: quantity 1 schicken; number: Menge; none: ist immer dabei, nichts zu wählen
       input: o.input, for_persons: o.counting === 'persons' || (o.per === 'person' && !data.names), max: o.per === 'person' && !data.names && o.counting !== 'choice' ? 1 : o.max,
-      available: o.left, sold_out: o.left === 0, bookable_until: o.bookable_until,
+      available: o.left, available_text: o.left > 0 ? i18n.t(lang, 'addons.left', { n: o.left }) : null, sold_out: o.left === 0, bookable_until: o.bookable_until,
       on_request: o.on_request, note: [o.on_request ? i18n.t(lang, 'addons.on_request') : null, o.left === 0 ? i18n.t(lang, 'addons.sold_out') : null].filter(Boolean).join(' ') || null,
       price_text: o.price_text, free: o.free,
       // total_cents: für ein Stück im gewählten Zeitraum; null, solange er fehlt

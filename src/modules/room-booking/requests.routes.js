@@ -237,7 +237,7 @@ async function fullApi(r) {
     refund_text: state.can_cancel && r.payment_status === 'paid' ? T(r.payment_method === 'online' ? 'manage.refund_online' : 'manage.refund_transfer') : null,
     payment: visible ? { status: r.payment_status, status_text: i18n.t(lang, `booking.payment_status.${r.payment_status}`), method: r.payment_method, method_text: i18n.t(lang, `booking.payment_method.${r.payment_method}`) } : null,
     invoices: inv ? inv.data.invoices.map((i) => ({ number: i.number, kind: i.kind, date: i.invoice_date, gross_cents: i.gross_cents, cancelled: !!i.cancelled_by_id, pdf_url: `${config.publicUrl}/buchung/${r.access_token}/rechnung/${i.id}` })) : [],
-    ...more,
+    ...more, addons_open_note: addons.openNote(more.addons, lang),
   };
 }
 

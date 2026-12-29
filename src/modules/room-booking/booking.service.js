@@ -53,7 +53,8 @@ async function check(targetId, body, lang, json = null) {
   return {
     // Zusätze mit Preisen und Bestand für diesen Zeitraum; error: was an der Auswahl (addons) nicht passt; total: Raum und Zusätze
     addons: offer ? { ...addons.api(offer, lang), sum_cents: picked.sum, error: Object.values(picked.errors).join(' ') || null } : null,
-    total: { cents: total, currency: config.currency, text: requests.priceLine({ price_cents: total }, lang) },
+    total: { cents: total, currency: config.currency, text: requests.priceLine({ price_cents: total }, lang),
+      tax_text: prices.taxText(total, [...(e.price_cents ? e.quote.lines.map((l) => l.tax_rate) : []), ...picked.rows.filter((r) => r.status === 'active' && r.total_cents).map((r) => r.tax_rate)], lang) },
     state: e.state, text: i18n.t(lang, `room.state.${e.state}`), reasons: e.reasons, when_text: requests.spanText(v, lang),
     price: { cents: e.price_cents, currency: config.currency, text: requests.priceLine(e, lang), tax_text: prices.taxText(e.price_cents, e.quote.lines.map((l) => l.tax_rate), lang), final: e.state === 'direct', group: e.quote.group && e.quote.group.key,
       lines: e.quote.lines.map((l) => ({ label: l.label, quantity: l.quantity, unit: l.unit, amount_cents: l.amount_cents, total_cents: l.total_cents, total_text: requests.money(l.total_cents, lang), tax_rate: l.tax_rate })) },
