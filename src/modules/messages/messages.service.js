@@ -221,7 +221,10 @@ const registerOrderMail = (kind, fn) => { orderMails[kind] = fn; };
  */
 async function queueForOrder(key, orderId, { extra = {}, userId = null, force = false, invoiceIds = [] } = {}) {
   const items = await orders.itemsFor(orderId);
-  if (items.length === 1 && orderMails[items[0].kind]) return orderMails[items[0].kind](key, items[0].id, { extra, userId, force, invoiceIds });
+  const managed = require('../orders/flow').isManaged(await orders.findById(orderId));
+  // Aufträge aus dem Warenkorb: eigene Texte, ohne Termin und „Ihre Buchung“ (orders/mails)
+  if (managed && byKey[`order_${key}`]) return queueTemplate(`order_${key}`, orderId, { userId, force, context: { extra, invoiceIds } });
+  if (items.length === 1 && orderMails[items[0].kind] && !managed) return orderMails[items[0].kind](key, items[0].id, { extra, userId, force, invoiceIds });
   const r = await ready(key, { force });
   if (!r || r.def.set || r.def.recipient === 'participant') return null;
   const staff = r.def.recipient === 'staff';
@@ -238,19 +241,19 @@ async function queueForOrder(key, orderId, { extra = {}, userId = null, force = 
 /** Werte einer Vorlage mit eigenen Platzhaltern; html-Werte sind Blöcke */
 const setValues = (v, settings) => ({ text: { absender: settings.sender_name || '', ...v.text }, html: v.html, blocks: new Set(Object.keys(v.html)) });
 
-/** Nachricht nach einer Vorlage aus registerTemplates einreihen. id: Datensatz des Moduls → id des Eintrags oder null */
-async function queueTemplate(key, id, { userId = null } = {}) {
-  const r = await ready(key);
+/** Nachricht nach einer Vorlage aus registerTemplates einreihen. id: Datensatz des Moduls, context: weitere Angaben für load (kann attachments liefern) → id des Eintrags oder null */
+async function queueTemplate(key, id, { userId = null, force = false, context = {} } = {}) {
+  const r = await ready(key, { force });
   if (!r || !r.def.set) return null;
   const { def, tpl, settings } = r;
   const staff = def.recipient === 'staff';
-  const data = await def.set.load(id, { staff });
+  const data = await def.set.load(id, { ...context, staff, key, attachPdf: !!tpl.attach_pdf });
   const to = staff ? settings.staff_email : data && data.to;
   if (!data || !to) return null;
   const { lang } = data;
   const t = await localized(tpl, lang);
   const m = render.renderValues({ ...t, body: render.withAutoBlocks(t.body, key, def.autoBlocks) }, setValues(data.values, settings), settings, lang);
-  return enqueue(key, m, { to, replyTo: (staff && data.to) || settings.reply_to || null, settings, refType: def.set.refType, refId: id, userId });
+  return enqueue(key, m, { to, replyTo: (staff && data.to) || settings.reply_to || null, settings, attachments: data.attachments || [], refType: def.set.refType, refId: id, userId });
 }
 
 /** QR-Code als data:-Bild für Ansichten in der Verwaltung */

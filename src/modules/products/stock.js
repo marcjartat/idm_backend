@@ -30,6 +30,11 @@ async function used(products, periods, { conn = db, except = null } = {}) {
     `SELECT a.product_id, oi.id, oi.kind, SUM(a.quantity) AS n FROM order_addons a JOIN order_items oi ON oi.id = a.item_id
       WHERE a.status = 'active' AND a.product_id IN (?) AND ${kinds.holdingSql('oi')}${except ? ' AND oi.id <> ?' : ''} GROUP BY a.product_id, oi.id, oi.kind`,
     [list.map((p) => p.id), new Date(), ...(except ? [except] : [])]);
+  // Einzeln verkauft bzw. verliehen
+  const [sold] = await conn.query(
+    `SELECT s.product_id, oi.id, oi.kind, s.quantity AS n FROM product_sales s JOIN order_items oi ON oi.id = s.id WHERE s.product_id IN (?) AND ${kinds.holdingSql('oi')}${except ? ' AND oi.id <> ?' : ''}`,
+    [list.map((p) => p.id), new Date(), ...(except ? [except] : [])]);
+  rows.push(...sold);
   const timed = new Set(list.filter((p) => p.kind !== 'goods').map((p) => p.id));
   for (const r of rows) if (!timed.has(r.product_id)) out[r.product_id] += Number(r.n);
   const mine = rows.filter((r) => timed.has(r.product_id));

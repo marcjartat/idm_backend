@@ -10,3 +10,9 @@
     <div class="actions"><button class="btn" type="submit"><%= t('pay.pay_now', { amount: formatMoneyBooking(ext.amount) }) %><%= ext.providers.length === 1 ? ' ' + t('pay.with', { provider: ext.providers[0].label }) : '' %></button></div>
   </form>
 </section>
+<% if (ext.invoice) { %>
+<form method="post" action="/buchung/<%= token %>/rechnung<%= lang !== 'de' ? '?lang=' + lang : '' %>" class="small">
+  <p class="muted"><%= t('pay.to_invoice_hint') %></p>
+  <button class="btn ghost sm" type="submit"><%= t('pay.to_invoice') %></button>
+</form>
+<% } %>

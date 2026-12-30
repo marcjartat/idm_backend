@@ -32,6 +32,18 @@ pub.get('/buchung/:token/bezahlen', asyncHandler(async (req, res) => {
 
 pub.post('/buchung/:token/bezahlen', asyncHandler((req, res) => startAndGo(req, res, text(req.body.provider) || '')));
 
+// Statt der Online-Zahlung auf Rechnung buchen
+pub.post('/buchung/:token/rechnung', asyncHandler(async (req, res) => {
+  const b = await orders.byToken(req.params.token);
+  try {
+    await orders.toInvoice(b);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return orders.renderPublic(req, res, b, { errors: err.errors, status: 422 });
+  }
+  res.redirect(303, `${orders.pagePath(b)}?notice=by_invoice`);
+}));
+
 // Rückkehr vom Anbieter
 pub.get('/buchung/:token/zahlung/:paymentId', asyncHandler(async (req, res) => {
   const b = await orders.byToken(req.params.token);
@@ -121,18 +133,32 @@ api.post('/:token/payments', asyncHandler(async (req, res) => {
   }
 }));
 
+/** POST /api/bookings/:token/invoice: von der offenen Online-Zahlung auf Rechnung wechseln (wenn payments.invoice gesetzt ist) → { page_url } */
+api.post('/:token/invoice', asyncHandler(async (req, res) => {
+  const b = await orders.byToken(req.params.token);
+  try {
+    await orders.toInvoice(b);
+    res.json({ data: { page_url: orders.pageUrl(b) } });
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    res.status(422).json({ error: 'validation', errors: err.errors });
+  }
+}));
+
 /* ---------- Verwaltung ---------- */
 
 const admin = express.Router();
 
-const ADMIN_NOTICES = { mode_test: 'Umgeschaltet auf Testmodus.', mode_live: 'Umgeschaltet auf Produktivbetrieb: Ab jetzt wird echtes Geld abgebucht.' };
+const ADMIN_NOTICES = { limit: 'Grenze gespeichert.', mode_test: 'Umgeschaltet auf Testmodus.', mode_live: 'Umgeschaltet auf Produktivbetrieb: Ab jetzt wird echtes Geld abgebucht.' };
 
-async function renderList(req, res, { errors = {}, status: httpStatus = 200 } = {}) {
+async function renderList(req, res, { errors = {}, status: httpStatus = 200, limitForm = null } = {}) {
+  const l = service.limit();
   const status = service.STATUSES[req.query.status] ? req.query.status : null;
   res.status(httpStatus).render('payments/admin/list', {
     title: 'Online-Zahlungen', payments: await service.list({ status }), status, statuses: service.STATUSES,
     counts: await service.countByStatus(), providers: service.providerOverview(), holdMinutes: config.payments.holdMinutes,
-    modes: service.MODES, errors, notice: ADMIN_NOTICES[req.query.notice] || null,
+    modes: service.MODES, over: service.OVER, canWrite: require('../../lib/access').can(req.user, 'payments', 'write'),
+    limitForm: limitForm || { online_max: l.max == null ? '' : (l.max / 100).toFixed(2).replace('.', ','), over_limit: l.over }, errors, notice: ADMIN_NOTICES[req.query.notice] || null,
   });
 }
 
@@ -150,6 +176,17 @@ admin.post('/providers/:key/mode', asyncHandler(async (req, res) => {
     return renderList(req, res, { errors: err.errors, status: 422 });
   }
   res.redirect(`/admin/payments?notice=mode_${mode}`);
+}));
+
+// Online-Zahlung höchstens bis zu einem Betrag
+admin.post('/limit', asyncHandler(async (req, res) => {
+  try {
+    await service.saveLimit(req.body, req.user);
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return renderList(req, res, { errors: err.errors, status: 422, limitForm: req.body });
+  }
+  res.redirect('/admin/payments?notice=limit');
 }));
 
 /* Aktionen aus dem Auftrag; bei Fehlern seine Seite mit Meldung zeigen */

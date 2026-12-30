@@ -8,6 +8,7 @@
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
 <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
 
+<% if (b.pay_options) { %><p class="notice">Teil des Auftrags <a href="/admin/orders/<%= b.order_id %>"><b><%= b.number %></b></a>: Zahlung, Rechnung und Storno des Ganzen stehen dort.</p><% } %>
 <div class="layout">
   <div class="panel">
     <h2>Termin</h2>
@@ -82,7 +83,7 @@
         <button class="btn ok">Freigeben</button>
         <%- notifyBox %>
       </form>
-      <% } else if (['requested', 'waitlisted', 'pending', 'expired'].includes(b.status)) { %>
+      <% } else if (['requested', 'waitlisted', 'pending', 'expired'].includes(b.status) && !b.pay_options) { %>
       <form method="post" action="/admin/bookings/<%= b.id %>/confirm" class="stack">
         <button class="btn ok">Bestätigen</button>
         <% if (b.price_fixed_at === 'confirmation') { %><small class="hint">Der Preis wird dabei neu berechnet.</small><% } %>
@@ -93,7 +94,7 @@
       <% if (['received', 'requested', 'waitlisted'].includes(b.status)) { %>
       <form method="post" action="/admin/bookings/<%= b.id %>/decline" class="stack" onsubmit="return confirm(<%= JSON.stringify(b.status === 'received' ? 'Diese Buchung nicht freigeben (ablehnen)? Die Plätze werden frei.' : 'Diese Anfrage ablehnen?') %>)"><button class="btn ghost danger">Ablehnen</button><%- notifyBox %></form>
       <% } %>
-      <% if (['pending', 'confirmed'].includes(b.status)) { %>
+      <% if ((b.pay_options ? ['confirmed'] : ['pending', 'confirmed']).includes(b.status)) { %>
       <form method="post" action="/admin/bookings/<%= b.id %>/cancel" class="stack" onsubmit="return confirm('Diese Buchung stornieren? Die Plätze werden frei.')"><% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: b }) %><% }) %><button class="btn ghost danger">Stornieren</button><%- notifyBox %></form>
       <% } %>
     </div>
@@ -102,7 +103,7 @@
     <p class="small"><%= paymentMethods[b.payment_method] || b.payment_method %><br>
       <b><%= paymentStatuses[b.payment_status] %></b><%= b.paid_at ? ' am ' + formatDateTime(b.paid_at) : '' %></p>
     <% if (b.voucher_code) { %><p class="small">Code <% if (voucher && can('vouchers', 'read')) { %><a class="mono" href="/admin/vouchers/<%= voucher.id %>"><%= b.voucher_code %></a><% } else { %><span class="mono"><%= b.voucher_code %></span><% } %><%= b.voucher_cents > 0 ? ': ' + formatMoneyBooking(b.voucher_cents) + ' mit Wertgutschein bezahlt' : '' %><%= b.voucher_cents > 0 && b.payment_status !== 'paid' && b.total_cents > b.voucher_cents ? ', offen ' + formatMoneyBooking(b.total_cents - b.voucher_cents) : '' %></p><% } %>
-    <% if (canEdit && b.total_cents > 0 && !['declined'].includes(b.status)) { %>
+    <% if (canEdit && !b.pay_options && b.total_cents > 0 && !['declined'].includes(b.status)) { %>
     <div class="stack">
       <% if (b.payment_status !== 'paid') { %><form method="post" action="/admin/bookings/<%= b.id %>/payment"><input type="hidden" name="payment_status" value="paid"><button class="btn ghost sm">Als bezahlt markieren</button></form><% } %>
       <% if (b.payment_status === 'paid') { %>

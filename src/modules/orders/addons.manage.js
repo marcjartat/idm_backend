@@ -116,7 +116,7 @@ const actions = {
 
 /** Abschnitt „Zusätze“ auf den Seiten eines Auftrags (orders/sections.js) */
 async function rowsOf(order) {
-  const items = (await repo.itemsFor(order.id)).filter((i) => kinds.isOn(i.kind));
+  const items = (await repo.itemsFor(order.id)).filter((i) => kinds.isOn(i.kind) && kinds.get(i.kind).addonContext && !i.ended_at && (!order.onlyItem || i.id === order.onlyItem));
   const rows = await addons.list(items.map((i) => i.id));
   return items.map((it) => ({ it, k: kinds.get(it.kind), rows: rows.filter((r) => r.item_id === it.id) }));
 }
@@ -161,4 +161,4 @@ async function apiData(order, lang) {
   return list.length ? list : null;
 }
 
-module.exports = { actions, section: { name: 'addons', adminView: 'orders/_addons_admin', publicView: 'orders/_addons_public', adminData, publicData, apiData } };
+module.exports = { actions, section: { name: 'addons', perItem: true, adminView: 'orders/_addons_admin', publicView: 'orders/_addons_public', adminData, publicData, apiData } };

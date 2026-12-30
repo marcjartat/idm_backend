@@ -8,14 +8,19 @@ const { asyncHandler, ValidationError } = require('../../lib/errors');
 const { richText } = require('../../lib/richtext');
 const noteTr = require('../../lib/note-tr');
 
-const NOTICES = { created: 'Produkt angelegt. Bieten Sie es jetzt an einer Veranstaltung, einem Termin oder einem Raum an.', saved: 'Änderungen gespeichert.', deleted: 'Produkt gelöscht.', image: 'Bild gespeichert.', image_removed: 'Bild entfernt.', group: 'Gruppe gespeichert.', group_deleted: 'Gruppe gelöscht. Ihre Produkte bleiben.' };
+const NOTICES = { settings: 'Einstellung gespeichert.', created: 'Produkt angelegt. Bieten Sie es jetzt an einer Veranstaltung, einem Termin oder einem Raum an.', saved: 'Änderungen gespeichert.', deleted: 'Produkt gelöscht.', image: 'Bild gespeichert.', image_removed: 'Bild entfernt.', group: 'Gruppe gespeichert.', group_deleted: 'Gruppe gelöscht. Ihre Produkte bleiben.' };
 const BASE = '/admin/products';
 const admin = express.Router();
 
 admin.get('/', asyncHandler(async (req, res) => {
   const products = await repo.list();
   for (const p of products) p.free = await service.available(p);
-  res.render('products/list', { title: 'Produkte', products, kinds: service.KIND_LABELS, notice: NOTICES[req.query.notice] || null });
+  res.render('products/list', { title: 'Produkte', products, payments: service.PAYMENTS, shop: await repo.settings(), online: require('../orders/amounts').paymentProviders().length > 0, kinds: service.KIND_LABELS, notice: NOTICES[req.query.notice] || null });
+}));
+
+admin.post('/settings', asyncHandler(async (req, res) => {
+  await service.saveSettings(req.body, req.user);
+  res.redirect(303, `${BASE}?notice=settings`);
 }));
 
 /* ---------- Gruppen ---------- */

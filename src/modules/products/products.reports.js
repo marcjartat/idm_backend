@@ -1,13 +1,14 @@
-// Bericht „Zusätze“: was für Küche, Technik usw. vorzubereiten ist, je Termin bzw. Raum und je Auftrag
+// Bericht „Zusätze“: was für Küche, Technik usw. vorzubereiten ist, je Termin bzw. Raum und je Auftrag, dazu einzeln bestellte Produkte
 const db = require('../../db/pool');
 const reports = require('../../lib/reports');
 const kinds = require('../orders/kinds');
 const addons = require('../orders/addons');
 const repo = require('./products.repository');
+const sales = require('./sales');
 
 module.exports = {
-  key: 'addons', label: 'Zusätze', module: 'products', order: 35,
-  description: 'Gebuchte Produkte wie Essen oder Technik je Termin und Raumbuchung, mit Liste der Aufträge.',
+  key: 'addons', label: 'Zusätze und Produkte', module: 'products', order: 35,
+  description: 'Gebuchte Produkte wie Essen oder Technik je Termin und Raumbuchung, mit Liste der Aufträge und einzeln bestellten Produkten.',
   filters: ['period', 'day', 'event', 'occurrence', 'location', 'category', 'status'],
   extra: [
     { key: 'product', label: 'Produkt', options: async () => (await repo.list()).map((p) => ({ value: p.id, label: p.name })) },
@@ -42,12 +43,15 @@ module.exports = {
     const over = [...sums.values()].map((s) => ({ ...s, orders: s.orders.size })).sort(by);
     const base = [{ key: 'date', label: 'Beginn', type: 'date' }, { key: 'title', label: 'Termin bzw. Raum' }, { key: 'place', label: 'Ort' }, { key: 'product', label: 'Zusatz' }];
     const oc = [base[0], { key: 'until', label: 'Ende', type: 'date' }, ...base.slice(1), { key: 'fixed', label: 'Menge', type: 'int' }, { key: 'open', label: 'Noch offen', type: 'int' }, { key: 'orders', label: 'Aufträge', type: 'int' }];
+    const single = await sales.reportRows(f, products);
+    const sc = [{ key: 'date', label: 'Bestellt', type: 'date' }, { key: 'product', label: 'Produkt' }, { key: 'when', label: 'Zeitraum' }, { key: 'quantity', label: 'Menge', type: 'int' }, { key: 'status', label: 'Stand' }, { key: 'number', label: 'Auftrag' }, { key: 'name', label: 'Name' }, { key: 'company', label: 'Firma' }];
     return {
       tables: [
         { name: 'Übersicht', columns: oc, rows: over, totals: over.length ? reports.sum(over, oc, ['fixed', 'open'], 'Summe') : null },
         { name: 'Aufträge', columns: [...base, { key: 'quantity', label: 'Menge', type: 'int' }, { key: 'status', label: 'Stand' }, { key: 'person', label: 'Für' }, { key: 'number', label: 'Auftrag' }, { key: 'name', label: 'Name' }, { key: 'company', label: 'Firma' }], rows: list.sort(by) },
+        ...(single.length ? [{ name: 'Einzeln bestellt', columns: sc, rows: single }] : []),
       ],
-      notes: over.some((r) => r.open) ? ['„Noch offen“: Zusätze auf Anfrage, über die das Team noch entscheidet.'] : [],
+      notes: [over.some((r) => r.open) ? '„Noch offen“: Zusätze auf Anfrage, über die das Team noch entscheidet.' : null, single.length ? '„Einzeln bestellt“: Ware steht hier, bis sie übergeben ist, danach nur im Zeitraum der Bestellung. Leihgegenstände zählen mit ihrem Leihzeitraum.' : null].filter(Boolean),
     };
   },
 };

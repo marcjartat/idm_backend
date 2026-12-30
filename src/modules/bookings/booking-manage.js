@@ -12,6 +12,8 @@ const settings = require('./bookings.settings');
 const addons = require('../orders/addons');
 const extensions = require('./booking-extensions');
 const service = require('./bookings.service');
+const flow = require('../orders/flow');
+const orders = require('../orders/orders.repository');
 const events = require('../../lib/events');
 const i18n = require('../../lib/i18n');
 const { text, lengthErrors } = require('../../lib/input');
@@ -148,6 +150,8 @@ async function updateParticipant(b, participantId, body, { by = 'admin', user = 
  * → { refundOnline, refundManual, opened: jetzt erst etwas zu zahlen }
  */
 async function settle(conn, b, items, { by = 'admin', user = null, participant = null, note = '', values = {} }) {
+  // Auftrag mit mehreren Positionen: Gutschein, Rechnung und Erstattung gelten für ihn, nicht für die Buchung allein
+  const before = flow.isManaged(b) ? await orders.findById(b.order_id, conn) : null;
   const result = { refundOnline: 0, refundManual: 0, opened: false };
   let rest = items;
   const userId = user ? user.id : null;
@@ -158,6 +162,10 @@ async function settle(conn, b, items, { by = 'admin', user = null, participant =
   const newTotal = rest.some((it) => it.total_cents == null) ? null : rest.reduce((s, it) => s + it.total_cents, 0);
   if (b.payment_status === 'paid' && newTotal > (oldTotal || 0)) throw new ValidationError({ addons: 'Schon bezahlt: Ein Aufpreis lässt sich nicht mehr verrechnen. Bitte ohne Berechnung (Preis 0) ergänzen oder eine eigene Buchung anlegen.' });
   await repo.replaceItems(conn, b.id, rest);
+  if (before) {
+    await repo.update(conn, b.id, { ...values, total_cents: newTotal }, userId);
+    return flow.settle(conn, before, { user, by, note });
+  }
   const v = { ...values, total_cents: newTotal };
   // Wertgutschein: höchstens die neue Summe bleibt angerechnet, der Rest geht zurück auf den Gutschein.
   // Bar bzw. online Bezahltes wird zuerst erstattet.

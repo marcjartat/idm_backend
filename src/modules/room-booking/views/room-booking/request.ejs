@@ -7,6 +7,7 @@
 <% issues.forEach((i) => { %><p class="notice warn"><%= i.text %> <a href="<%= i.href %>">Ansehen</a></p><% }) %>
 <% if (rivals.length) { %><div class="notice warn">Weitere offene Anfragen für denselben Zeitraum: <% rivals.forEach((x, i) => { %><%= i ? ', ' : '' %><a href="/admin/rooms/requests/<%= x.id %>"><%= x.number %></a> (<%= x.target.name %>, <%= x.first_name %> <%= x.last_name %>)<% }) %></div><% } %>
 <% if (r.persons && r.target.capacity && r.persons > r.target.capacity) { %><p class="notice warn"><%= r.target.name %> hat <%= r.target.capacity %> Plätze als Richtwert, angefragt sind <%= r.persons %>.</p><% } %>
+<% if (r.pay_options) { %><p class="notice">Teil des Auftrags <a href="/admin/orders/<%= r.order_id %>"><b><%= r.number %></b></a>: Zahlung, Rechnung und Storno des Ganzen stehen dort.</p><% } %>
 <div class="layout">
   <div>
     <section class="panel">
@@ -38,7 +39,7 @@
     <% }; %>
     <% if (r.status === 'pending' && r.hold_until) { %><p class="small">Die Online-Zahlung ist noch offen. Der Raum ist bis <b><%= formatDateTime(r.hold_until) %></b> gehalten, danach verfällt die Buchung von selbst.</p><% } %>
     <% if (r.status === 'expired') { %><p class="small">Nicht bezahlt, der Raum ist wieder frei. Die Person kann über ihren Link noch bezahlen, solange er frei ist.</p><% } %>
-    <% if (write && ['requested', 'pending', 'expired'].includes(r.status)) { %>
+    <% if (write && !r.pay_options && ['requested', 'pending', 'expired'].includes(r.status)) { %>
     <h2><%= r.status === 'requested' ? 'Zusagen' : 'Trotzdem zusagen' %></h2>
     <form method="post" action="<%= base %>/confirm" class="stack"<% if (issues.length) { %> onsubmit="return confirm('Zu diesem Zeitraum gibt es Hinweise (siehe oben). Trotzdem zusagen?')"<% } %>>
       <label class="field"><span class="lbl">Vereinbarter Preis<%= total ? ' für den Raum' : '' %></span><input name="price" inputmode="decimal" value="<%= f.action === 'confirm' ? f.price : priceInput %>"><small class="hint">Inklusive USt. Leer = „auf Anfrage“</small></label>
@@ -56,12 +57,12 @@
     <% if (r.status === 'confirmed') { %>
     <h2 id="zahlung">Abrechnung</h2>
     <p class="small"><%= paymentLabel %><% if (r.payment_status !== 'none') { %><br><b><%= paymentStatuses[r.payment_status] %></b><%= r.paid_at ? ' am ' + formatDateTime(r.paid_at) : '' %><% } %></p>
-    <% if (write && r.total_cents > 0 && r.payment_status !== 'none') { const set = (value, label) => { %><form method="post" action="<%= base %>/payment"><input type="hidden" name="payment_status" value="<%= value %>"><button class="btn ghost sm"><%= label %></button></form><% }; %>
+    <% if (write && !r.pay_options && r.total_cents > 0 && r.payment_status !== 'none') { const set = (value, label) => { %><form method="post" action="<%= base %>/payment"><input type="hidden" name="payment_status" value="<%= value %>"><button class="btn ghost sm"><%= label %></button></form><% }; %>
     <div class="stack"><% if (r.payment_status !== 'paid') set('paid', 'Als bezahlt markieren'); else { set('open', 'Doch nicht bezahlt'); set('refunded', 'Als erstattet markieren'); } %></div>
     <% if (r.payment_options === 'online' && r.payment_status === 'open' && isModuleEnabled('invoices')) { %><p class="small muted">Mit der Zahlung entsteht die Rechnung und geht per Mail hinaus.</p><% } %>
     <% } %>
     <% } %>
-    <% if (write && ['pending', 'confirmed'].includes(r.status)) { %>
+    <% if (write && (r.pay_options ? ['confirmed'] : ['pending', 'confirmed']).includes(r.status)) { %>
     <h2>Stornieren</h2>
     <form method="post" action="<%= base %>/cancel" class="stack" onsubmit="return confirm('Wirklich stornieren? Der Raum wird wieder frei.')"><% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: r }) %><% }) %><% block('cancel'); %><button class="btn ghost danger">Stornieren</button></form>
     <% } %>

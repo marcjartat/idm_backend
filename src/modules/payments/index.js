@@ -36,7 +36,7 @@ module.exports = {
     const isEnabled = service.isEnabled;
     service.registerProvider(require('./test-provider'));
     modules.onLoad(service.loadModes);
-    require('../orders/amounts').setPaymentHook({ isEnabled, providers: service.providers, holdMinutes: config.payments.holdMinutes, labelOf: service.labelOf });
+    require('../orders/amounts').setPaymentHook({ isEnabled, providers: service.providers, holdMinutes: config.payments.holdMinutes, labelOf: service.labelOf, limit: service.limit });
     // Abschnitte auf den Seiten eines Auftrags, gleich was darin steckt
     require('../orders/sections').register({
       name: 'payments',
@@ -49,7 +49,7 @@ module.exports = {
       cancelView: 'payments/_cancel_fields',
       onCancel: (conn, order, ...rest) => service.onCancel(conn, order.id, ...rest),
       onReduce: (conn, order, ctx) => service.onReduce(conn, order.id, ctx),
-      apiData: (order) => service.apiData(order.id),
+      apiData: (order, lang) => service.apiData(order.id, lang || order.lang),
     });
     outbox.registerChannel('payment_refund', service.deliverRefund);
     jobs.register('payments-reconcile', 5 * 60 * 1000, service.reconcile);
@@ -59,6 +59,7 @@ module.exports = {
     app.use(gate(routes.pub));
     app.use('/api/bookings', gate(routes.api));
     app.use('/api/room-requests', gate(routes.api)); // dieselbe Aktion, dort sucht sie das Frontend bei Räumen
+    app.use('/api/orders', gate(routes.api)); // … und bei Aufträgen aus dem Warenkorb
     app.use('/admin/payments', gate(routes.orderActions));
     app.use('/admin/payments', gate(routes.admin));
     app.locals.nav.push({ href: '/admin/payments', label: 'Zahlungen', order: 17, group: 'sales', module: 'payments' });

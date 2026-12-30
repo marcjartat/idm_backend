@@ -13,7 +13,8 @@ const modules = require('../../lib/modules');
  *   table, inactive         Tabelle mit derselben id und Spalte status; Status, in denen nichts mehr läuft
  *                           (solche Aufträge verbrauchen keinen Rabattcode)
  *   states                  { [status]: open | waiting | fixed | ended }, Bedeutung wie state unten
- *   async load(id, { conn, lang }) → { title, from, to, status, status_text, state, hold_until? } oder null
+ *   async load(id, { conn, lang }) → { title, from, to, status, status_text, state, hold_until?, when?, reply?, stamp?, actions? } oder null
+ *                           when: Zeitraum in Worten; stamp, actions [{ key, label }]: Stand und Knöpfe fürs Team auf der Seite des Auftrags
  *                           title, status_text in der Sprache lang (ohne: Deutsch); from, to: Zeitraum (JJJJ-MM-TT) oder null
  *                           state: open     angefragt bzw. noch nicht zugesagt
  *                                  waiting  wartet auf die Online-Zahlung (auch verfallen, lässt sich noch bezahlen)
@@ -21,6 +22,7 @@ const modules = require('../../lib/modules');
  *                                  ended    abgelehnt oder storniert
  *   async lines(id, conn)   → Preiszeilen: [{ label, unit, quantity, persons, total_cents, tax_rate, location_name?, price_group_label? }]
  *   async describe(ids)     → { [id]: { title, status, status_text, detail?, discount_cents? } } für Listen; detail: Zeitraum o. Ä.
+ *   async action(id, key, user)   Knopf aus actions
  *   adminUrl(id)            Seite in der Verwaltung
  *   async renderAdmin(req, res, id, { errors, status })    dieselbe Seite mit Fehlermeldung
  *   pagePath(token)         Seite des Kunden in dieser App
@@ -39,6 +41,14 @@ const modules = require('../../lib/modules');
  *   async payable(id)       → Anbieter [{ key, label, hint }] oder null
  *   async hold(id, provider)       vor einem Zahlungsversuch (wieder) reservieren; wirft ValidationError, wenn nichts mehr frei ist
  *   async markPaid(id, { provider })  Geld ist da: Auftrag als bezahlt vermerken, Wartendes fest zusagen
+ * Für den Warenkorb (cart.js) und Aufträge, die Zahlung und Storno selbst führen (flow.js):
+ *   cart                    { prepare, place, own, discount }, siehe cart.js
+ *   flow                    Schritte an einer Position, ohne Kunde und Zahlung (die führt der Auftrag), in der gemeinsamen Transaktion:
+ *     async needs(id)       → { products, event_occurrences, locations }: Zeilen, die vor take zu sperren sind
+ *     async take(conn, id, { status: pending | confirmed, hold_until, force })   wenn (noch) frei: halten bzw. fest zusagen, sonst ValidationError
+ *     async set(conn, id, status, { userId, reply })   confirmed (bezahlt), expired, cancelled ohne weitere Prüfung
+ *     async price(conn, id, cents, rate)   vereinbarter Preis bei der Zusage (nur Arten mit cart.managed)
+ *     async announce(id, status, { from, via, notify, userId, by, … })   Ereignis des Moduls dazu, mit cart: true
  */
 const kinds = new Map();
 

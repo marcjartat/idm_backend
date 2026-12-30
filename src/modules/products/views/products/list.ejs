@@ -5,7 +5,7 @@
   <a class="btn ghost" href="/admin/products/groups">Gruppen</a>
 </div>
 <% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
-<p class="muted small">Zusätze zu Terminen und Räumen, z. B. Mittagessen oder Beamer. Angeboten wird ein Produkt erst, wenn es an einer Veranstaltung, einem Termin oder einem Raum steht.</p>
+<p class="muted small">Zusätze zu Terminen und Räumen, z. B. Mittagessen oder Beamer. Als Zusatz angeboten wird ein Produkt erst, wenn es an einer Veranstaltung, einem Termin oder einem Raum steht. Mit „einzeln“ gibt es das Produkt auch für sich allein.</p>
 <% if (!products.length) { %>
 <p class="panel muted">Noch keine Produkte.</p>
 <% } else { %>
@@ -15,7 +15,7 @@
   <tbody>
   <% products.forEach((p) => { %>
   <tr<%= p.is_active ? '' : ' class=inactive' %>>
-    <td><a href="/admin/products/<%= p.id %>"><b><%= p.name %></b></a><% if (!p.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %><% if (p.booking_mode === 'request') { %> <span class="pill">auf Anfrage</span><% } %></td>
+    <td><a href="/admin/products/<%= p.id %>"><b><%= p.name %></b></a><% if (!p.is_active) { %> <span class="pill st-archived">deaktiviert</span><% } %><% if (p.sell_single) { %> <span class="pill">einzeln</span><% } %><% if (p.booking_mode === 'request') { %> <span class="pill">auf Anfrage</span><% } %></td>
     <td class="small"><%= kinds[p.kind] %></td>
     <td class="small"><%= p.group_label || '' %></td>
     <td class="small"><%= p.stock == null ? 'unbegrenzt' : p.kind === 'goods' ? 'noch ' + p.free : p.free + ' gleichzeitig' %></td>
@@ -26,4 +26,11 @@
 </table>
 </div>
 <% } %>
+<br><form class="panel" method="post" action="/admin/products/settings">
+  <h2>Einzelverkauf</h2>
+  <p class="small muted">Gilt für Produkte, die einzeln gekauft werden. Termine und Räume haben ihre eigene Einstellung; im Warenkorb gilt, was alle erlauben.</p>
+  <% Object.entries(payments).forEach(([v, label]) => { %><label class="check"><input type="radio" name="payment_options" value="<%= v %>"<%= shop.payment_options === v ? ' checked' : '' %>> <%= label %></label><% }) %>
+  <% if (!online) { %><p class="small muted">Solange kein Zahlungsanbieter eingerichtet ist, gilt immer „Auf Rechnung“.</p><% } %>
+  <div class="actions"><button class="btn sm">Speichern</button></div>
+</form>
 <%- include('partials/foot') %>

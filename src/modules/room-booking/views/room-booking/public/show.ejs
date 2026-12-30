@@ -3,6 +3,7 @@
 <article class="public booking-doc">
   <% if (notice) { %><p class="notice <%= noticeWarn ? 'warn' : 'ok' %>"><%= notice %></p><% } %>
   <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+  <% if (locals.order && order) { %><p class="notice"><%= t('cart.part_of', { number: order.number }) %> <a href="<%= order.url %>"><%= t('cart.to_order') %></a></p><% } %>
   <div class="pagehead"><h1><%= t(booked ? 'room.booking' : 'room.request') %> <%= r.number %></h1><span class="pill bk-<%= r.status %>"><%= t('room.status.' + r.status) %></span></div>
   <p><%= t('room.note.' + r.status) %></p>
   <dl class="meta two">

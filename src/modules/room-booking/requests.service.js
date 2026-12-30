@@ -9,7 +9,7 @@ const { withTransaction } = require('../../db/pool');
 const events = require('../../lib/events');
 const i18n = require('../../lib/i18n');
 const mailer = require('../../lib/mailer');
-const time = require('../../lib/time');
+const span = require('../../lib/span');
 const locations = require('../locations/locations.service');
 const dimensions = require('../locations/dimensions');
 const rooms = require('./rooms.service');
@@ -18,6 +18,7 @@ const { withRooms } = require('./lock');
 const prices = require('./prices');
 const { parseMoney, moneyInput } = require('./price');
 const orders = require('../orders/orders.repository');
+const flow = require('../orders/flow');
 const addons = require('../orders/addons');
 const roomAddons = require('./room-addons');
 const sections = require('../orders/sections');
@@ -74,25 +75,9 @@ const ADDRESS = ['street', 'postal_code', 'city'];
 
 /** Zeitraum und Personen lesen → { v, errors }. admin: Vergangenes erlaubt */
 function readSpan(body, { lang = i18n.MAIN, admin = false } = {}) {
-  const T = (key, vars) => i18n.t(lang, key, vars);
-  const errors = {};
-  const v = {};
-  v.first_date = time.parseDate(body.first_date);
-  v.last_date = text(body.last_date) ? time.parseDate(body.last_date) : v.first_date;
-  if (!v.first_date) errors.first_date = T('room.err.date');
-  if (text(body.last_date) && !v.last_date) errors.last_date = T('room.err.date');
-  for (const f of ['start_time', 'end_time']) {
-    v[f] = text(body[f]) ? time.parseTime(body[f]) : null;
-    if (text(body[f]) && !v[f]) errors[f] = T('room.err.time');
-  }
-  if (v.first_date && v.last_date) {
-    if (!admin && v.first_date < time.todayIn(config.timezone)) errors.first_date = T('room.err.past');
-    if (v.last_date < v.first_date) errors.last_date = T('room.err.order');
-    else if (time.daysBetween(v.first_date, v.last_date) > 366) errors.last_date = T('room.err.too_long');
-    else if (v.last_date === v.first_date && v.end_time && v.end_time <= (v.start_time || '00:00')) errors.end_time = T('room.err.order_time');
-  }
+  const { v, errors } = span.read(body, { lang, admin });
   const n = int(body.persons, { min: 1, max: 1000000 });
-  if (n.error) errors.persons = T('booking.err.quantity_int');
+  if (n.error) errors.persons = i18n.t(lang, 'booking.err.quantity_int');
   v.persons = n.value;
   return { v, errors };
 }
@@ -125,12 +110,15 @@ const refs = (t) => ({ location_id: t.kind === 'room' ? t.id : null, combination
 /** Raum samt Zusätzen; ohne Preis des Raums offen */
 const withExtra = (cents, rows) => (cents == null ? null : cents + addons.sumOf(rows));
 
-/** Auftrag, Position und Raumbuchung anlegen, in der Transaktion conn. extra: Zusätze (Zeilen aus addons.choose). t: Raum bzw. Kombination → { id, token, number } */
-async function insert(conn, t, v, { lang, source, user = null, id = crypto.randomUUID(), extra = [] }) {
+/**
+ * Auftrag, Position und Raumbuchung anlegen, in der Transaktion conn. extra: Zusätze (Zeilen aus addons.choose). t: Raum bzw. Kombination
+ * orderId: in diesen Auftrag statt in einen neuen (Warenkorb) → { id, token, number }
+ */
+async function insert(conn, t, v, { lang, source, user = null, id = crypto.randomUUID(), extra = [], orderId = null }) {
   const token = crypto.randomBytes(32).toString('base64url');
-  const number = await orders.newNumber(conn);
-  await orders.create(conn, id, { ...v, access_token: token, number, currency: config.currency, lang, source, internal_note: v.staff_note });
-  await orders.addItem(conn, { id, order_id: id, kind: 'room', label: t.name, total_cents: withExtra(v.price_cents, extra) });
+  const number = orderId ? null : await orders.newNumber(conn);
+  if (!orderId) await orders.create(conn, id, { ...v, access_token: token, number, currency: config.currency, lang, source, internal_note: v.staff_note });
+  await orders.addItem(conn, { id, order_id: orderId || id, kind: 'room', label: t.name, total_cents: withExtra(v.price_cents, extra), access_token: orderId ? token : null });
   await conn.query('INSERT INTO room_bookings SET ?', [{ id, ...pick(v, OWN), ...refs(t) }]);
   if (v.price_lines) await prices.saveLines(conn, id, v.price_lines);
   await addons.insert(conn, id, extra);
@@ -160,7 +148,7 @@ const paymentState = (options, cents) => ({
 const privacyUrl = async (lang) => (await require('../site-content/site-content.service').linkUrl('privacy', lang)) || config.booking.privacyUrl;
 
 /** Öffentliche Anfrage → { id, token, number } */
-async function create(targetId, body, { lang, source, json = null }) {
+async function create(targetId, body, { lang, source, json = null, cart = false }) {
   lang = i18n.pick(lang);
   const t = await targetOr404(targetId, lang);
   if (text(body.bk_hp)) throw new ValidationError({ request: i18n.t(lang, 'booking.err.rejected') }); // Falle für Bots
@@ -175,29 +163,23 @@ async function create(targetId, body, { lang, source, json = null }) {
     ...v, kind: 'request', status: 'requested', ...quoted(quote), privacy_accepted_at: privacy ? new Date() : null,
     payment_options: rules.usablePayment(t.rules.payment_options), payment_method: 'external',
   }, { lang, source, extra: picked.rows }));
-  await events.emit('room.requested', { id: r.id, source });
+  await events.emit('room.requested', { id: r.id, source, ...(cart ? { cart: true } : {}) });
   return r;
 }
 
 /* ---------- Laden ---------- */
 
-const COLS = `r.*, oi.order_id, oi.total_cents AS stored_cents, oi.total_cents - ${addons.sumSql('oi')} AS price_cents, ${addons.sumSql('oi')} AS addons_cents, ${orders.FIELDS.map((f) => `od.${f}`).join(', ')}, od.internal_note AS staff_note, DATE_FORMAT(r.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(r.last_date, '%Y-%m-%d') AS last_date,
+const COLS = `r.*, oi.order_id, oi.total_cents AS stored_cents, oi.total_cents - ${addons.sumSql('oi')} AS price_cents, ${addons.sumSql('oi')} AS addons_cents, ${orders.FIELDS.map((f) => `od.${f}`).join(', ')}, ${orders.ITEM_COLS}, od.internal_note AS staff_note, DATE_FORMAT(r.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(r.last_date, '%Y-%m-%d') AS last_date,
   TIME_FORMAT(r.start_time, '%H:%i') AS start_time, TIME_FORMAT(r.end_time, '%H:%i') AS end_time, u.name AS updated_by_name`;
 
-/** Zeitraum in Worten: 'Sa., 12.12.2026, 09:00–17:00' oder 'Fr., 11.12.2026, 18:00 – So., 13.12.2026' */
-function spanText(r, lang = i18n.MAIN) {
-  const day = (d) => time.formatDate(d, { weekday: true, lang });
-  if (!r.start_time && !r.end_time) return `${time.formatDateRange(r.first_date, r.last_date, lang)}, ${i18n.t(lang, 'time.all_day')}`;
-  if (r.first_date === r.last_date) return `${day(r.first_date)}, ${r.start_time || '00:00'}–${r.end_time || '24:00'}`;
-  return `${day(r.first_date)}${r.start_time ? `, ${r.start_time}` : ''} – ${day(r.last_date)}${r.end_time ? `, ${r.end_time}` : ''}`;
-}
+const spanText = span.text;
 
 /** Raumbuchungen mit Raum. Filter: id (auch Liste), token, status (Liste), from/to (berührt den Zeitraum) */
 async function find({ id = null, token = null, status = null, from = null, to = null, lang = i18n.MAIN, conn = db } = {}) {
   const where = [];
   const params = [];
   if (id) { where.push('r.id IN (?)'); params.push([].concat(id)); }
-  if (token) { where.push('od.access_token = ?'); params.push(token); }
+  if (token) { where.push(orders.TOKEN_WHERE); params.push(token, token); }
   if (status) { where.push('r.status IN (?)'); params.push(status); }
   if (from) { where.push('r.last_date >= ?'); params.push(from); }
   if (to) { where.push('r.first_date <= ?'); params.push(to); }
@@ -284,7 +266,7 @@ async function save(id, body, user) {
     tax = rate.value;
   }
   // Ohne Angabe gilt, was für den Raum eingestellt ist
-  const options = rules.PAYMENTS[body.payment_options] ? body.payment_options : t ? rules.usablePayment(t.rules.payment_options) : 'external';
+  const options = old && flow.isManaged(old) ? old.payment_options : rules.PAYMENTS[body.payment_options] ? body.payment_options : t ? rules.usablePayment(t.rules.payment_options) : 'external';
   // Preis aus der Preisliste (neu ohne Eingabe oder „neu berechnen“), unverändert oder frei vereinbart
   const fresh = !old ? price == null : body.recalc === '1';
   const group = text(body.price_group) || null;
@@ -323,21 +305,25 @@ async function save(id, body, user) {
 
 /** Änderung speichern; bei Zugesagtem Zahlung und Rechnung nachziehen */
 async function saveChanges(old, t, row, user, { before, after, force }) {
+  const managed = flow.isManaged(old); // Zahlung und Rechnung führt der Auftrag
+  let opened = false;
   const fixed = old.status === 'confirmed';
   const settled = ['paid', 'refunded'].includes(old.payment_status);
   const total = withExtra(row.price_cents, after);
   const changed = total !== old.total_cents || INVOICED.some((k) => (row[k] == null ? null : row[k]) !== (old[k] == null ? null : old[k]));
   const billing = row.payment_options !== old.payment_options;
-  const pay = fixed && !settled ? paymentState(row.payment_options, total) : {};
+  const pay = fixed && !settled && !managed ? paymentState(row.payment_options, total) : {};
   // Schon gewählte Online-Zahlung bei „Online oder Rechnung“ bleibt
   if (pay.payment_method === 'invoice' && row.payment_options === 'both' && old.payment_method === 'online') delete pay.payment_method;
   await addons.inLine(fixed ? after : [], () => withRooms([...old.target.ids, ...t.ids], async (conn) => {
     if (fixed) await addons.lock(conn, after);
     if (fixed && ['first_date', 'start_time', 'last_date', 'end_time', 'persons'].some((k) => row[k] !== old[k])) await roomAddons.claim(conn, { ...row, id: old.id, target: t }, after, { force });
+    const orderBefore = managed ? await orders.findById(old.order_id, conn) : null;
     await roomAddons.saveAdjusted(conn, before, after);
     if (!await update(conn, old.id, { ...row, ...pay }, user.id, [old.status])) throw new ValidationError({ request: 'Der Status hat sich inzwischen geändert. Bitte neu ansehen.' });
     await conn.query('UPDATE order_items SET label = ? WHERE id = ?', [t.name, old.id]);
-    if (fixed && (changed || billing)) {
+    if (managed) ({ opened } = await flow.settle(conn, orderBefore, { user, always: fixed && changed }));
+    else if (fixed && (changed || billing)) {
       const order = await orders.findById(old.order_id, conn);
       await sections.onReduce(conn, order, { oldTotal: old.total_cents || 0, newTotal: row.payment_options === 'external' ? 0 : total || 0, refund: 0, user });
     }
@@ -345,6 +331,7 @@ async function saveChanges(old, t, row, user, { before, after, force }) {
   if (!fixed || !(changed || billing)) return;
   await events.emit('order.changed', { id: old.order_id, itemId: old.id, notify: false, userId: user.id });
   // Jetzt erst ein Betrag bzw. eine Rechnung: wie bei einer Zusage
+  if (opened) await events.emit('order.confirmed', { id: old.order_id, itemId: old.id, notify: false, userId: user.id });
   if (!settled && old.payment_status === 'none' && pay.payment_status === 'open') await emitFixed(await getOr404(old.id), { notify: false, userId: user.id });
 }
 
@@ -355,6 +342,7 @@ const ACTIONS = { confirm: [['requested', 'pending', 'expired'], 'confirmed'], d
 async function decide(id, action, body, user) {
   const [from, to] = ACTIONS[action];
   const old = await getOr404(id);
+  if (flow.isManaged(old)) return decideManaged(old, action, body, user);
   const reply = text(body.reply);
   const errors = {};
   if (reply && reply.length > 5000) errors.reply = 'Höchstens 5000 Zeichen.';
@@ -388,6 +376,14 @@ async function decide(id, action, body, user) {
   if (action === 'cancel') await events.emit('order.cancelled', { id: old.order_id, itemId: id, notify, userId: user.id });
 }
 
+/** In einem Auftrag mit gemeinsamer Zahlung: einzeln stornieren geht, zugesagt wird dort alles zusammen */
+async function decideManaged(old, action, body, user) {
+  if (action !== 'cancel') throw new ValidationError({ request: `Dieser Raum gehört zum Auftrag ${old.number} mit gemeinsamer Zahlung. Bitte dort bestätigen.` });
+  const reply = text(body.reply);
+  if (reply && reply.length > 5000) throw new ValidationError({ reply: 'Höchstens 5000 Zeichen.' });
+  await flow.cancel(old.order_id, old.id, { user, body, reply, notify: body.notify === '1' });
+}
+
 const stale = () => new ValidationError({ request: 'Der Status hat sich inzwischen geändert. Bitte neu ansehen.' });
 
 /** Stornieren samt Rechnung und Online-Zahlung. by: admin | booker (selbst, user null: ohne Gebühr, alles wird erstattet) */
@@ -406,6 +402,18 @@ async function confirmNew(id, body, user) {
 }
 
 /* ---------- API ---------- */
+
+const scalar = (v) => (v == null || typeof v === 'object' ? '' : String(v));
+
+/** JSON in die Felder des Formulars übersetzen, damit dieselben Prüfungen gelten */
+function bodyFromJson(raw) {
+  const json = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const who = json.requester && typeof json.requester === 'object' ? json.requester : {};
+  const body = { bk_hp: scalar(json.website), privacy: json.privacy_accepted === true ? '1' : '', terms: json.terms_accepted === true ? '1' : '', payment: scalar(json.payment) };
+  for (const f of ['first_date', 'start_time', 'last_date', 'end_time', 'persons', 'message', 'price_group']) body[f] = scalar(json[f]);
+  for (const f of ['first_name', 'last_name', 'company', 'email', 'phone', 'street', 'postal_code', 'city', 'country', 'vat_id']) body[f] = scalar(who[f]);
+  return { body, lang: json.lang, json };
+}
 
 /** Seite einer Anfrage: eigenes Frontend (ROOM_REQUEST_PAGE_URL) oder diese App */
 const pageUrl = (token) => (config.roomRequestPageUrl ? config.roomRequestPageUrl.replace('{token}', encodeURIComponent(token)) : `${config.publicUrl}/raumanfrage/${token}`);
@@ -438,5 +446,5 @@ const toApi = (r, lang) => ({
 });
 
 module.exports = {
-  STATUSES, ADDRESS, statusText, read, insert, update, cancelIn, emitFixed, paymentOptions, targets, targetOr404, billingProblem, priceText, priceLine, totalLine, privacyUrl, readSpan, create, confirmNew, quoted, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, sizeText: dimensions.text, money, moneyInput,
+  bodyFromJson, STATUSES, ADDRESS, statusText, read, insert, update, cancelIn, emitFixed, paymentOptions, targets, targetOr404, billingProblem, priceText, priceLine, totalLine, privacyUrl, readSpan, create, confirmNew, quoted, find, getOr404, byToken, counts, rivals, toForm, save, decide, spanText, pageUrl, targetToApi, toApi, sizeText: dimensions.text, money, moneyInput,
 };

@@ -6,6 +6,7 @@ const { text } = require('../../lib/input');
 const { HttpError, ValidationError } = require('../../lib/errors');
 const { withTransaction } = require('../../db/pool');
 const { money } = require('../../lib/money');
+const i18n = require('../../lib/i18n');
 const orders = require('../orders/orders.service');
 const orderRepo = require('../orders/orders.repository');
 const { parseAmount } = require('../pricing/pricing.service');
@@ -58,6 +59,23 @@ async function loadModes() {
   const [rows] = await db.query('SELECT provider, mode FROM payment_provider_settings');
   modes.clear();
   for (const r of rows) if (MODES[r.mode]) modes.set(r.provider, r.mode);
+  const [[s]] = await db.query('SELECT online_max_cents, over_limit FROM payment_settings WHERE id = 1');
+  if (s) limits = { max: s.online_max_cents == null ? null : Number(s.online_max_cents), over: OVER[s.over_limit] ? s.over_limit : 'invoice' };
+}
+
+/* Online-Zahlung höchstens bis zu einem Betrag (Kartenlimit, Gebühren), ebenfalls im Speicher */
+const OVER = { invoice: 'Auf Rechnung buchen', request: 'Nur als Anfrage' };
+let limits = { max: null, over: 'invoice' };
+
+async function saveLimit(body, user) {
+  const a = parseAmount(body.online_max);
+  if (a.error) throw new ValidationError({ online_max: a.error });
+  if (a.value === 0) throw new ValidationError({ online_max: 'Bitte einen Betrag über 0 angeben oder leer lassen.' });
+  const over = OVER[body.over_limit] ? body.over_limit : 'invoice';
+  await require('../../db/pool').query(
+    `INSERT INTO payment_settings (id, online_max_cents, over_limit, updated_by_user_id) VALUES (1, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE online_max_cents = VALUES(online_max_cents), over_limit = VALUES(over_limit), updated_by_user_id = VALUES(updated_by_user_id)`, [a.value, over, user.id]);
+  limits = { max: a.value, over };
 }
 
 const modeOf = (key) => {
@@ -128,7 +146,7 @@ function validReturnUrl(raw) {
   let u;
   try { u = new URL(s); } catch (err) { return null; }
   if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) return null;
-  const pages = [config.booking.pageUrl, config.roomRequestPageUrl].filter(Boolean).map((p) => new URL(p.replace('{token}', 'x')).origin);
+  const pages = [config.booking.pageUrl, config.roomRequestPageUrl, config.orderPageUrl].filter(Boolean).map((p) => new URL(p.replace('{token}', 'x')).origin);
   if (![...config.booking.returnOrigins, ...pages].includes(u.origin)) return null;
   u.hash = '';
   u.searchParams.delete('zahlung');
@@ -432,17 +450,20 @@ async function publicData(orderId) {
   if (!offered || !offered.length) return null;
   return {
     providers: offered, amount: await orders.payableAmount(order), preselect: order.payment_provider, holdUntil: order.hold_until,
+    // auf Rechnung wechseln, z. B. nach einer abgelehnten Karte
+    invoice: await orders.invoiceable(order),
     texts: orders.payTexts(order), expired: !order.hold_until && order.waiting,
   };
 }
 
 /** GET /api/bookings/:token: ob und womit sich der Auftrag jetzt online bezahlen lässt */
-async function apiData(orderId) {
+async function apiData(orderId, lang) {
   const d = await publicData(orderId);
   if (!d) return null;
   return {
     providers: d.providers.map((p) => ({ key: p.key, label: p.label, hint: p.hint || null })),
     amount: d.amount, preselect: d.preselect || null, hold_until: d.holdUntil,
+    invoice: d.invoice ? { label: i18n.t(lang, 'pay.to_invoice'), hint: i18n.t(lang, 'pay.to_invoice_hint') } : null, // POST …/:token/invoice
   };
 }
 
@@ -454,7 +475,7 @@ async function list(q) {
 
 module.exports = {
   onReduce,
-  STATUSES, REFUND_STATUSES, MODES, isEnabled, registerProvider, providers, providerOverview, labelOf, loadModes, modeOf, setMode,
+  STATUSES, REFUND_STATUSES, MODES, OVER, limit: () => limits, saveLimit, isEnabled, registerProvider, providers, providerOverview, labelOf, loadModes, modeOf, setMode,
   start, apply, refresh, handleReturn, handleWebhook, reconcile,
   refundable, refundManually, deliverRefund, cancelData, onCancel, adminData, publicData, apiData, list,
   validReturnUrl, frontendReturn,

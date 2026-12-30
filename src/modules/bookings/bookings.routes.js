@@ -3,6 +3,7 @@ const multer = require('multer');
 const config = require('../../config');
 const repo = require('./bookings.repository');
 const service = require('./bookings.service');
+const { limitToApi } = require('../orders/amounts');
 const manage = require('./booking-manage');
 const tickets = require('./booking-tickets');
 const i18n = require('../../lib/i18n');
@@ -82,7 +83,7 @@ async function byToken(token) {
 }
 
 // Hinweise nach Aktionen (Texte: page.notice.<key>)
-const PUBLIC_NOTICES = ['proof', 'paid', 'payment_pending', 'payment_failed', 'changed', 'unchanged', 'person_cancelled', 'cancelled'];
+const PUBLIC_NOTICES = ['proof', 'paid', 'payment_pending', 'payment_failed', 'by_invoice', 'changed', 'unchanged', 'person_cancelled', 'cancelled'];
 
 /** Seite der Buchenden; auch für Aktionen anderer Module (z. B. Nachweis nachreichen) mit Fehlern */
 async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
@@ -99,7 +100,7 @@ async function renderBookingPage(req, res, { errors = {}, status = 200 } = {}) {
     title: `${i18n.t(lang, b.kind === 'request' ? 'booking.kind.request' : 'booking.kind.booking')} ${b.number}`,
     ...d, token: req.params.token, isNew: req.query.neu === '1', errors, salutationLabels: await service.salutationNames(lang),
     sections: await service.extensions.publicSections(b, d.participants, lang),
-    manage: await manage.state(b, d.participants),
+    order: await require('../orders/order.pages').ref(b, lang), manage: await manage.state(b, d.participants),
     receivedHints: b.status === 'received' ? await service.receivedHints(lang) : null,
     statuses: service.STATUSES, paymentStatuses: service.PAYMENT_STATUSES, paymentMethods: service.PAYMENT_METHODS,
     paymentVisible: service.paymentVisible(b),
@@ -231,7 +232,8 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
       max_participants: ctx.maxPerBooking,
       participant_mode: ctx.quantity ? 'quantity' : 'names', // quantity: statt participants nur quantity bzw. tickets senden
       // payment: Wert für das Feld payment (Anbieter oder invoice); null = keine Wahl, auf Rechnung
-      payment: ctx.payment ? { invoice: ctx.payment.invoice, online: ctx.payment.online.map((p) => ({ key: p.key, label: p.label })) } : null,
+      // limit: Beträge darüber nur mit payment: 'invoice' (over invoice: gleich gebucht, request: zuerst Freigabe); note ist der Hinweis dazu
+      payment: ctx.payment ? { invoice: ctx.payment.invoice, online: ctx.payment.online.map((p) => ({ key: p.key, label: p.label })), limit: limitToApi(ctx.payment.limit, req.lang) } : null,
       // true: Feld voucher_code (Gutschein- oder Rabattcode) möglich; vorab prüfen mit POST /api/vouchers/check
       voucher: !!ctx.acceptsVoucher,
       // true: Freigabe notwendig, die Buchung steht zuerst auf „received“ (eingegangen) und wird vom Team bestätigt
@@ -246,6 +248,7 @@ api.get('/:id/bookings/options', asyncHandler(async (req, res) => {
  * Anfrage ohne Termin: /api/events/:ref/requests (ref = Slug oder Id; nur wenn booking.event_request in /api/events)
  * GET  …/requests/options → was angegeben werden muss
  * POST …/requests { booker: { salutation, first_name, last_name, email, phone, company }, quantity, message, terms_accepted, privacy_accepted, website, lang }
+ * POST …/requests/check, gleiche Angaben → { ready, errors, summary }: prüft nur, legt nichts an
  *   → 201 die Anfrage (wie GET /api/bookings/:token, occurrence: null) mit token und page_url; 422 { errors }
  */
 const eventApi = express.Router();
@@ -266,11 +269,27 @@ eventApi.get('/:ref/requests/options', asyncHandler(async (req, res) => {
   });
 }));
 
+function eventRequestInput(req) {
+  const json = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  return {
+    lang: json.lang != null ? String(json.lang) : req.lang,
+    body: service.bodyFromJson({ ...json, participants: [], quantity: json.quantity == null ? '' : json.quantity }),
+  };
+}
+
+eventApi.post('/:ref/requests/check', asyncHandler(async (req, res) => {
+  const { body, lang } = eventRequestInput(req);
+  try {
+    res.json({ data: await service.checkEventRequest(req.params.ref, body, { lang }) });
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    res.json({ data: { ready: false, errors: err.errors, summary: null } });
+  }
+}));
+
 eventApi.post('/:ref/requests', asyncHandler(async (req, res) => {
   try {
-    const json = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-    const lang = json.lang != null ? String(json.lang) : req.lang;
-    const body = service.bodyFromJson({ ...json, participants: [], quantity: json.quantity == null ? '' : json.quantity });
+    const { body, lang } = eventRequestInput(req);
     const r = await service.createEventRequest(req.params.ref, body, { source: 'api', lang });
     const b = await repo.findById(r.id);
     res.status(201).json({ data: { ...(await service.toApiFull(b, b.lang)), token: r.token, url: `/buchung/${r.token}`, page_url: service.pageUrl(r.token) } });

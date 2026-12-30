@@ -1,0 +1,74 @@
+<%- include('partials/head') %>
+<% const base = '/admin/orders/' + o.id; const mailBox = mails && o.email ? '<label class="check small"><input type="checkbox" name="notify" value="1" checked> Person per E-Mail benachrichtigen</label>' : ''; %>
+<p class="crumb"><a href="/admin/orders">‹ Aufträge</a></p>
+<div class="pagehead"><h1>Auftrag <%= o.number %></h1><span class="pill bk-<%= o.status %>"><%= statusText %></span></div>
+<% if (notice) { %><p class="notice ok"><%= notice %></p><% } %>
+<% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+<% if (linked.length) { %><p class="notice">Gemeinsam bestellt mit <% linked.forEach((x, i) => { %><%= i ? ', ' : '' %><% if (x.url && canPath(x.url, 'GET')) { %><a href="<%= x.url %>"><b><%= x.number %></b></a><% } else { %><b><%= x.number %></b><% } %> (<%= x.title %>, <%= x.status_text %>)<% }) %>. Jeder Auftrag wird für sich entschieden und bezahlt.</p><% } %>
+<div class="layout">
+  <div class="panel">
+    <h2>Positionen</h2>
+    <div class="scroll"><table class="table small">
+      <thead><tr><th>Was</th><th>Stand</th><th class="num">Betrag</th></tr></thead>
+      <tbody><% o.positions.forEach((p) => { %><tr<%= p.state === 'ended' ? ' class=inactive' : '' %>>
+        <td><% if (p.admin_url && canPath(p.admin_url, 'GET')) { %><a href="<%= p.admin_url %>"><b><%= p.title %></b></a><% } else { %><b><%= p.title %></b><% } %><% if (p.when) { %><div class="muted"><%= p.when %></div><% } %>
+          <% if (p.lines.length > 1) p.lines.forEach((l) => { %><div class="muted"><%= l.label %>: <%= formatMoneyBooking(l.total_cents) %></div><% }) %>
+          <% if (p.stamp) { %><div class="muted"><%= p.stamp %></div><% } %><% if (p.reply) { %><div class="muted">Unsere Antwort: <%= p.reply %></div><% } %>
+          <% if (write) { (p.actions || []).forEach((a) => { %><form method="post" action="<%= base %>/items/<%= p.id %>/action"><input type="hidden" name="action" value="<%= a.key %>"><button class="btn ghost sm"><%= a.label %></button></form><% }); %>
+          <% if (live.length > 1 && p.state === 'fixed') { %><form method="post" action="<%= base %>/items/<%= p.id %>/cancel" class="stack" onsubmit="return confirm(<%= JSON.stringify('Nur „' + p.title + '“ stornieren? Der Rest bleibt gebucht. Eine Rechnung wird neu ausgestellt, eine Online-Zahlung anteilig erstattet.') %>)"><button class="btn ghost sm danger">Stornieren</button><%- mailBox %></form><% } } %></td>
+        <td><span class="pill bk-<%= p.status %>"><%= p.status_text %></span></td>
+        <td class="num"><% if (p.state === 'ended') { %><s><%= p.total_cents == null ? '–' : formatMoneyBooking(p.total_cents) %></s><% } else { %><%= p.total_cents == null ? 'offen' : formatMoneyBooking(p.total_cents) %><% } %></td>
+      </tr><% }) %></tbody>
+      <tfoot><tr><td colspan="2"><b>Summe</b></td><td class="num"><b><%= o.total_cents == null ? 'offen' : formatMoneyBooking(o.total_cents) %></b></td></tr>
+        <% taxes.forEach((x) => { %><tr class="muted"><td colspan="2">darin USt. <%= String(x.rate).replace('.', ',') %> %</td><td class="num"><%= formatMoneyBooking(x.tax) %></td></tr><% }) %>
+        <% if (o.voucher_cents > 0) { %><tr><td colspan="2">Gutschein <%= o.voucher_code %></td><td class="num">−<%= formatMoneyBooking(o.voucher_cents) %></td></tr><tr><td colspan="2">Zu zahlen</td><td class="num"><%= formatMoneyBooking(due) %></td></tr><% } %></tfoot>
+    </table></div>
+    <h2>Kunde</h2>
+    <dl class="meta two">
+      <dt>Name</dt><dd><%= o.first_name %> <%= o.last_name %><%= o.company ? ', ' + o.company : '' %></dd>
+      <dt>E-Mail</dt><dd><a href="mailto:<%= o.email %>"><%= o.email %></a></dd>
+      <% if (o.phone) { %><dt>Telefon</dt><dd><%= o.phone %></dd><% } %>
+      <% if (o.street) { %><dt>Rechnungsadresse</dt><dd><%= o.street %>, <%= o.postal_code %> <%= o.city %><%= o.country ? ', ' + countryName(o.country) : '' %></dd><% } %>
+      <% if (o.vat_id) { %><dt>UID</dt><dd><%= o.vat_id %></dd><% } %>
+      <dt>Eingegangen</dt><dd><%= formatDateTime(o.created_at) %></dd>
+    </dl>
+    <% if (o.message) { %><h2>Nachricht</h2><p class="small pre"><%= o.message %></p><% } %>
+    <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: o }) %><% }) %>
+    <% if (mails) { %><h2>Nachrichten</h2>
+    <% if (!entries.length) { %><p class="small muted">Noch keine Nachrichten.</p><% } else { %><ul class="plain small"><% entries.forEach((e) => { %><li><%= formatDateTime(e.created_at) %>: <% if (canPath('/admin/messages/outbox/' + e.id, 'GET')) { %><a href="/admin/messages/outbox/<%= e.id %>"><%= e.payload.subject || e.label %></a><% } else { %><%= e.payload.subject || e.label %><% } %>, an <%= e.payload.to %> <span class="pill"><%= outboxStatuses[e.status] || e.status %></span></li><% }) %></ul><% } } %>
+  </div>
+  <aside class="panel side">
+    <% if (write && o.status === 'requested') { %>
+    <h2>Zusagen</h2>
+    <form method="post" action="<%= base %>/confirm" class="stack">
+      <label class="field<%= errors.price ? ' err' : '' %>"><span class="lbl">Preis (brutto)</span><input name="price" inputmode="decimal" value="<%= form.price != null ? form.price : priceInput %>"><small class="hint">0 = ohne Berechnung</small></label>
+      <label class="field"><span class="lbl">USt.-Satz in %</span><input name="tax_rate" inputmode="decimal" value="<%= form.tax_rate || '' %>"><small class="hint">Leer = wie in der Preisliste</small></label>
+      <label class="field"><span class="lbl">Nachricht dazu (optional)</span><textarea name="reply" rows="3"><%= form.reply || '' %></textarea></label>
+      <% if (errors.stock) { %><label class="check"><input type="checkbox" name="force" value="1"> Auch ohne Bestand zusagen</label><% } %>
+      <%- mailBox %><button class="btn ok">Zusagen</button>
+    </form>
+    <h2>Absagen</h2>
+    <form method="post" action="<%= base %>/decline" class="stack"><label class="field"><span class="lbl">Nachricht dazu (optional)</span><textarea name="reply" rows="3"></textarea></label><%- mailBox %><button class="btn ghost danger">Absagen</button></form>
+    <% } %>
+    <% if (write && ['pending', 'expired'].includes(o.status)) { %>
+    <h2>Online-Zahlung offen</h2>
+    <p class="small"><% if (o.hold_until) { %>Alles ist bis <b><%= formatDateTime(o.hold_until) %></b> reserviert und verfällt danach von selbst.<% } else { %>Nicht bezahlt, alles ist wieder frei. Die Person kann über ihren Link noch bezahlen, solange es verfügbar ist.<% } %></p>
+    <form method="post" action="<%= base %>/invoice" class="stack">
+      <% if (errors.payment) { %><label class="check"><input type="checkbox" name="force" value="1"> Auch ohne freien Platz bzw. Bestand</label><% } %>
+      <%- mailBox %><button class="btn ghost">Auf Rechnung bestätigen</button></form>
+    <% } %>
+    <h2 id="zahlung">Zahlung</h2>
+    <p class="small"><%= paymentLabel %><br><b><%= paymentStatuses[o.payment_status] %></b><%= o.paid_at ? ' am ' + formatDateTime(o.paid_at) : '' %></p>
+    <% if (write && o.total_cents > 0 && ['open', 'paid', 'refunded'].includes(o.payment_status) && o.status !== 'requested') { const set = (value, label) => { %><form method="post" action="<%= base %>/payment"><input type="hidden" name="payment_status" value="<%= value %>"><button class="btn ghost sm"><%= label %></button></form><% }; %>
+    <div class="stack"><% if (o.payment_status !== 'paid') set('paid', 'Als bezahlt markieren'); else { set('open', 'Doch nicht bezahlt'); set('refunded', 'Als erstattet markieren'); } %></div><% } %>
+    <% if (write && ['pending', 'expired', 'confirmed'].includes(o.status)) { %>
+    <h2>Ganzen Auftrag stornieren</h2>
+    <form method="post" action="<%= base %>/cancel" class="stack" onsubmit="return confirm('Alle Positionen dieses Auftrags stornieren?')"><% cancelSections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: o }) %><% }) %><%- mailBox %><button class="btn ghost danger">Alles stornieren</button></form>
+    <% } %>
+    <h2>Interne Notiz</h2>
+    <% if (!write) { %><p class="small"><%= o.internal_note || '–' %></p><% } else { %>
+    <form method="post" action="<%= base %>/note" class="stack"><textarea name="internal_note" rows="4"><%= o.internal_note || '' %></textarea><button class="btn ghost sm">Notiz speichern</button></form><% } %>
+    <p class="small"><a href="<%= page %>" target="_blank" rel="noopener">Seite der bestellenden Person ↗</a></p>
+  </aside>
+</div>
+<%- include('partials/foot') %>

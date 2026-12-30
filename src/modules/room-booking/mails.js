@@ -3,7 +3,7 @@ const config = require('../../config');
 const i18n = require('../../lib/i18n');
 const service = require('./requests.service');
 const addons = require('../orders/addons');
-const { paymentProviders } = require('../orders/amounts');
+const { paymentProviders, overLimit } = require('../orders/amounts');
 
 const WITH_ADDONS = ['room_request_received', 'room_request_confirmed', 'room_booking_confirmed', 'staff_room_request', 'staff_room_booking'];
 const PLACEHOLDERS = [
@@ -255,6 +255,7 @@ const link = (url) => `<a href="${esc(url)}">${esc(url)}</a>`;
 
 /** Zugesagt, online bezahlbar und noch offen: Bitte mit Link zur Bezahlung */
 const payLine = (r, lang) => (r.status === 'confirmed' && ['online', 'both'].includes(r.payment_options) && r.payment_status === 'open' && r.total_cents > 0 && paymentProviders().length
+  && (r.payment_method === 'online' || !overLimit(r.total_cents))
   ? `<p>${esc(i18n.t(lang, 'msg.pay_online', { amount: service.money(r.total_cents, lang) }))} ${link(`${service.pageUrl(r.access_token)}#bezahlen`)}</p>` : '');
 
 /** Werte der Platzhalter → { text, html } */
@@ -290,12 +291,13 @@ const DECIDED = { confirmed: 'room_request_confirmed', declined: 'room_request_d
 function register(events) {
   const messages = require('../messages/messages.service');
   messages.registerTemplates(SET);
-  events.on('room.requested', async ({ id, source }) => {
+  events.on('room.requested', async ({ id, source, cart }) => {
     if (source === 'admin') return; // vom Team angelegt, es weiß schon Bescheid
-    await messages.queueTemplate('room_request_received', id);
+    if (!cart) await messages.queueTemplate('room_request_received', id);
     await messages.queueTemplate('staff_room_request', id);
   });
-  events.on('room.booked', async ({ id }) => {
+  events.on('room.booked', async ({ id, cart }) => {
+    if (cart) return; // gemeinsame Mail zum Auftrag (orders/mails)
     await messages.queueTemplate('room_booking_confirmed', id);
     await messages.queueTemplate('staff_room_booking', id);
   });

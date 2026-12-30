@@ -1,6 +1,6 @@
 # Konzept: Aufträge, Produkte und Warenkorb
 
-Stand 29.12.2026. Die Grundfragen sind entschieden (Kapitel 12). Gebaut sind die Schritte 1 bis 4.
+Stand 29.12.2026. Die Grundfragen sind entschieden (Kapitel 12). Gebaut sind die Schritte 1 bis 4. Kapitel 13 (Anbindungen) ist ein Vorschlag vom 30.12.2026.
 
 ## 1. Ziel
 
@@ -78,6 +78,7 @@ Ein neues Modul, etwa Verleih oder Übernachtung, muss nur diese Fragen beantwor
 | **Freie Uhrzeiten** | neu, später | Buchungen | Slots statt fester Termine |
 | **Versand** | neu, später | Produkte | Lieferadresse, Versandkosten |
 | **Sitzplätze** | neu, später | Buchungen, Raumpläne | Tisch- und Sitzplatzwahl |
+| **Anbindungen** | neu, später | – | Aufträge an Warenwirtschaft und Buchhaltung übergeben (Kapitel 13) |
 
 Preise, Voraussetzungen, Buchungsfragen, Anreden, Check-in, Berichte und Kalender bleiben eigene Module. Preise und Berichte bekommen Räume und Produkte als weitere Ziele. Die übrigen gelten weiter nur für Termine.
 
@@ -173,7 +174,7 @@ Eine Tagungspauschale ist eine Position mit enthaltenen Zusätzen zum Gesamtprei
 
 Beispiel: Seminar für 300 € direkt, Festsaal für 5.000 € auf Anfrage.
 
-1. Der Kunde sendet einen Auftrag ab und zahlt 300 €. Das Seminar ist fest.
+1. Der Kunde sendet den Warenkorb ab und zahlt 300 €. Daraus entstehen zwei verknüpfte Aufträge: Seminar und Saalanfrage. Das Seminar ist fest.
 2. Eine Mail zeigt beides: „gebucht“ und „in Prüfung“.
 3. Das Team sagt den Saal zu.
 4. Der Kunde bekommt je nach Einstellung einen Zahlungslink oder eine Rechnung über 5.000 € (Einzelheiten unten).
@@ -255,11 +256,14 @@ Jeder Schritt ist für sich lauffähig und wird einzeln übernommen.
 
 **Preise für Räume:** Räume und Kombinationen haben Preislisten aus dem Modul „Preise“ mit Preisgruppen, Steuersatz je Zeile und Bedingungen (Wochentag, Uhrzeit, Dauer, Saison, Frühbucher). Die Berechnung für frei gewählte Zeiträume liegt allgemein im Modul „Preise“ und ist für Schritt 6 (freie Uhrzeiten) wiederverwendbar. Preisgruppen gelten je Buchung und werden nicht geprüft.
 
+**Stand Schritt 5:** Produkte lassen sich einzeln kaufen oder ausleihen. Der Warenkorb nimmt Termine, Räume und Produkte gemeinsam auf, zeigt vor dem Absenden eine Zusammenfassung mit zwei Summen und legt verknüpfte Aufträge an. Rechnung, Mail, Teilstorno und anteilige Erstattung laufen je Auftrag. Das Beispiel aus Kapitel 7 ist durchgespielt, bezahlt nur mit der Testzahlung. Die Kasse im Frontend fehlt noch.
+
+**Warenkorb als Modul (entschieden am 30.12.2026):** Das Modul „Warenkorb“ schaltet nur das Sammeln ein, Vorgabe aus. „Zur Kasse“ gibt es immer, für einen Termin, einen Raum oder ein Produkt samt Zusätzen, und nimmt nur, was man gerade ansieht. Die Zusammenfassung vor dem Bezahlen kommt damit auch ohne das Modul. Ist hier nichts zu zahlen, bleibt das einfache Formular. Mit dem Modul steht „In den Warenkorb“ bei allem, auch bei Anfragen, sonst wäre der gemischte Warenkorb aus Kapitel 7 nicht möglich.
+
 Offen für die nächsten Schritte:
 - **Räume und Termine:** Wer im Backend einen Termin in einen direkt gebuchten Raum legt, bekommt wie bisher nur einen Hinweis.
-- **Schritt 4, gebaut:** Zusätze zu Terminen und Räumen. Noch nicht dabei: Pakete mit Gesamtpreis, Varianten, „eines aus einer Gruppe“, Einstellungen je Produktgruppe und Ändern der Zusätze durch die Buchenden. Kommt nach der Zahlung etwas Kostenpflichtiges dazu, braucht es eine zweite Zahlung je Auftrag; das kommt mit Schritt 5.
-- **Schritt 5:** Vorlagen „Rechnung“ und „Storno-Rechnung“ sprechen von „Ihrer Buchung“ und „am {{termin}}“. Für Aufträge ohne Termin (Produkte) braucht es einen passenden Text.
-- **Schritt 5:** Eine von mehreren Positionen stornieren, mit neuer Rechnung über den Rest, sowie mehrere Zahlungen je Auftrag. Die Datenbank ist vorbereitet, die Abläufe gibt es noch nicht.
+- **Schritt 4, gebaut:** Zusätze zu Terminen und Räumen. Noch nicht dabei: Pakete mit Gesamtpreis, Varianten, „eines aus einer Gruppe“, Einstellungen je Produktgruppe und Ändern der Zusätze durch die Buchenden. Kommt nach der Zahlung etwas Kostenpflichtiges dazu, braucht es eine zweite Zahlung je Auftrag; das ist noch offen.
+- **Schritt 5, gebaut:** Noch nicht dabei: Anzahlung und mehrere Zahlungen je Auftrag, eigene Zahlungsfrist mit Erinnerung nach einer Zusage, Gutscheine für Räume und Produkte (Wertgutscheine gelten für den ganzen fest gebuchten Teil), Ändern der Mengen nach der Bestellung, Kassenbeleg und Versand.
 
 **Größtes Risiko** sind die Schritte 1 und 2, weil sie den Geldweg berühren, ohne dass man etwas Neues sieht. Dafür wird danach jeder weitere Schritt deutlich kleiner.
 
@@ -294,6 +298,99 @@ Offen für die nächsten Schritte:
 | Warenkorb auf mehreren Geräten | vorerst nicht |
 | Versand | nicht zum Start, zuerst Abholung und Ausgabe vor Ort |
 
-**Vorschlag, noch zu bestätigen:** die Bezahlung im gemischten Warenkorb (Kapitel 7). Wird erst mit Schritt 5 gebaut. Schritt 2 sieht aber schon mehrere Zahlungen je Auftrag und ihre Zuordnung zu Positionen vor.
+**Entschieden am 30.12.2026 (Schritt 5)**
+
+| Frage | Entscheidung |
+|---|---|
+| Aufteilung | Alles direkt Buchbare wird ein Auftrag, jede Anfrage ein eigener mit eigener Nummer. Beide verweisen aufeinander, die Person bekommt eine gemeinsame Mail. |
+| Bezahlung | Nur was fest ist, wird sofort bezahlt. Angefragtes erst nach der Zusage, per Zahlungslink oder Rechnung. |
+| Hohe Beträge | Einstellbare Grenze für Online-Zahlung. Darüber je nach Einstellung „auf Rechnung buchen“ (Vorgabe) oder „nur als Anfrage“. |
+| Zusammenfassung | Vor dem verbindlichen Absenden und Bezahlen zeigt die Kasse alles noch einmal. |
+
+Vorgemerkt: Anzahlung (braucht mehrere Zahlungen je Auftrag).
 
 **Rechtlich vor dem Shop-Start klären** (Steuerberatung, Rechtsberatung): Rücktrittsrecht bei Waren, Steueraufteilung bei Paketen und Registrierkasse beim Verkauf vor Ort gegen Bargeld.
+
+## 13. Anbindungen an Warenwirtschaft und Buchhaltung
+
+Stand 30.12.2026, noch nichts davon gebaut. Gebucht wird bei uns, weiterverarbeitet im System des Kunden. Bekannt sind bisher SAP, Navision/Dynamics und WinLine von mesonic.
+
+**Abgrenzung:** „Externe Buchungssysteme“ sind der umgekehrte Fall, dort wird außerhalb gebucht. „Abrechnung außerhalb“ heißt, dass bei uns keine Rechnung und keine Zahlung entsteht. Weitergegeben wird dabei heute nichts.
+
+### Module
+
+Ein Grundmodul und darauf ein kleines Modul je System, wie bei den Zahlungsanbietern. Jede Installation schaltet nur ihr System ein.
+
+| Modul | Aufgabe |
+|---|---|
+| **Anbindungen** (Grundmodul) | wann übertragen wird, Warteschlange, Zuordnungen, Status am Auftrag, Rückmeldungen übernehmen |
+| **Datei/Webhook** | allgemeiner Weg für alle übrigen Systeme und zum Testen |
+| **SAP**, **Dynamics**, **WinLine** | Anmeldung, Übersetzung in das Format des Systems, Rückmeldungen lesen |
+
+Das Grundmodul kennt nur Aufträge. Ob ein Termin, ein Raum oder ein Zusatz dahintersteht, spielt keine Rolle.
+
+### Wer schreibt die Rechnung?
+
+Je Installation genau ein System, sonst entstehen doppelte Belege und zwei Nummernkreise.
+
+| Betriebsart | Rechnung | Was wir übergeben |
+|---|---|---|
+| **A** | bei uns | fertige Rechnungen und Storno-Rechnungen |
+| **B** | im System des Kunden | Aufträge; Rechnungsnummer, PDF und Zahlungsstand kommen zurück |
+
+Die Online-Zahlung kann in beiden Fällen bei uns bleiben und wird weitergemeldet. In Betriebsart B bleibt das Modul „Rechnungen“ aus.
+
+### Ablauf
+
+1. **Hinaus:** Wird ein Auftrag fest, geändert, storniert oder bezahlt, geht der ganze aktuelle Stand hinaus: Kunde, Positionen mit Zusätzen, Beträge, Steuersätze, Leistungszeitraum, Zahlung.
+2. **Nichts doppelt:** Jede Übertragung trägt die Auftragsnummer und einen fortlaufenden Stand. Kommt sie zweimal an, darf kein zweiter Beleg entstehen.
+3. **Fehler:** Wiederholt wird über die vorhandene Warteschlange. Ein Fehler beim Übertragen hält nie eine Buchung auf.
+4. **Zurück:** Kundennummer, Belegnummer, Rechnungs-PDF, „bezahlt“. Sichtbar am Auftrag und, soweit passend, auf der Seite der Buchenden.
+5. **Übersicht:** Am Auftrag steht „übertragen“, „wartet“ oder „fehlgeschlagen“, mit einem Knopf zum erneuten Senden, dazu eine Liste aller Fehler.
+
+**Beide Richtungen:** Läuft ein System im Haus des Kunden, erreicht unser Server es meist nicht. Dann holt es die Aufträge selbst bei uns ab und bestätigt sie, oder es bekommt eine Datei.
+
+### Zuordnungen
+
+- Artikelnummer, Erlöskonto und Kostenstelle an Veranstaltung, Raum und Produkt, mit einer Vorgabe für alles Übrige
+- Steuercode je Steuersatz
+- Zahlungsart, damit online Bezahltes auf dem richtigen Konto landet
+- Kunden: einzeln anlegen oder auf ein Sammelkonto buchen
+
+Fehlt eine Zuordnung, wird der Auftrag nicht halb übertragen, sondern als fehlgeschlagen gemeldet, mit dem Hinweis, was fehlt.
+
+### Datenschutz und Sicherheit
+
+- Übertragen wird nur, was für die Abrechnung nötig ist. Antworten auf Buchungsfragen und Nachweise bleiben bei uns.
+- Zugangsdaten stehen nur in der `.env`, wie bei den Zahlungsanbietern.
+- Abholen und Rückmelden gehen nur mit eigenem Schlüssel je System.
+
+### Die drei Systeme
+
+Einschätzung ohne Gewähr, vor dem Bauen an der Dokumentation des Herstellers zu prüfen.
+
+| System | Vor dem Bauen klären | Vermuteter Weg |
+|---|---|---|
+| **SAP** | S/4HANA, ECC oder Business One? Die Schnittstellen sind ganz verschieden. | Webdienst oder eine Zwischenschicht, die die SAP-Abteilung des Kunden vorgibt |
+| **Navision/Dynamics** | Business Central, ältere Navision-Version oder Dynamics 365 Finance? | bei Business Central ein Webdienst mit Microsoft-Anmeldung |
+| **WinLine** | Version, Lizenz, im Haus oder gehostet? | Import und Export über Dateien, je nach Version Webdienste |
+
+### Fragen an den Kunden
+
+1. Welches Produkt und welche Version, in der Cloud oder im Haus?
+2. Wer betreut das System, und gibt es einen Testmandanten?
+3. Betriebsart A oder B?
+4. Kunden einzeln anlegen oder Sammelkonto?
+5. Führt das System den Lagerbestand? Dann muss unser Bestand von dort kommen. Das ist ein eigener, größerer Block.
+
+### Bauschritte
+
+Unabhängig von den Schritten 5 bis 7, davor oder danach möglich. Auch ein Warenkorb ergibt am Ende einen Auftrag.
+
+| | Schritt | Fertig, wenn |
+|---|---|---|
+| **A1** | Grundmodul mit Zuordnungen und Übersicht, Datei/Webhook und Abholen | ein Auftrag samt Änderung und Storno bei einem Testempfänger genau einmal ankommt |
+| **A2** | erstes echtes System samt Rückmeldungen, sobald es einen Kunden und einen Testzugang gibt | im Testmandanten ein Beleg entsteht und seine Nummer bei uns steht |
+| **A3** | weitere Systeme | nach Bedarf |
+
+**Noch zu entscheiden:** Betriebsart (Annahme: B, die Anbindung soll aber beide können), welches System zuerst kommt und ob A1 vor Schritt 5 gebaut wird.

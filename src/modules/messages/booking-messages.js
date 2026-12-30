@@ -119,21 +119,24 @@ function changeHtml(change, lang, { staff = false, bookingLang = lang } = {}) {
 }
 
 const handlers = {
-  async 'booking.created'({ id, status, source, notify, userId, eventRequest }) {
+  async 'booking.created'({ id, status, source, notify, userId, eventRequest, cart }) {
     // Wartet auf die Online-Zahlung: Mails erst, wenn bezahlt ist (booking.confirmed mit via: 'payment')
     if (status === 'pending') return;
     const key = eventRequest ? 'event_request_received' : CREATED[status];
-    if (key && notify !== false) await queueForBooking(key, id, userId ? { userId } : undefined);
+    // Aus dem Warenkorb: eine gemeinsame Mail zu allem (orders/mails); ans Team geht nur, was es noch entscheiden muss, einzeln
+    if (key && notify !== false && !cart) await queueForBooking(key, id, userId ? { userId } : undefined);
     // In der Verwaltung angelegt: das Team weiß es schon
-    if (source !== 'admin') await queueForBooking('staff_new_booking', id);
+    if (source !== 'admin' && !(cart && status === 'confirmed')) await queueForBooking('staff_new_booking', id);
   },
-  async 'booking.confirmed'({ id, from, notify, userId, via }) {
-    const paidNow = via === 'payment' && ['pending', 'expired'].includes(from);
+  async 'booking.confirmed'({ id, from, notify, userId, via, cart }) {
+    if (cart) return;
+    const paidNow = ['payment', 'invoice'].includes(via) && ['pending', 'expired'].includes(from);
     if (paidNow) await queueForBooking('staff_new_booking', id);
     if (notify === false) return;
     await queueForBooking(['requested', 'waitlisted'].includes(from) ? 'request_confirmed' : 'booking_confirmed', id, { userId });
   },
-  async 'booking.expired'({ id }) {
+  async 'booking.expired'({ id, cart }) {
+    if (cart) return;
     await queueForBooking('payment_expired', id);
   },
   async 'booking.declined'({ id, from, notify, userId }) {

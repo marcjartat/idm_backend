@@ -13,6 +13,7 @@
   <% if (b.status === 'received' && receivedHints) { const rh = (receivedHints.note || '') + (b.payment_method === 'online' && b.total_cents > 0 ? receivedHints.online || '' : ''); if (rh) { %><div class="notice warn prose"><%- rh %></div><% } } %>
   <% if (['pending', 'expired'].includes(b.status)) { %><p class="notice warn"><%= t(b.status === 'pending' ? 'page.pending_note' : 'page.expired_note') %> <% if (sections.some((s) => s.name === 'payments')) { %><a href="#bezahlen"><%= t('page.pay_now') %></a><% } %></p><% } %>
   <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+  <% if (locals.order && order) { %><p class="notice"><%= t('cart.part_of', { number: order.number }) %> <a href="<%= order.url %>"><%= t('cart.to_order') %></a></p><% } %>
   <div class="pagehead">
     <h1><%= t(b.status === 'confirmed' ? 'page.title_confirmed' : isReq ? 'booking.kind.request' : 'booking.kind.booking') %> <%= b.number %></h1>
     <span class="pill bk-<%= b.status %>"><%= t('booking.status.' + b.status) %></span>

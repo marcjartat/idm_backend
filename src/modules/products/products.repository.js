@@ -1,9 +1,9 @@
 const db = require('../../db/pool');
 
-const FIELDS = ['group_id', 'name', 'text', 'kind', 'stock', 'booking_mode', 'counting', 'max_quantity', 'is_active', 'sort_order'];
+const FIELDS = ['group_id', 'name', 'text', 'kind', 'stock', 'booking_mode', 'sell_single', 'counting', 'max_quantity', 'is_active', 'sort_order'];
 const COLUMNS = ['event_id', 'occurrence_id', 'location_id', 'combination_id'];
 
-const hydrate = (r) => ({ ...r, is_active: !!r.is_active });
+const hydrate = (r) => ({ ...r, is_active: !!r.is_active, sell_single: !!r.sell_single });
 
 /* ---------- Produkte ---------- */
 
@@ -20,7 +20,7 @@ async function list({ ids = null, active = false } = {}) {
 
 async function find(id) {
   const [rows] = await db.query(
-    `SELECT p.*, cu.name AS created_by_name, uu.name AS updated_by_name, (SELECT COUNT(*) FROM order_addons a WHERE a.product_id = p.id) AS usage_count
+    `SELECT p.*, cu.name AS created_by_name, uu.name AS updated_by_name, (SELECT COUNT(*) FROM order_addons a WHERE a.product_id = p.id) + (SELECT COUNT(*) FROM product_sales s WHERE s.product_id = p.id) AS usage_count
        FROM products p LEFT JOIN users cu ON cu.id = p.created_by_user_id LEFT JOIN users uu ON uu.id = p.updated_by_user_id WHERE p.id = ?`, [id]);
   return rows[0] ? hydrate(rows[0]) : null;
 }
@@ -37,6 +37,14 @@ async function nextSort() {
   const [[r]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) + 10 AS n FROM products');
   return Number(r.n);
 }
+
+/* ---------- Einzelverkauf: Einstellung ---------- */
+
+async function settings() {
+  const [[r]] = await db.query('SELECT * FROM product_settings WHERE id = 1');
+  return r || { payment_options: 'invoice' };
+}
+const saveSettings = (v, userId) => db.query('INSERT INTO product_settings SET id = 1, ? ON DUPLICATE KEY UPDATE ?', [{ ...v, updated_by_user_id: userId }, { ...v, updated_by_user_id: userId }]);
 
 /* ---------- Gruppen ---------- */
 
@@ -80,4 +88,4 @@ async function offersOf(productId) {
   return rows;
 }
 
-module.exports = { list, find, insert, update, remove, setImage, nextSort, groups, saveGroup, removeGroup, offersAt, saveOffers, copyOffers, offersOf };
+module.exports = { settings, saveSettings, list, find, insert, update, remove, setImage, nextSort, groups, saveGroup, removeGroup, offersAt, saveOffers, copyOffers, offersOf };

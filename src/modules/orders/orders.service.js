@@ -1,8 +1,10 @@
 const db = require('../../db/pool');
-const { HttpError } = require('../../lib/errors');
+const { HttpError, ValidationError } = require('../../lib/errors');
+const i18n = require('../../lib/i18n');
 const repo = require('./orders.repository');
 const kinds = require('./kinds');
 const amounts = require('./amounts');
+const flow = require('./flow');
 const access = require('../../lib/access');
 
 // Aufträge für Rechnung, Zahlung, Gutscheine und Nachrichten. Was die einzelnen Positionen können und wie ihre
@@ -13,6 +15,7 @@ const access = require('../../lib/access');
  *   items   Positionen: { id, kind, label, total_cents, title, from, to, status, status_text, state }
  *   title   Bezeichnung (mehrere Positionen: alle, durch Komma getrennt), label: „Buchung“ bzw. „Auftrag“
  *   from, to  gesamter Zeitraum
+ *   managed Zahlung und Storno führt der Auftrag selbst (flow.js), z. B. aus dem Warenkorb
  *   fixed   alles, was noch läuft, ist fest zugesagt; waiting: etwas wartet auf die Online-Zahlung (hold_until: bis wann)
  */
 async function load(id, { conn = db, lang = undefined } = {}) {
@@ -31,7 +34,7 @@ async function hydrate(order, { conn = db, lang = undefined } = {}) {
   const dates = (f) => live.map((i) => i[f]).filter(Boolean).sort();
   const waiting = live.filter((i) => i.state === 'waiting');
   return {
-    ...order, items,
+    ...order, items, managed: flow.isManaged(order),
     title: live.map((i) => i.title).join(', '),
     label: items.length === 1 && kinds.get(items[0].kind) ? kinds.get(items[0].kind).label : 'Auftrag',
     from: dates('from')[0] || null, to: dates('to').pop() || null,
@@ -68,9 +71,11 @@ async function lines(order, conn = db) {
 /* ---------- Seiten ---------- */
 
 // Die Seite, zu der ein Auftrag gehört, führt das Modul seiner ersten Position
-const pageKind = (order) => kinds.get(order.items[0] && order.items[0].kind);
+const pageKind = (order) => (flow.isManaged(order) ? require('./order.pages') : kinds.get(order.items[0] && order.items[0].kind));
+const ownAdminUrl = (id) => `/admin/orders/${id}`;
 
 const adminUrl = (order) => {
+  if (flow.isManaged(order)) return ownAdminUrl(order.id);
   const it = order.items[0];
   return it && kinds.isOn(it.kind) ? kinds.get(it.kind).adminUrl(it.id) : null;
 };
@@ -80,6 +85,7 @@ const renderPublic = (req, res, order, opts) => pageKind(order).renderPublic(req
 
 /** Seite des Auftrags in der Verwaltung mit Fehlermeldung zeigen */
 async function renderAdmin(req, res, orderId, opts) {
+  if (flow.isManaged(await repo.findById(orderId))) return require('./order.pages').renderAdmin(req, res, orderId, opts);
   const it = (await repo.itemsFor(orderId))[0];
   if (!it || !kinds.isOn(it.kind)) throw new HttpError(404, 'Auftrag nicht gefunden');
   return kinds.get(it.kind).renderAdmin(req, res, it.id, opts);
@@ -87,6 +93,7 @@ async function renderAdmin(req, res, orderId, opts) {
 
 /** Nach einer Aktion zurück zum Auftrag in der Verwaltung */
 async function adminRedirect(res, orderId, { notice, anchor, fallback }) {
+  if (flow.isManaged(await repo.findById(orderId))) return res.redirect(`${ownAdminUrl(orderId)}?notice=${notice}#${anchor}`);
   const it = (await repo.itemsFor(orderId))[0];
   res.redirect(it && kinds.isOn(it.kind) ? `${kinds.get(it.kind).adminUrl(it.id)}?notice=${notice}#${anchor}` : fallback);
 }
@@ -99,6 +106,7 @@ async function describe(orderIds) {
   const ids = [...new Set(orderIds)];
   if (!ids.length) return {};
   const items = await repo.itemsOf(ids);
+  const managed = await flow.managedAmong(ids);
   const info = {};
   for (const kind of new Set(items.map((i) => i.kind))) {
     const k = kinds.get(kind);
@@ -118,7 +126,7 @@ async function describe(orderIds) {
       out[it.order_id] = {
         title: d.title, status: d.status, status_text: d.status_text, discount_cents: d.discount_cents || 0,
         kind: it.kind, detail: d.detail || '', states: [state],
-        url: kinds.isOn(it.kind) ? kinds.get(it.kind).adminUrl(it.id) : null,
+        url: managed.has(it.order_id) ? ownAdminUrl(it.order_id) : kinds.isOn(it.kind) ? kinds.get(it.kind).adminUrl(it.id) : null,
       };
     }
   }
@@ -129,6 +137,7 @@ async function describe(orderIds) {
 
 /** Lässt sich der Auftrag jetzt online bezahlen? → Anbieter, die alle Positionen erlauben, oder null */
 async function payable(order) {
+  if (order.managed) return flow.payable(order);
   if (order.total_cents == null) return null; // Preis noch offen: nichts zu bezahlen
   let offered = null;
   for (const it of running(order.items)) {
@@ -141,12 +150,32 @@ async function payable(order) {
 }
 
 async function hold(order, provider) {
+  if (order.managed) return flow.hold(order.id, provider);
   for (const it of running(order.items)) await kinds.get(it.kind).hold(it.id, provider);
+}
+
+/** Lässt sich statt der offenen Online-Zahlung auf Rechnung wechseln? Nur, wenn alle Positionen es erlauben */
+async function invoiceable(order) {
+  if (order.managed) return flow.invoiceable(order);
+  const items = running(order.items);
+  if (!order.waiting) return false;
+  for (const it of items) {
+    const k = kinds.get(it.kind);
+    if (!k || !k.invoiceable || !await k.invoiceable(it.id)) return false;
+  }
+  return true;
+}
+
+async function toInvoice(order) {
+  if (!await invoiceable(order)) throw new ValidationError({ payment: i18n.t(order.lang, 'pay.err.no_invoice') });
+  if (order.managed) return flow.toInvoice(order.id);
+  for (const it of running(order.items)) await kinds.get(it.kind).toInvoice(it.id);
 }
 
 async function markPaid(orderId, { provider = null } = {}) {
   const order = await load(orderId);
   if (!order) throw new HttpError(404, 'Auftrag nicht gefunden');
+  if (order.managed) return flow.markPaid(orderId, { provider });
   for (const it of running(order.items)) {
     const k = kinds.get(it.kind);
     if (k && k.markPaid) await k.markPaid(it.id, { provider });
@@ -166,7 +195,7 @@ function split(order, cents) {
 }
 
 /** Hinweise an der Bezahl-Box, passend zu dem, was reserviert ist */
-const payTexts = (order) => ((order.items.length && pageKind(order).payTexts) || { held: 'pay.held_until', expired: 'pay.expired_note' });
+const payTexts = (order) => (order.managed ? { held: 'cart.held', expired: 'cart.expired' } : (order.items.length && pageKind(order).payTexts) || { held: 'pay.held_until', expired: 'pay.expired_note' });
 
 /* ---------- Liste in der Verwaltung ---------- */
 
@@ -202,6 +231,6 @@ async function list(q, user) {
 
 module.exports = {
   ...amounts, STATES, list, payTexts,
-  registerKind: kinds.registerKind, load, byToken, lines, adminUrl, pagePath, pageUrl, renderPublic, renderAdmin, adminRedirect, describe,
-  payable, hold, markPaid, split,
+  registerKind: kinds.registerKind, running, load, byToken, lines, adminUrl, pagePath, pageUrl, renderPublic, renderAdmin, adminRedirect, describe,
+  payable, hold, invoiceable, toInvoice, markPaid, split,
 };

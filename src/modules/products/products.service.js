@@ -26,11 +26,12 @@ async function available(p) {
 
 function read(body) {
   const errors = {};
-  const v = { name: text(body.name), text: richText(body.text), kind: body.kind, booking_mode: BOOKING[body.booking_mode] ? body.booking_mode : 'direct', counting: COUNTING[body.counting] ? body.counting : 'choice', group_id: text(body.group_id), is_active: body.is_active === '1' ? 1 : 0 };
+  const v = { name: text(body.name), text: richText(body.text), kind: body.kind, booking_mode: BOOKING[body.booking_mode] ? body.booking_mode : 'direct', sell_single: body.sell_single === '1' ? 1 : 0, counting: COUNTING[body.counting] ? body.counting : 'choice', group_id: text(body.group_id), is_active: body.is_active === '1' ? 1 : 0 };
   if (!v.name) errors.name = 'Bitte einen Namen angeben.';
   Object.assign(errors, lengthErrors(v, { name: 200 }));
   if (v.text && Buffer.byteLength(v.text) > 65535) errors.text = 'Der Text ist zu lang.';
   if (!KINDS[v.kind]) errors.kind = 'Bitte wählen.';
+  if (v.sell_single && v.kind === 'service') errors.sell_single = 'Dienstleistungen gibt es nur als Zusatz.';
   for (const [f, min] of [['stock', 0], ['max_quantity', 1], ['sort_order', 0]]) {
     const n = int(body[f], { min, max: 1000000 });
     if (n.error) errors[f] = n.error;
@@ -44,7 +45,7 @@ const str = (x) => (x == null ? '' : String(x));
 const toForm = async (p) => {
   const free = str(await available(p));
   return {
-    name: p.name, text: str(p.text), kind: p.kind, booking_mode: p.booking_mode, counting: p.counting, group_id: str(p.group_id), is_active: p.is_active ? '1' : '',
+    name: p.name, text: str(p.text), kind: p.kind, booking_mode: p.booking_mode, sell_single: p.sell_single ? '1' : '', counting: p.counting, group_id: str(p.group_id), is_active: p.is_active ? '1' : '',
     stock: free, stock_was: free, max_quantity: str(p.max_quantity), sort_order: str(p.sort_order),
   };
 };
@@ -97,6 +98,13 @@ async function setImage(id, upload, body, user) {
   if (p.image_file_id) await files.deleteIfUnreferenced(p.image_file_id);
 }
 
+/** Zahlungsarten beim Einzelverkauf */
+const PAYMENTS = { invoice: 'Auf Rechnung', online: 'Nur online', both: 'Online oder auf Rechnung' };
+async function saveSettings(body, user) {
+  if (!PAYMENTS[body.payment_options]) throw new ValidationError({ payment_options: 'Bitte wählen.' });
+  await repo.saveSettings({ payment_options: body.payment_options }, user.id);
+}
+
 /* ---------- Gruppen ---------- */
 
 async function saveGroup(id, body) {
@@ -110,4 +118,4 @@ async function saveGroup(id, body) {
   await repo.saveGroup(id || crypto.randomUUID(), { label, label_tr: t.json, sort_order: n.value == null ? all.reduce((m, g) => Math.max(m, g.sort_order), 0) + 10 : n.value });
 }
 
-module.exports = { KINDS, KIND_LABELS, BOOKING, COUNTING, tr, available, toForm, getOr404, save, remove, setImage, saveGroup };
+module.exports = { PAYMENTS, saveSettings, KINDS, KIND_LABELS, BOOKING, COUNTING, tr, available, toForm, getOr404, save, remove, setImage, saveGroup };

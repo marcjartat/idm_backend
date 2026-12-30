@@ -104,11 +104,11 @@ module.exports = {
       },
     });
     // Rechnungen und Zahlungen gehören zum Auftrag; die Buchung reicht ihn mit seinen Spalten weiter
-    const orderOf = (booking) => ({ ...booking, id: booking.order_id });
+    const orderOf = (booking) => orderSections.forItem({ ...booking, id: booking.order_id }, booking.id);
     orderSections.onRegister((s) => {
       const section = { name: s.name, isEnabled: s.isEnabled, adminView: s.adminView, publicView: s.publicView, cancelView: s.cancelView };
-      for (const f of ['adminData', 'publicData', 'cancelData']) if (s[f]) section[f] = (booking) => s[f](orderOf(booking));
-      if (s.apiData) section.apiData = (booking, participants, lang) => s.apiData(orderOf(booking), lang);
+      for (const f of ['adminData', 'publicData', 'cancelData']) if (s[f]) section[f] = (booking) => (orderSections.fits(s, orderOf(booking)) ? s[f](orderOf(booking)) : null);
+      if (s.apiData) section.apiData = (booking, participants, lang) => (orderSections.fits(s, orderOf(booking)) ? s.apiData(orderOf(booking), lang) : null);
       for (const f of ['onCancel', 'onReduce']) if (s[f]) section[f] = (conn, booking, ...rest) => s[f](conn, orderOf(booking), ...rest);
       service.extensions.extend(section);
     });

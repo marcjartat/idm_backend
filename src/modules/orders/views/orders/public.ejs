@@ -1,0 +1,30 @@
+<%- include('partials/head') %>
+<article class="public booking-doc">
+  <% if (notice) { %><p class="notice <%= noticeWarn ? 'warn' : 'ok' %>"><%= notice %></p><% } %>
+  <% if (Object.keys(errors).length) { %><p class="notice bad"><%= Object.values(errors).join(' ') %></p><% } %>
+  <div class="pagehead"><h1><%= t('cart.order') %> <%= o.number %></h1><span class="pill bk-<%= o.status %>"><%= t('booking.status.' + o.status) %></span></div>
+  <% const table = (x) => { %>
+  <div class="scroll"><table class="table small">
+    <thead><tr><th><%= t('summary.item') %></th><th></th><th class="num"><%= t('summary.amount') %></th></tr></thead>
+    <tbody><% x.positions.forEach((p) => { %><tr>
+      <td><% if (p.url) { %><a href="<%= p.url %>"><b><%= p.title %></b></a><% } else { %><b><%= p.title %></b><% } %><% if (p.when) { %><div class="muted"><%= p.when %></div><% } %>
+        <% if (p.lines.length > 1) p.lines.forEach((l) => { %><div class="muted"><%= l.label %>: <%= money(l.total_cents) %></div><% }) %>
+        <% if (p.reply) { %><p class="pre"><%= p.reply %></p><% } %></td>
+      <td><span class="pill bk-<%= p.status %>"><%= p.status_text %></span></td>
+      <td class="num"><% if (p.state === 'ended') { %><s><%= p.total_text %></s><% } else { %><%= p.total_text %><% } %></td>
+    </tr><% }) %></tbody>
+  </table></div>
+  <% }; table(o); %>
+  <dl class="meta two">
+    <dt><%= t('form.total') %></dt><dd><b><%= o.total_text %></b></dd>
+    <% if (o.voucher_cents > 0) { %><dt><%= t('summary.voucher', { code: o.voucher_code }) %></dt><dd><%= money(o.voucher_cents) %></dd><dt><%= t('summary.due') %></dt><dd><b><%= money(due) %></b></dd><% } %>
+    <% if (o.payment_status !== 'none') { %><dt><%= t('page.payment') %></dt><dd><%= t('booking.payment_method.' + o.payment_method) %>: <%= t('booking.payment_status.' + o.payment_status) %></dd><% } %>
+    <dt><%= t('page.booked_by') %></dt><dd><%= o.first_name %> <%= o.last_name %><%= o.company ? ', ' + o.company : '' %><br><%= o.email %></dd>
+    <% if (o.street) { %><dt><%= t('form.billing_address') %></dt><dd><%= o.street %><br><%= o.postal_code %> <%= o.city %><%= o.country ? ', ' + countryName(o.country) : '' %><%= o.vat_id ? ' · ' + t('page.vat') + ' ' + o.vat_id : '' %></dd><% } %>
+  </dl>
+  <% if (hint) { %><div class="notice prose"><%- hint %></div><% } %>
+  <% if (o.message) { %><h2><%= t('page.your_message') %></h2><p class="small pre"><%= o.message %></p><% } %>
+  <% sections.forEach((s) => { %><%- include(s.view, { ext: s.data, booking: o, token }) %><% }) %>
+  <% if (linked.length) { %><h2><%= t('cart.linked') %></h2><% linked.forEach((x) => { %><p><a href="<%= x.url %>"><b><%= t('cart.order') %> <%= x.number %></b></a> <span class="pill bk-<%= x.status %>"><%= t('booking.status.' + x.status) %></span></p><% table(x); }) %><% } %>
+</article>
+<%- include('partials/foot') %>

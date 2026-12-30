@@ -89,7 +89,7 @@ async function form(context) {
     const several = pr.options.length > 1;
     const o = {
       id: p.id, name: t.name, text: t.text || null, image_id: p.image_file_id, group: p.group_label ? noteTr.pick(p.group_label, p.group_label_tr, lang).text : null,
-      kind: p.kind, counting: p.counting, max: p.max_quantity, per: rule && !all ? rule.per : 'booking', required, preselected: !all && rule.mode === 'preselected',
+      single: p.sell_single, kind: p.kind, counting: p.counting, max: p.max_quantity, per: rule && !all ? rule.per : 'booking', required, preselected: !all && rule.mode === 'preselected',
       request: p.booking_mode === 'request', left: p.stock == null || taken[p.id] === undefined ? null : Math.max(0, p.stock - taken[p.id]), bookable_until: last,
       free: pr.free, options: pr.options, defaultTax: pr.defaultTax,
       price_text: !amounts ? null : pr.free ? i18n.t(lang, 'form.free') : pr.options.length ? pr.options.map((x) => (several ? `${x.label}: ${x.text}` : x.text)).join(', ') : i18n.t(lang, 'form.on_request'),

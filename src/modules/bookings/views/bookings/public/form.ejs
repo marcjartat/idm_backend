@@ -111,7 +111,8 @@
       <% p.online.forEach((x) => { %>
       <label class="check"><input type="radio" name="payment" value="<%= x.key %>"<%= sel === x.key ? ' checked' : '' %>> <b><%= p.online.length > 1 ? t('form.pay_online_with', { provider: x.label }) : t('form.pay_online') %></b><% if (x.hint) { %> <span class="small muted">(<%= x.hint %>)</span><% } %></label>
       <% }) %>
-      <% if (p.invoice) { %><label class="check"><input type="radio" name="payment" value="invoice"<%= sel === 'invoice' ? ' checked' : '' %>> <b><%= t('form.pay_invoice') %></b> <span class="small muted">(<%= t('form.pay_invoice_hint') %>)</span></label><% } %>
+      <% if (p.invoice || p.limit) { %><label class="check"><input type="radio" name="payment" value="invoice"<%= sel === 'invoice' ? ' checked' : '' %>> <b><%= t('form.pay_invoice') %></b> <span class="small muted">(<%= t('form.pay_invoice_hint') %>)</span></label><% } %>
+      <% if (p.limit) { %><p class="small muted"><%= p.limitNote %></p><% } %>
       <% if (errors.payment) { %><small class="errmsg"><%= errors.payment %></small><% } %>
       <% if (ctx.needsApproval) { %><% if (ctx.approvalHints.online) { %><div class="small muted prose"><%- ctx.approvalHints.online %></div><% } %><% } else { %><p class="small muted"><%= t('form.hold_note', { minutes: ctx.holdMinutes }) %></p><% } %>
     </div>

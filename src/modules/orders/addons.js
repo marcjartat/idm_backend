@@ -18,6 +18,7 @@ const crypto = require('crypto');
 const config = require('../../config');
 const db = require('../../db/pool');
 const i18n = require('../../lib/i18n');
+const { line: queue } = require('../../lib/line');
 
 const STATUSES = { requested: 'Offen', active: 'Dabei', declined: 'Abgelehnt', cancelled: 'Storniert' };
 const FIELDS = ['participant_id', 'product_id', 'label', 'quantity', 'by_persons', 'unit', 'units', 'unit_amount_cents', 'total_cents', 'tax_rate', 'price_group_key', 'price_group_label', 'status'];
@@ -35,14 +36,10 @@ const fromJson = (json, body, data) => { if (data && on()) provider.fromJson(jso
 const api = (data, lang) => (data && on() ? provider.api(data, lang) : null);
 
 const productIds = (rows) => [...new Set(rows.filter((r) => r.status === 'active' && r.product_id).map((r) => r.product_id))].sort();
-// Im selben Prozess in einer Reihe: Wer auf den Bestand wartet, soll keine Verbindung belegen, die der Vordere noch braucht
-let last = Promise.resolve();
 /** fn (samt Transaktion) nacheinander ausführen, wenn es um Produkte geht */
 function inLine(rows, fn) {
   if (!on() || !productIds(rows).length) return fn();
-  const run = last.then(fn, fn);
-  last = run.catch(() => {});
-  return run;
+  return queue('stock', fn);
 }
 
 /** Bestand der Produkte sperren. In der Transaktion vor jedem Lesen ohne Sperre, sonst sieht check veraltete Zahlen */
@@ -137,6 +134,6 @@ const toApi = (rows, lang) => rows.filter((r) => r.status !== 'cancelled').map((
 const openNote = (list, lang) => ((list || []).some((r) => r.status === 'requested') ? i18n.t(lang, 'addons.open_note') : null);
 
 module.exports = {
-  STATUSES, NONE, setProvider, provider: on, isOn: () => !!on(), form, choose, fromJson, api, inLine, lock, check,
+  STATUSES, NONE, productIds, setProvider, provider: on, isOn: () => !!on(), form, choose, fromJson, api, inLine, lock, check,
   list, active, sum, sumOf, sumSql, insert, update, totalFor, personCancelled, adjusted, line, quantityText, statusText, html, toApi, openNote, money,
 };

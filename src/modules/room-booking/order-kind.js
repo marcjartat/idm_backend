@@ -33,7 +33,7 @@ module.exports = (pages) => ({
   async load(id, { conn, lang }) {
     const r = await one(id, conn, lang);
     return r ? {
-      title: r.target.name, from: r.first_date, to: r.last_date, status: r.status, state: STATES[r.status], hold_until: r.status === 'pending' ? r.hold_until : null,
+      title: r.target.name, when: r.when, reply: r.reply, from: r.first_date, to: r.last_date, status: r.status, state: STATES[r.status], hold_until: r.status === 'pending' ? r.hold_until : null,
       status_text: lang && lang !== i18n.MAIN ? i18n.t(lang, `room.status.${r.status}`) : requests.statusText(r),
     } : null;
   },
@@ -56,6 +56,10 @@ module.exports = (pages) => ({
 
   payable: booking.payable,
   hold: booking.hold,
+  invoiceable: booking.invoiceable,
+  toInvoice: booking.toInvoice,
   markPaid: booking.markPaid,
   ...require('./room-addons').kind,
+  cart: require('./room-cart').cart,
+  flow: require('./room-cart').flow,
 });

@@ -27,7 +27,7 @@ module.exports = (pages) => ({
       statusText = i18n.t(lang, `booking.status.${b.status}`);
     }
     return {
-      title, from: b.first_date, to: b.last_date, status: b.status, status_text: statusText, state: STATES[b.status],
+      title, when: b.first_date ? time.formatDateRange(b.first_date, b.last_date, lang) : null, from: b.first_date, to: b.last_date, status: b.status, status_text: statusText, state: STATES[b.status],
       hold_until: b.status === 'pending' ? b.hold_until : null,
     };
   },
@@ -54,6 +54,10 @@ module.exports = (pages) => ({
 
   payable: async (id) => service.onlinePayable(await service.getOr404(id)),
   hold: service.holdForPayment,
+  invoiceable: async (id) => service.invoiceable(await service.getOr404(id)),
+  toInvoice: service.toInvoice,
   markPaid: service.markPaid,
   ...require('./booking-addons').kind,
+  cart: require('./booking-cart').cart,
+  flow: require('./booking-cart').flow,
 });

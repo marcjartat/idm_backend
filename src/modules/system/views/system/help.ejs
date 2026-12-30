@@ -27,6 +27,7 @@
     has.rooms && ['buchbare-raeume', 'Räume freigeben und Art zu buchen'],
     has.rooms && ['raumanfragen', 'Raumanfragen und Raumbuchungen'],
     has.products && ['produkte', 'Produkte und Zusätze'],
+    can('orders', 'read') && (on('cart') || on('products')) && ['warenkorb', 'Gemeinsame Bestellungen und Produkte'],
     has.bookings && ['buchungen', 'Buchungen und Anfragen bearbeiten'],
     has.proofs && ['nachweise', 'Nachweise prüfen'],
     has.participants && ['teilnehmer', 'Teilnehmerlisten'],
@@ -202,7 +203,7 @@
 <% if (has.products) { %>
 <section class="panel" id="produkte">
   <h2>Produkte und Zusätze</h2>
-  <p>Produkte sind Dinge, die man zu einem Termin oder Raum dazunimmt, z. B. Mittagessen, Beamer oder Technikbetreuung. Es braucht zwei Schritte: das Produkt anlegen und es dort anbieten, wo man es wählen kann.</p>
+  <p>Produkte sind Dinge, die man zu einem Termin oder Raum dazunimmt oder einzeln kauft, z. B. Mittagessen, Beamer oder ein Buch. Als Zusatz braucht es zwei Schritte: das Produkt anlegen und es dort anbieten, wo man es wählen kann.</p>
   <ol>
     <li>Unter <%- link('/admin/products', 'Produkte') %> „+ Neues Produkt“ wählen, Name und Art angeben<% if (on('pricing')) { %> und die Preise eintragen<% } %>.</li>
     <li>Unter „Zusätze“ mit „+ Zusatz anbieten“ hinzufügen:<% if (has.edit) { %> an der <%- link('/admin/events', 'Veranstaltung') %> (gilt für alle ihre Termine) oder an einem einzelnen Termin<% } %><% if (has.rooms) { %><%= has.edit ? ', bei Räumen' : '' %> unter <%- link('/admin/rooms', 'Buchbare Räume') %> im Reiter „Zusätze“. Am Standort gilt es für alle Räume darin<% } %>.</li>
@@ -218,8 +219,29 @@
     <dd>Das stellen Sie je Angebot ein. „Immer dabei“ lässt sich nicht abwählen und wird mitgerechnet.</dd>
     <dt>Ein Termin oder Raum soll eine Ausnahme sein</dt>
     <dd>Dort dasselbe Produkt eintragen. Der eigene Eintrag ersetzt den übernommenen, „Hier nicht anbieten“ nimmt ihn weg.</dd>
+    <dt>Ein Produkt einzeln verkaufen oder verleihen</dt>
+    <dd>Beim Produkt „Auch einzeln zu kaufen bzw. auszuleihen“ ankreuzen. Leihgegenstände bucht man für einen Zeitraum. Wie bezahlt wird, stellen Sie unter <%- link('/admin/products', 'Produkte') %> bei „Einzelverkauf“ ein. Übergeben wird vor Ort, einen Versand gibt es nicht.</dd>
     <dt>Zusätze einer Buchung ändern</dt>
     <dd>In der Buchung unter „Zusätze“ offene zusagen oder ablehnen, Mengen ändern, etwas hinzufügen oder entfernen. Summe<% if (on('invoices')) { %> und Rechnung<% } %> ziehen mit. Ist schon bezahlt, geht nur noch, was nichts zusätzlich kostet.<% if (mails) { %> Eine Mail geht nur hinaus, wenn Sie das Häkchen setzen.<% } %></dd>
+  </dl>
+</section>
+<% } %>
+
+<% if (can('orders', 'read') && (on('cart') || on('products'))) { %>
+<section class="panel" id="warenkorb">
+  <h2>Gemeinsame Bestellungen und Produkte</h2>
+  <% if (on('cart')) { %><p>Bestellt jemand mehreres auf einmal, wird alles direkt Buchbare ein gemeinsamer Auftrag mit einer Zahlung. Was Sie zuerst prüfen, bekommt je einen eigenen Auftrag mit eigener Nummer. Die Aufträge verweisen aufeinander, die Person bekommt eine gemeinsame Mail.</p><% } %>
+  <dl class="help-list">
+    <dt>Wann bezahlt wird</dt>
+    <dd>Sofort nur, was fest gebucht ist. Alles Angefragte erst nach Ihrer Zusage. Sagen Sie ab, bleibt der Rest gebucht. Darauf weist die Kasse vorher hin.</dd>
+    <dt>Eine Position stornieren</dt>
+    <dd>Im Auftrag bei der Position „Stornieren“. Der Rest bleibt gebucht<% if (on('invoices')) { %>, die Rechnung wird neu ausgestellt<% } %><% if (on('payments')) { %>, online Bezahltes anteilig erstattet<% } %>. Solange die Online-Zahlung offen ist, geht nur der ganze Auftrag.</dd>
+    <dt>Angefragte Produkte</dt>
+    <dd>Im Auftrag rechts den Preis eintragen und „Zusagen“ oder „Absagen“ wählen.</dd>
+    <dt>Ware übergeben</dt>
+    <dd>„Als übergeben markieren“, bei Leihgegenständen später „Ist zurück“. Was noch zu übergeben ist, zeigt der Bericht „Zusätze und Produkte“.</dd>
+    <% if (on('payments') && can('payments', 'read')) { %><dt>Hohe Beträge</dt>
+    <dd>Unter <%- link('/admin/payments', 'Zahlungen') %> legen Sie fest, bis zu welchem Betrag online bezahlt werden kann. Darüber geht es auf Rechnung oder nur als Anfrage.</dd><% } %>
   </dl>
 </section>
 <% } %>

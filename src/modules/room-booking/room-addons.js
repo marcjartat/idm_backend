@@ -4,11 +4,13 @@ const db = require('../../db/pool');
 const config = require('../../config');
 const i18n = require('../../lib/i18n');
 const time = require('../../lib/time');
+const { period: periodOf, lengthOf } = require('../../lib/span');
 const { ValidationError } = require('../../lib/errors');
 const locations = require('../locations/locations.service');
 const addons = require('../orders/addons');
 const orders = require('../orders/orders.repository');
 const sections = require('../orders/sections');
+const flow = require('../orders/flow');
 
 /** Ebenen, auf denen Zusätze stehen können, vom nächsten zum entferntesten. nodes: Orte aus loadTree, combinationId: bei Kombinationen */
 function levelsOf(nodes, combinationId = null) {
@@ -18,19 +20,6 @@ function levelsOf(nodes, combinationId = null) {
 }
 
 const zoneOf = (tree, ids) => { const n = tree.byId.get(ids[0]); return (n && n.effective.timezone.value) || config.timezone; };
-
-/** Raumbuchung bzw. gewünschter Zeitraum v in ms */
-function periodOf(v, tz) {
-  const at = (d, t) => time.localToUtc(d, t, tz).getTime();
-  return { from: at(v.first_date, v.start_time), to: v.end_time ? at(v.last_date, v.end_time) : at(time.addDays(v.last_date, 1), null) };
-}
-
-/** Tage und Stunden; ohne Uhrzeiten sind Stunden offen */
-function lengthOf(v) {
-  const m = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  const days = time.daysBetween(v.first_date, v.last_date) + 1;
-  return { days, hours: v.start_time && v.end_time ? ((days - 1) * 1440 + m(v.end_time) - m(v.start_time)) / 60 : null };
-}
 
 /** Kontext für addons.form. t: Raum aus requests.targets, v: { first_date, start_time, last_date, end_time } oder null (noch kein Zeitraum) */
 async function contextFor(t, v, opts = {}) {
@@ -93,7 +82,9 @@ async function retotal(conn, id, user, oldSum) {
   const old = r.total_cents;
   const total = old == null ? null : old - oldSum + await addons.sum(id, conn);
   if (['paid', 'refunded'].includes(r.payment_status) && total > (old || 0)) throw new ValidationError({ addons: 'Schon bezahlt: Ein Aufpreis lässt sich nicht mehr verrechnen. Bitte ohne Berechnung (Preis 0) ergänzen.' });
+  const before = await orders.findById(r.order_id, conn);
   await orders.setItemTotal(conn, id, total);
+  if (flow.isManaged(before)) return { confirm: (await flow.settle(conn, before, { user, note: 'Zusätze geändert' })).opened };
   if (r.status !== 'confirmed' || r.payment_options === 'external' || total === old) return { confirm: false };
   const problem = service().billingProblem(r, r.payment_options, total);
   if (problem) throw new ValidationError({ addons: `${problem} Bitte zuerst unter „Bearbeiten“ ergänzen.` });

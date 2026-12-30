@@ -35,6 +35,18 @@
 </div>
 <p class="small muted">Schlüssel der Anbieter stehen nur in der Datei .env, nie in der Datenbank. Plätze werden beim Online-Bezahlen <%= holdMinutes %> Minuten gehalten. Offene Zahlungen werden alle 5 Minuten beim Anbieter nachgefragt.</p>
 
+<h2>Grenze</h2>
+<form method="post" action="/admin/payments/limit" class="stack">
+  <fieldset<%= canWrite ? '' : ' disabled' %> class="plain">
+  <div class="row">
+    <%- include('partials/field', { name: 'online_max', label: 'Online-Zahlung höchstens bis (€)', value: limitForm.online_max, error: errors.online_max, hint: 'Leer = ohne Grenze. Hohe Beträge scheitern oft am Kartenlimit und kosten Gebühren.' }) %>
+    <label class="field"><span class="lbl">Darüber</span><select name="over_limit"><% Object.entries(over).forEach(([k, v]) => { %><option value="<%= k %>"<%= limitForm.over_limit === k ? ' selected' : '' %>><%= v %></option><% }) %></select></label>
+  </div>
+  <p class="small muted">Gilt für alles, was sich online bezahlen lässt, auch bei „nur Online-Zahlung“. „Auf Rechnung buchen“: sofort fest gebucht, bezahlt wird per Überweisung. „Nur als Anfrage“: Sie bestätigen zuerst, danach kommt die Rechnung. Bei einer Zusage können Sie für einen Raum trotzdem Online-Zahlung wählen.</p>
+  <% if (canWrite) { %><div class="actions"><button class="btn sm">Grenze speichern</button></div><% } %>
+  </fieldset>
+</form>
+
 <h2>Zahlungsversuche</h2>
 <p class="inline-form small">
   <a class="btn ghost sm" href="/admin/payments"><%= !status ? '› ' : '' %>Alle</a>

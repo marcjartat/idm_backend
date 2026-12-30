@@ -15,6 +15,8 @@
     <% radios('kind', kinds); %>
     <h2>Buchen</h2>
     <% radios('booking_mode', booking); %>
+    <label class="check"><input type="checkbox" name="sell_single" value="1"<%= f.sell_single === '1' ? ' checked' : '' %>> Auch einzeln zu kaufen bzw. auszuleihen, ohne Termin oder Raum (nur Ware und Leihgegenstände)</label>
+    <% if (errors.sell_single) { %><small class="errmsg"><%= errors.sell_single %></small><% } %>
     <h3>Menge</h3>
     <% radios('counting', counting); %>
     <div class="grid">

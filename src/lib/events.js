@@ -17,7 +17,13 @@
 //   room.requested     { id, source }                 Raum angefragt (room-booking)
 //   room.booked        { id }                         Raum direkt gebucht und fest (bei Online-Zahlung: bezahlt)
 //   room.decided       { id, status, notify, userId, by } zugesagt, abgesagt oder storniert; by: 'booker' = selbst storniert
+//   cart.placed        { cartId, orderId (direkt Gebuchtes oder null), pending }  Warenkorb abgeschickt (orders/cart)
+//   order.expired      { id }                         Warenkorb-Auftrag nicht bezahlt, alles wieder frei
+//   Mit cart: true gehört ein Ereignis zu einem Warenkorb: Die Person bekommt dafür eine gemeinsame Mail (orders/mails).
 //   proof.rejected     { id, bookingId, notify, userId }  Nachweis abgelehnt
+// In einer gemeinsamen Transaktion (withTransaction.shared) warten die Ereignisse, bis sie abgeschlossen ist.
+const { shared } = require('../db/pool');
+
 const handlers = new Map();
 
 function on(name, fn) {
@@ -26,6 +32,8 @@ function on(name, fn) {
 }
 
 async function emit(name, payload) {
+  const s = shared();
+  if (s) { s.after.push(() => emit(name, payload)); return; }
   for (const fn of handlers.get(name) || []) {
     try {
       await fn(payload);

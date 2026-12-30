@@ -88,11 +88,11 @@ async function lockOccurrence(conn, id) {
 // der Betrag bei seiner Position; beides liefern list, findById und findByToken wie eigene Spalten mit.
 const BOOKING_FIELDS = ['occurrence_id', 'event_id', 'kind', 'status', 'quantity', 'price_fixed_at', 'hold_until', 'confirmed_at'];
 
-/** Buchung samt Auftrag und Position anlegen. Position und Buchung haben dieselbe id, der Auftrag hier ebenso. */
-async function insert(conn, id, v) {
+/** Buchung samt Auftrag und Position anlegen. Position und Buchung haben dieselbe id, der Auftrag hier ebenso; orderId: in diesen Auftrag statt in einen neuen */
+async function insert(conn, id, v, orderId = null) {
   const [[ev]] = await conn.query('SELECT title FROM events WHERE id = ?', [v.event_id]);
-  await orders.create(conn, id, v);
-  await orders.addItem(conn, { id, order_id: id, kind: 'booking', label: ev.title, total_cents: v.total_cents });
+  if (!orderId) await orders.create(conn, id, v);
+  await orders.addItem(conn, { id, order_id: orderId || id, kind: 'booking', label: ev.title, total_cents: v.total_cents, access_token: orderId ? v.access_token : null });
   const cols = ['id', ...BOOKING_FIELDS];
   await conn.query(`INSERT INTO bookings (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
     [id, ...BOOKING_FIELDS.map((f) => (v[f] === undefined ? null : v[f]))]);
@@ -120,7 +120,7 @@ async function replaceItems(conn, bookingId, items) {
     [items.map((it, i) => [it.id, bookingId, ...ITEM_FIELDS.map((f) => (it[f] === undefined ? null : it[f])), i])]);
 }
 
-const LIST_COLS = `b.*, oi.order_id, oi.total_cents, ${orders.FIELDS.map((f) => `od.${f}`).join(', ')},
+const LIST_COLS = `b.*, oi.order_id, oi.total_cents, ${orders.FIELDS.map((f) => `od.${f}`).join(', ')}, ${orders.ITEM_COLS},
   DATE_FORMAT(o.first_date, '%Y-%m-%d') AS first_date, DATE_FORMAT(o.last_date, '%Y-%m-%d') AS last_date,
   o.timezone, o.starts_at, o.capacity, o.status AS occurrence_status, e.title AS event_title, e.slug AS event_slug,
   uu.name AS updated_by_name`;
@@ -159,7 +159,7 @@ async function findById(id, conn = db) {
 }
 
 async function findByToken(token) {
-  const [rows] = await db.query(`SELECT ${LIST_COLS} ${LIST_FROM} WHERE od.access_token = ?`, [token]);
+  const [rows] = await db.query(`SELECT ${LIST_COLS} ${LIST_FROM} WHERE ${orders.TOKEN_WHERE}`, [token, token]);
   return rows[0] || null;
 }
 
@@ -202,10 +202,10 @@ async function update(conn, id, v, userId) {
   await orders.update(conn, await orders.orderIdOf(conn, id), Object.fromEntries(Object.entries(v).filter(([k]) => orders.FIELDS.includes(k))), userId);
 }
 
-/** Buchungen, deren gehaltene Plätze abgelaufen sind (Status pending) → [id] */
+/** Buchungen, deren gehaltene Plätze abgelaufen sind (Status pending) → [id]; was zu einem Warenkorb gehört, verfällt mit seinem Auftrag */
 async function expiredHolds(limit = 100) {
   const [rows] = await db.query(
-    "SELECT id FROM bookings WHERE status = 'pending' AND hold_until IS NOT NULL AND hold_until < ? LIMIT ?", [new Date(), limit]);
+    `SELECT b.id FROM bookings b ${orders.join('b')} WHERE b.status = 'pending' AND b.hold_until < ? AND od.pay_options IS NULL LIMIT ?`, [new Date(), limit]);
   return rows.map((r) => r.id);
 }
 

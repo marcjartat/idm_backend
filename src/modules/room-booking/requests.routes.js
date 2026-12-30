@@ -10,7 +10,9 @@ const orders = require('../orders/orders.repository');
 const addons = require('../orders/addons');
 const roomAddons = require('./room-addons');
 const sections = require('../orders/sections');
-const { PAYMENT_STATUSES, paymentLabel } = require('../orders/amounts');
+const flow = require('../orders/flow');
+const pages = require('../orders/order.pages');
+const { PAYMENT_STATUSES, paymentLabel, overLimit, onlineLimit, limitToApi } = require('../orders/amounts');
 const access = require('../../lib/access');
 const config = require('../../config');
 const modules = require('../../lib/modules');
@@ -19,6 +21,7 @@ const i18n = require('../../lib/i18n');
 const { viewLocals } = require('../../lib/i18n-views');
 const { asyncHandler, ValidationError } = require('../../lib/errors');
 
+const { bodyFromJson } = service;
 const scalar = (v) => (v == null || typeof v === 'object' ? '' : String(v));
 
 /* ---------- Verwaltung ---------- */
@@ -80,12 +83,12 @@ async function renderShow(req, res, { form = {}, errors = {}, status = 200 } = {
   const mails = modules.isEnabled('messages');
   // Rechnungen und Online-Zahlungen nur mit deren Recht; Felder beim Stornieren nur mit „bearbeiten“
   const order = await orders.findById(r.order_id);
-  const extra = (await sections.admin(order)).filter((s) => access.can(req.user, s.name, 'read'));
-  const cancelFields = ['pending', 'confirmed'].includes(r.status) ? (await sections.cancel(order)).filter((s) => access.can(req.user, s.name, 'write')) : [];
+  const extra = (await sections.admin(sections.forItem(order, r.id))).filter((s) => access.can(req.user, s.name, 'read'));
+  const cancelFields = ['pending', 'confirmed'].includes(r.status) && !flow.isManaged(order) ? (await sections.cancel(order)).filter((s) => access.can(req.user, s.name, 'write')) : [];
   const sent = mails ? (await Promise.all([['room_request', r.id], ['order', r.order_id]].map(([refType, refId]) => outbox.list({ refType, refId, channel: 'email', limit: 50 })))).flat() : [];
   res.status(status).render('room-booking/request', {
-    title: `${r.kind === 'booking' ? 'Raumbuchung' : 'Raumanfrage'} ${r.number}`, r, form, errors, statusText: service.statusText(r), sections: extra, cancelSections: cancelFields,
-    paymentOptions: service.paymentOptions(), paymentDefault: rules.usablePayment(r.payment_options), paymentStatuses: PAYMENT_STATUSES, paymentLabel: paymentLabel(r), notice: NOTICES[req.query.notice] || null,
+    title: `${r.kind === 'booking' ? 'Raumbuchung' : 'Raumanfrage'} ${r.number}`, r, form, errors, statusText: service.statusText(r), sections: extra, cancelSections: cancelFields, managed: flow.isManaged(order) ? order : null,
+    paymentOptions: service.paymentOptions(), paymentDefault: overLimit(r.total_cents) && rules.usablePayment(r.payment_options) !== 'external' ? 'invoice' : rules.usablePayment(r.payment_options), paymentStatuses: PAYMENT_STATUSES, paymentLabel: paymentLabel(r), notice: NOTICES[req.query.notice] || null,
     price: service.priceLine(r), total: r.addons_cents ? service.totalLine(r) : null, priceLines: await prices.linesOf(r.id), money: service.money, priceInput: service.moneyInput(r.price_cents),
     issues: live ? await occupancy.warningsForRequest(r) : [], rivals: r.status === 'requested' ? await service.rivals(r) : [],
     mails, entries: sent.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)), outboxStatuses: outbox.STATUSES,
@@ -116,7 +119,7 @@ for (const action of ['confirm', 'decline', 'cancel', 'payment']) {
 
 const pub = express.Router();
 
-const PUBLIC_NOTICES = { paid: 'page.notice.paid', payment_pending: 'page.notice.payment_pending', payment_failed: 'page.notice.payment_failed' };
+const PUBLIC_NOTICES = { paid: 'page.notice.paid', payment_pending: 'page.notice.payment_pending', payment_failed: 'page.notice.payment_failed', by_invoice: 'page.notice.by_invoice' };
 
 /** Auch für andere Module (z. B. Bezahlen) mit Fehlern */
 async function renderPublic(req, res, { errors = {}, status = 200 } = {}) {
@@ -126,8 +129,8 @@ async function renderPublic(req, res, { errors = {}, status = 200 } = {}) {
   const notice = PUBLIC_NOTICES[req.query.notice];
   res.status(status).render('room-booking/public/show', {
     title: `${i18n.t(r.useLang, r.kind === 'booking' ? 'room.booking' : 'room.request')} ${r.number}`, r, errors, price: service.priceLine(r, r.useLang), total: r.addons_cents ? service.totalLine(r, r.useLang) : null, token: req.params.token,
-    notice: notice ? i18n.t(r.useLang, notice) : null, noticeWarn: req.query.notice !== 'paid',
-    sections: await sections.public(await orders.findById(r.order_id)), manage: await booking.manageState(r),
+    notice: notice ? i18n.t(r.useLang, notice) : null, noticeWarn: !['paid', 'by_invoice'].includes(req.query.notice),
+    sections: await sections.public(sections.forItem(await orders.findById(r.order_id), r.id)), order: await pages.ref(r, r.useLang), manage: await booking.manageState(r),
   });
 }
 pub.get('/raumanfrage/:token', asyncHandler((req, res) => renderPublic(req, res)));
@@ -179,7 +182,7 @@ api.get('/:id', asyncHandler(async (req, res) => {
     addons: await addons.api(await roomAddons.offer(t, null, { lang }), lang),
     booking: direct ? {
       note: i18n.t(lang, 'room.booking_note'), terms_url: terms,
-      payment: pay && pay.online.length ? { invoice: pay.invoice, online: pay.online.map((p) => ({ key: p.key, label: p.label, hint: p.hint || null })) } : null,
+      payment: pay && pay.online.length ? { invoice: pay.invoice, online: pay.online.map((p) => ({ key: p.key, label: p.label, hint: p.hint || null })), limit: limitToApi(onlineLimit(), lang) } : null,
       fields: {
         required: ['first_date', 'first_name', 'last_name', 'email', ...(pay && t.pricing.mode !== 'free' ? service.ADDRESS : []), ...(privacy ? ['privacy_accepted'] : []), ...(terms ? ['terms_accepted'] : [])],
         optional: ['start_time', 'last_date', 'end_time', 'persons', 'company', 'phone', 'message', ...(pay ? [] : service.ADDRESS), 'country', 'vat_id'],
@@ -190,16 +193,6 @@ api.get('/:id', asyncHandler(async (req, res) => {
     fields: { required: ['first_date', 'first_name', 'last_name', 'email', ...(privacy ? ['privacy_accepted'] : [])], optional: ['start_time', 'last_date', 'end_time', 'persons', 'company', 'phone', 'message'] },
   } });
 }));
-
-/** JSON in die Felder des Formulars übersetzen, damit dieselben Prüfungen gelten */
-function bodyFromJson(raw) {
-  const json = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const who = json.requester && typeof json.requester === 'object' ? json.requester : {};
-  const body = { bk_hp: scalar(json.website), privacy: json.privacy_accepted === true ? '1' : '', terms: json.terms_accepted === true ? '1' : '', payment: scalar(json.payment) };
-  for (const f of ['first_date', 'start_time', 'last_date', 'end_time', 'persons', 'message', 'price_group']) body[f] = scalar(json[f]);
-  for (const f of ['first_name', 'last_name', 'company', 'email', 'phone', 'street', 'postal_code', 'city', 'country', 'vat_id']) body[f] = scalar(who[f]);
-  return { body, lang: json.lang, json };
-}
 
 /** Antwort 422 { errors } bei falschen Angaben */
 const checked = (fn) => asyncHandler(async (req, res) => {
@@ -214,7 +207,7 @@ const checked = (fn) => asyncHandler(async (req, res) => {
 /** Anfrage oder Buchung samt allem, was das Frontend auf ihrer Seite zeigt */
 async function fullApi(r) {
   const lang = r.useLang;
-  const order = await orders.findById(r.order_id);
+  const order = sections.forItem(await orders.findById(r.order_id), r.id);
   const [state, more, shown] = await Promise.all([booking.manageState(r), sections.apiData(order, lang), sections.public(order)]);
   const inv = shown.find((s) => s.name === 'invoices');
   const visible = r.payment_status !== 'none';
@@ -237,6 +230,8 @@ async function fullApi(r) {
     refund_text: state.can_cancel && r.payment_status === 'paid' ? T(r.payment_method === 'online' ? 'manage.refund_online' : 'manage.refund_transfer') : null,
     payment: visible ? { status: r.payment_status, status_text: i18n.t(lang, `booking.payment_status.${r.payment_status}`), method: r.payment_method, method_text: i18n.t(lang, `booking.payment_method.${r.payment_method}`) } : null,
     invoices: inv ? inv.data.invoices.map((i) => ({ number: i.number, kind: i.kind, date: i.invoice_date, gross_cents: i.gross_cents, cancelled: !!i.cancelled_by_id, pdf_url: `${config.publicUrl}/buchung/${r.access_token}/rechnung/${i.id}` })) : [],
+    // Teil eines Auftrags mit mehreren Positionen: dort steht die gemeinsame Zahlung
+    order: await pages.ref(r, lang),
     ...more, addons_open_note: addons.openNote(more.addons, lang),
   };
 }

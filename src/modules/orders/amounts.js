@@ -1,6 +1,9 @@
 // Beträge und Bezahlung eines Auftrags: Bezeichnungen, was zu zahlen ist, Zahlungsanbieter. Ohne Wissen darüber,
 // was verkauft wurde. Die Funktionen nehmen einen Auftrag oder eine Zeile, die seine Spalten mitbringt (z. B. eine Buchung).
 
+const config = require('../../config');
+const i18n = require('../../lib/i18n');
+
 const PAYMENT_STATUSES = { none: 'nichts zu zahlen', open: 'offen', paid: 'bezahlt', refunded: 'erstattet' };
 const PAYMENT_METHODS = { invoice: 'Rechnung (Überweisung)', online: 'Online-Zahlung', voucher: 'Gutschein', external: 'Abrechnung außerhalb' };
 
@@ -33,11 +36,30 @@ const amountsVisible = (o) => o.payment_method !== 'external';
 
 /*
  * Online-Zahlung: das Modul payments meldet sich hier an (setPaymentHook), sonst kennt es hier niemand.
- * hook: { isEnabled(), providers() → [{ key, label, hint }] (eingerichtete Anbieter), holdMinutes, labelOf(key) }
+ * hook: { isEnabled(), providers() → [{ key, label, hint }] (eingerichtete Anbieter), holdMinutes, labelOf(key),
+ *         limit() → { max: Cent oder null, over: 'invoice' | 'request' } }
  */
 let paymentHook = null;
 const setPaymentHook = (h) => { paymentHook = h; };
 const paymentProviders = () => (paymentHook && paymentHook.isEnabled() ? paymentHook.providers() : []);
+/**
+ * Grenze für Online-Zahlung → { max, over } oder null (keine). over: was darüber gilt,
+ * invoice = auf Rechnung buchen (auch wo sonst nur online geht), request = nur als Anfrage.
+ */
+const onlineLimit = () => {
+  const l = paymentProviders().length && paymentHook.limit ? paymentHook.limit() : null;
+  return l && l.max != null ? l : null;
+};
+/** Liegt der Betrag über der Grenze? → { max, over } oder null */
+const overLimit = (cents) => {
+  const l = onlineLimit();
+  return l && cents > l.max ? l : null;
+};
+/** Hinweis dazu für Kund:innen, vorab (Grenze) bzw. zu einem Betrag darüber (exceeded) */
+const limitNote = (l, lang, { exceeded = false } = {}) => i18n.t(lang, `pay.limit.${l.over}${exceeded ? '_over' : ''}`, { amount: i18n.money(l.max, config.currency, lang) });
+const limitToApi = (l, lang) => (l ? { cents: l.max, over: l.over, note: limitNote(l, lang) } : null);
+/** Eingestellte Zahlungsarten (invoice | online | both), soweit sie gerade gehen: ohne Anbieter bleibt die Rechnung */
+const usablePayment = (options) => (['online', 'both'].includes(options) && !paymentProviders().length ? 'invoice' : options);
 /** Anzeige der Zahlungsart, z. B. „Stripe“ oder „Rechnung (Überweisung)“ */
 const paymentLabel = (o) => (o.payment_method === 'online' && o.payment_provider
   ? (paymentHook && paymentHook.labelOf ? paymentHook.labelOf(o.payment_provider) : o.payment_provider)
@@ -59,5 +81,5 @@ async function payableAmount(o) {
 
 module.exports = {
   PAYMENT_STATUSES, PAYMENT_METHODS, dueOf, voucherFeeShare, taxBreakdown, amountsVisible,
-  setPaymentHook, paymentProviders, paymentLabel, holdMinutes, holdUntil, payableAmount,
+  setPaymentHook, paymentProviders, paymentLabel, holdMinutes, holdUntil, payableAmount, usablePayment, onlineLimit, overLimit, limitNote, limitToApi,
 };
