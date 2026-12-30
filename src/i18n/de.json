@@ -579,5 +579,7 @@
   "cart.add": "In den Warenkorb",
   "cart.state.approval": "nach Freigabe",
   "cart.err.single": "Bitte bestellen Sie eines nach dem anderen.",
-  "cart.voucher_later": "Der Gutschein wird mit der Bestätigung angerechnet."
+  "cart.voucher_later": "Der Gutschein wird mit der Bestätigung angerechnet.",
+  "cart.state.ordered": "sofort bestellt",
+  "cart.state.reserved": "sofort reserviert"
 }

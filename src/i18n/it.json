@@ -579,5 +579,7 @@
   "cart.add": "Aggiungi al carrello",
   "cart.state.approval": "dopo approvazione",
   "cart.err.single": "Ordini una voce alla volta.",
-  "cart.voucher_later": "Il buono verrà applicato con la conferma."
+  "cart.voucher_later": "Il buono verrà applicato con la conferma.",
+  "cart.state.ordered": "ordine immediato",
+  "cart.state.reserved": "riservato subito"
 }

@@ -15,6 +15,7 @@
 //   async own(x, { lang, source, common, ip, review, provider, solo })             mit eigenem Auftrag → { orderId, token }
 //       binding true: wird erst geprüft, die Person bucht aber schon verbindlich (Freigabe), anders als bei einer Anfrage
 //   reviewBinds true: gilt so auch, wenn erst der Betrag zur Prüfung führt (Grenze für Online-Zahlung)
+//   directText: eigener Text statt „sofort gebucht“ (Schlüssel)
 //   managed true: auch eine Anfrage ist ein Auftrag aus flow.js, own entfällt (place mit status requested)
 //   discount(x, voucher, lang)   Rabattcode anwenden, eventId an x: wofür er gelten muss
 const crypto = require('crypto');
@@ -227,7 +228,7 @@ function toApi(r) {
   return {
     ready: !bad && !Object.keys(r.errors).length, signature: r.signature, currency: config.currency, errors: r.errors,
     positions: r.list.map((x) => ({
-      index: x.index, kind: x.kind, title: x.title, when_text: x.when, state: x.state, state_text: T(`cart.state.${x.binding ? 'approval' : x.state || 'incomplete'}`), checkout: needsCheckout(x), reasons: x.reasons, errors: x.errors,
+      index: x.index, kind: x.kind, title: x.title, when_text: x.when, state: x.state, state_text: T(x.state === 'direct' && x.directText ? x.directText : `cart.state.${x.binding ? 'approval' : x.state || 'incomplete'}`), checkout: needsCheckout(x), reasons: x.reasons, errors: x.errors,
       // Eigener Auftrag mit eigener Nummer; bezahlt wird erst nach der Zusage bzw. außerhalb
       separate: split && r.own.includes(x), external_note: x.external ? T('cart.external') : null, price_groups: x.price_groups || [],
       lines: x.lines.map((l) => ({ label: l.label, total: l.total_cents, total_text: l.total_cents == null ? T('room.on_request') : m(l.total_cents), tax_rate: l.tax_rate })), total: x.state ? { ...amount(x.cents), binding: r.direct.includes(x) } : null,

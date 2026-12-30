@@ -40,7 +40,8 @@ const maxOf = (o) => (o.counting === 'once' ? 1 : o.max);
 
 const offerToApi = (o, lang) => ({
   id: o.id, kind: o.kind, name: o.name, text: o.text, text_plain: toPlainText(o.text) || null, image_url: o.image_id ? `${config.publicUrl}/files/${o.image_id}` : null, group: o.group,
-  mode: o.on_request ? 'request' : 'direct', needs_period: isLoan(o), max: maxOf(o),
+  mode: o.on_request ? 'request' : 'direct', needs_period: isLoan(o),
+  hints: isLoan(o) ? { last_date: i18n.t(lang, 'room.last_date_hint'), time: i18n.t(lang, 'room.time_hint') } : null, max: maxOf(o),
   available: o.left, available_text: o.left > 0 ? i18n.t(lang, 'addons.left', { n: o.left }) : null, sold_out: o.left === 0,
   note: [o.on_request ? i18n.t(lang, 'cart.state.request') : null, o.left === 0 ? i18n.t(lang, 'addons.sold_out') : null].filter(Boolean).join(', ') || null,
   price_text: o.price_text, free: o.free,
@@ -102,7 +103,7 @@ const cart = {
     const request = row.status === 'requested' || !data.amounts;
     const cents = data.amounts ? row.total_cents : null;
     return {
-      ...base, title: titleOf(row), state: request ? 'request' : 'direct', errors, cents, quantity: n.value,
+      ...base, title: titleOf(row), state: request ? 'request' : 'direct', directText: isLoan(o) ? 'cart.state.reserved' : 'cart.state.ordered', errors, cents, quantity: n.value,
       lines: [{ label: titleOf(row), total_cents: cents, tax_rate: row.tax_rate }],
       pay: cents > 0 ? usablePayment((await repo.settings()).payment_options) : null, address: !o.free, options: (await repo.settings()).payment_options, handover: true,
       needs: { products: [o.id] }, data: { id: crypto.randomUUID(), row, period },

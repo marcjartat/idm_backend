@@ -579,5 +579,7 @@
   "cart.add": "Añadir al carrito",
   "cart.state.approval": "tras aprobación",
   "cart.err.single": "Haga los pedidos de uno en uno.",
-  "cart.voucher_later": "El vale se aplicará con la confirmación."
+  "cart.voucher_later": "El vale se aplicará con la confirmación.",
+  "cart.state.ordered": "pedido inmediato",
+  "cart.state.reserved": "reservado de inmediato"
 }

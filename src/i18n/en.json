@@ -579,5 +579,7 @@
   "cart.add": "Add to cart",
   "cart.state.approval": "after approval",
   "cart.err.single": "Please order one item at a time.",
-  "cart.voucher_later": "The voucher will be applied when we confirm."
+  "cart.voucher_later": "The voucher will be applied when we confirm.",
+  "cart.state.ordered": "ordered immediately",
+  "cart.state.reserved": "reserved immediately"
 }
